@@ -20,6 +20,34 @@
 
 ---
 
+## Next development push (A–E)
+
+Plan and sources:
+[research board 2026-12-08](evaluation/research_20261208/STATUS.md).
+Items live in [`backlog.json`](./backlog.json). Each step merges on a paired
+identity screen or a declared screen; defaults change only after a screen
+passes and a human reviews.
+
+```mermaid
+flowchart LR
+  h[0. Hardware day\nbaseline, CUDA proposal,\nRTX 2070 smoke, mic session] --> c[1. Libraries\nPython 3.12 + uv lock,\nMLX, audio, serving groups]
+  c --> b[2. Refactor\npipeline package]
+  c --> d[3. Robustness\nwebsocket, capture, soak]
+  b --> a[4. New arms\nANE STT, streaming STT,\nfinal model; Windows stack]
+  c --> e[5. Volunteer installer\nwheels, tray app, signing]
+```
+
+| Step | Backlog items |
+| --- | --- |
+| 0. Hardware day | `cuda-latency-proposal`, `rtx2070-native-validation`, `mac-live-mic-stall` |
+| 1. Libraries (C) | `deps-py312-uv-lock`, `deps-mlx-group`, `deps-torch-audio-group` |
+| 2. Refactor (B) | `pipeline-module-split` |
+| 3. Robustness (D) | `ws-keepalive-resync`, `audio-hotplug-reinit`, `soak-2h-replay`, `display-stable-prefix` |
+| 4. Acceleration (A) | `mac-ane-stt-offload`, `nemotron-streaming-stt-screen`, `final-model-quant-screen`, `windows-native-cuda-stack` |
+| 5. Packaging (E) | `volunteer-installer`, `code-signing`, `docker-scope-cuda`, `windows-msi-bootstrap` |
+
+---
+
 ## Current State (2026-09-10)
 
 ```

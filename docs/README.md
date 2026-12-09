@@ -66,6 +66,7 @@ Metric definitions, frozen inputs and the index of every dated evidence director
 
 | Board | What it records |
 |---|---|
+| [`evaluation/research_20261208/STATUS.md`](evaluation/research_20261208/STATUS.md) | Research board (2026-12-08): plan for acceleration, refactor, library upgrades, robustness and packaging; no runs |
 | [`evaluation/series4_20260912/STATUS.md`](evaluation/series4_20260912/STATUS.md) | Series 4 (2026-09-12): runtime fixes on an identity screen, first-visible ACK, `partial_reuse_ms` arm rejected, Smart Turn no-go, Marian review packet |
 | [`evaluation/series3_20260912/STATUS.md`](evaluation/series3_20260912/STATUS.md) | Series 3 (2026-09-12): stage attribution, tail screen (three arms rejected), first-token report, endurance on the promoted runtime |
 | [`evaluation/followup_20260911/STATUS.md`](evaluation/followup_20260911/STATUS.md) | 2026-09-11 daytime: Torch 2.13 promotion with rollback pointer, PyPI deferral, tail screen |

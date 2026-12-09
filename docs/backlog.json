@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "last_updated": "2026-09-12",
+  "last_updated": "2026-12-08",
   "integration": {
     "main_release_tag": "v2026.14.0.0",
     "main_head_note": "PR #196 merged into main at ea4af9a7efc87cd6fc8c86787d15c5610ab1ddd6 on 2026-09-11T01:00:13Z, from reviewed 1b723bd87f4a2f4adecd081a281ded26cafbb0bf. Overnight 2026-09-11 PRs #199-#203 merged afterwards; annotated tag v2026.14.0.0 was pushed on 50f81c6 at 2026-09-11T02:53Z with a GitHub Release (Mac/NVIDIA/Windows ZIPs) and the MSI. 2026-09-11 afternoon series: PyPI deferral (#207), Torch 2.13 promotion with launcher pointer (#208, #210), tail-screen harness (#209); evidence docs/evaluation/followup_20260911/. 2026-09-12 series 3: coverage gate 65 (#212), launcher/audit (#213), latency harness (#214); evidence docs/evaluation/series3_20260912/.",
@@ -402,7 +402,7 @@
         "packaging/windows/README.md"
       ],
       "acceptance": "Setup, preflight and an EN/ES replay complete on a 2070-class native Windows machine with the lite-cuda-8gb profile (Whisper turbo CT2 int8_float16 + Marian + Gemma 4 E2B via CUDA llama-server), tier selection recorded; MSI or source install path documented.",
-      "notes": "lite-cuda-8gb is implemented with pinned Windows CUDA 12.4 llama.cpp archives (tools/llama_runtime.py, b10883) and an sm_75 native build option (setup --build-native, Linux); the v2026.13 MSI digest was verified without Windows execution; the MSI remains a scaffold plan. Nothing has run on a 2070 or native Windows.",
+      "notes": "lite-cuda-8gb is implemented with pinned Windows CUDA 12.4 llama.cpp archives (tools/llama_runtime.py, b10883) and an sm_75 native build option (setup --build-native, Linux); the v2026.13 MSI digest was verified without Windows execution; the MSI remains a scaffold plan. Nothing has run on a 2070 or native Windows. The RTX 2070 church PC is the production NVIDIA target (2026-12-08).",
       "next_action": "Run setup/doctor/operator with --profile lite-cuda-8gb on the target hardware; record results in docs/lite_profiles.md."
     },
     {
@@ -688,7 +688,7 @@
         "docs/evaluation/overnight_20260911/STATUS.md"
       ],
       "acceptance": "Deferred by decision on 2026-09-11: no PyPI publication is planned. If publication is later wanted: map the trusted publisher (owner wrbell, repo stark-translate, workflow pypi.yml, environment pypi), set the repository variable PYPI_PUBLISH_ENABLED=true, push a new version tag, and see the PyPI workflow green.",
-      "notes": "Publication is explicitly pending by user choice; source/issue publishing and final main merge are authorized. Local wheel/sdist/Mac ZIP artifacts are already mechanically validated, which does not authorize PyPI/GHCR/release uploads. 2026-09-11: annotated tag v2026.14.0.0 pushed on main 50f81c6 with user authorization. release.yml succeeded (GitHub Release with wheel/sdist/Mac ZIP), release-win.yml succeeded (MSI uploaded), pypi.yml built but the publish job failed with invalid-publisher (no trusted publisher mapped), docker.yml failed on a pre-existing Dockerfile defect (workers.py not copied into the build context) that had failed every main push since 2026-09-10. 2026-09-11: Willem decided not to publish to PyPI. The publish job in pypi.yml is now gated on the repository variable PYPI_PUBLISH_ENABLED (unset, so it is skipped and no longer fails on tags); the build job still validates the release identity, wheel and out-of-checkout smoke on every tag. Published tags do not move.",
+      "notes": "Publication is explicitly pending by user choice; source/issue publishing and final main merge are authorized. Local wheel/sdist/Mac ZIP artifacts are already mechanically validated, which does not authorize PyPI/GHCR/release uploads. 2026-09-11: annotated tag v2026.14.0.0 pushed on main 50f81c6 with user authorization. release.yml succeeded (GitHub Release with wheel/sdist/Mac ZIP), release-win.yml succeeded (MSI uploaded), pypi.yml built but the publish job failed with invalid-publisher (no trusted publisher mapped), docker.yml failed on a pre-existing Dockerfile defect (workers.py not copied into the build context) that had failed every main push since 2026-09-10. 2026-09-11: Willem decided not to publish to PyPI. The publish job in pypi.yml is now gated on the repository variable PYPI_PUBLISH_ENABLED (unset, so it is skipped and no longer fails on tags); the build job still validates the release identity, wheel and out-of-checkout smoke on every tag. Published tags do not move. 2026-12-08: PyPI stays off; wheels go to GitHub Releases instead.",
       "next_action": "None while deferred. To publish later: map the trusted publisher, set PYPI_PUBLISH_ENABLED=true and push a new tag; the v2026.14.0.0 tag itself is never re-pushed."
     },
     {
@@ -757,7 +757,7 @@
       ],
       "acceptance": "llama.cpp b10883 built, MTP opt-in bench, `-fa on` retest, W16 HF fp16 and Parakeet probes recorded with the proposal's tables filled in.",
       "notes": "start_server.sh now defaults to --no-draft with --mtp opt-in and both pins read b10883; the scripts remain header-marked unexecuted.",
-      "next_action": "Run scripts/cuda/*.sh on WSL."
+      "next_action": "Run scripts/cuda/*.sh on WSL on the A2000 (hardware available again; see the 2026-12-08 research board)."
     },
     {
       "id": "v2026-9-followups",
@@ -929,7 +929,7 @@
         ".github/workflows/release-win.yml"
       ],
       "acceptance": "A clean Windows account installs the MSI, obtains matching runtime/profile dependencies and models, starts the operator from Start Menu, produces EN/ES captions and relaunches offline; uninstall and signing state are recorded.",
-      "notes": "Current MSI bytes/ProductVersion were inspected on Mac. Reference PyApp TOML is not consumed by workflow; automatic extras/args/updater behavior remains unverified.",
+      "notes": "Current MSI bytes/ProductVersion were inspected on Mac. Reference PyApp TOML is not consumed by workflow; automatic extras/args/updater behavior remains unverified. #226 makes the bare stark-translate command start the operator (shortcut blocker removed); wheels on GitHub Releases would unblock PyApp (2026-12-08 board E).",
       "next_action": "Execute the bootstrap chain on Windows after a matching package is available; fix and recheck any entry-point/profile wiring failures."
     },
     {
@@ -1015,6 +1015,260 @@
       "acceptance": "An offline study separates true silence-final ends from internal pauses that resumed speech well enough (false-complete rate on ≥ 192 ms internal pauses far below the hit rate on true ends) that a declared arm could shorten the 0.5 s countdown without adding spurious finals.",
       "notes": "2026-09-12 (series 4 P3): Smart Turn v3.2 int8 ONNX (Pipecat, BSD-2) at its shipped 0.5 threshold on the six traced 360 s control replays: true ends judged complete 56–57 %, internal pauses 46–48 %, rank AUC 0.54–0.57; clip A misses 76 % of true ends. A 300 ms countdown on a complete verdict would save 180 ms on ≈ 25 finals per run at ≈ 5.5 spurious finals per run. No threshold tuned, no pipeline change.",
       "next_action": "None planned. The 0.5 s countdown stays a policy floor; a different model would need its own offline study before any arm."
+    },
+    {
+      "id": "deps-py312-uv-lock",
+      "title": "Python 3.12 runtime with a uv lock for Mac, CUDA and CPU",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "both",
+      "dependencies": [],
+      "sources": [
+        "docs/evaluation/research_20261208/C-libraries.md"
+      ],
+      "acceptance": "A new Python 3.12 environment from a committed uv.lock (Mac, Windows CUDA, CPU markers) passes doctor EN/ES and a paired identity screen against the frozen current-venv baseline; stt_env untouched.",
+      "notes": "Python 3.11 ends 2027-10; numpy 2.5 needs Python >= 3.12. Only the Mac runtime has a lock today (constraints/macos-arm64-py311-runtime.txt).",
+      "next_action": "Freeze a replay baseline on the current venv, then create the 3.12 environment from uv.lock."
+    },
+    {
+      "id": "deps-mlx-group",
+      "title": "MLX group bump: mlx 0.32.5, mlx-lm 0.32.x, parakeet-mlx 0.8.0, pinned transformers",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "mac",
+      "dependencies": [
+        "deps-py312-uv-lock"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/C-libraries.md",
+        "docs/evaluation/research_20261208/A-acceleration.md"
+      ],
+      "acceptance": "Paired identity screen passes (byte-identical finals, p95 within max(5 %, 100 ms), previews within 2 pp, Metal within 1 GiB).",
+      "notes": "Engineering bump with deadlock fixes and new Metal kernels; mlx-lm 0.32 needs transformers >= 5.7.",
+      "next_action": "Run after deps-py312-uv-lock."
+    },
+    {
+      "id": "deps-torch-audio-group",
+      "title": "Torch, TorchAudio and TorchCodec bump with WAV loading through TorchCodec",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "both",
+      "dependencies": [
+        "deps-py312-uv-lock"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/C-libraries.md"
+      ],
+      "acceptance": "Audio loading tests pass on Mac and Windows (WAV, float WAV, 16 kHz resampling); diarization extra loads; identity screen passes.",
+      "notes": "torchaudio is in maintenance mode; TorchCodec 1.0 WavDecoder needs no FFmpeg. silero-vad extras pin torchaudio<2.10, so install the core package.",
+      "next_action": "Run after deps-mlx-group."
+    },
+    {
+      "id": "pipeline-module-split",
+      "title": "Split dry_run_ab.py into a pipeline package behind engines/factory.py",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "any",
+      "dependencies": [
+        "deps-mlx-group"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/B-refactor.md"
+      ],
+      "acceptance": "dry_run_ab.py is a thin entry point; llama.cpp selection lives in engines/factory.py; each step merged on a paired identity screen.",
+      "notes": "6,527 lines and about 40 globals at 624ea3d. Steps near 100 lines each.",
+      "next_action": "Start with a SessionState dataclass (no behaviour change)."
+    },
+    {
+      "id": "mac-ane-stt-offload",
+      "title": "Screen English STT on the Neural Engine (Core ML Parakeet helper) to free the GPU",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "mac",
+      "dependencies": [
+        "deps-mlx-group"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/A-acceleration.md"
+      ],
+      "acceptance": "A declared screen passes the 15 %/150 ms gate with tail and text guards; ANE/GPU contention measured; human review before any default change.",
+      "notes": "Core ML ports are in scope for screens only (Willem, 2026-12-08). About 86 partial STT calls per 360 s run overlap a Gemma call.",
+      "next_action": "Write the screen declaration and a Swift helper design."
+    },
+    {
+      "id": "nemotron-streaming-stt-screen",
+      "title": "Screen NVIDIA Nemotron cache-aware streaming STT",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "mac",
+      "dependencies": [
+        "deps-mlx-group"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/A-acceleration.md",
+        "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b"
+      ],
+      "acceptance": "A declared screen (distinct from the closed re-decoding streaming_stt arm) passes its latency gate and WER guard on the sermon clips; human review.",
+      "notes": "Community MLX ports are in scope for screens only. Nemotron 3.5 streaming adds ES and language ID (lead).",
+      "next_action": "Pin a port by revision and state why the mechanism differs from the closed arm."
+    },
+    {
+      "id": "final-model-quant-screen",
+      "title": "Screen a smaller or re-quantized final model (E4B QAT, NVFP4, E2B for short finals)",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "mac",
+      "dependencies": [
+        "deps-mlx-group"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/A-acceleration.md",
+        "docs/latency_next_experiments.md"
+      ],
+      "acceptance": "Declared screen passes the latency gate and a bilingual quality review in the P4 packet style.",
+      "notes": "The registry names a smaller/faster final model as an open lever.",
+      "next_action": "Pick candidates with pinned revisions."
+    },
+    {
+      "id": "windows-native-cuda-stack",
+      "title": "Native Windows CUDA stack on the RTX 2070 (llama.cpp CUDA, CT2 cu12, Marian)",
+      "status": "pending_input_or_hardware",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "windows",
+      "dependencies": [
+        "rtx2070-native-validation"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/A-acceleration.md",
+        "docs/lite_profiles.md"
+      ],
+      "acceptance": "Silence-final and partial latency recorded on the RTX 2070 for EN and ES with the 8 GB budget; doctor passes.",
+      "notes": "RTX 2070 8 GB (sm_75) is production; A2000 Ada is the benchmark machine (Willem, 2026-12-08).",
+      "next_action": "Run after the first native Lite smoke."
+    },
+    {
+      "id": "ws-keepalive-resync",
+      "title": "Websocket keepalive, seq numbers, snapshot on connect, backoff with jitter, bounded client queues",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "any",
+      "dependencies": [],
+      "sources": [
+        "docs/evaluation/research_20261208/D-robustness.md"
+      ],
+      "acceptance": "Display drop/reconnect and slow-client fault tests pass; no caption change on replay.",
+      "notes": "Servers start with ping_interval=None; displays retry every 2000 ms without snapshot.",
+      "next_action": "Write the protocol change in docs/agents/displays.md first."
+    },
+    {
+      "id": "audio-hotplug-reinit",
+      "title": "Capture watchdog with PortAudio re-init on device change",
+      "status": "pending_input_or_hardware",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "mac",
+      "dependencies": [
+        "mac-live-mic-stall"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/D-robustness.md"
+      ],
+      "acceptance": "Attended unplug/replug and default-device change recover without a restart.",
+      "notes": "PortAudio freezes its device list at Pa_Initialize (lead). Needs an attended microphone session.",
+      "next_action": "Do together with the attended mac-live-mic-stall session."
+    },
+    {
+      "id": "soak-2h-replay",
+      "title": "2 h replay soak with memory and loop-lag telemetry and fault injection",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "mac",
+      "dependencies": [],
+      "sources": [
+        "docs/evaluation/research_20261208/D-robustness.md"
+      ],
+      "acceptance": "Two-hour --audio-file run with flat RSS, Metal memory and buffer count, and stable p95; worker-kill and display-drop faults recover.",
+      "notes": "Decides whether a supervised inference process is needed.",
+      "next_action": "Add the loop-lag probe and stage histograms, then run."
+    },
+    {
+      "id": "display-stable-prefix",
+      "title": "Stable-prefix preview display (no rewrite of committed words before the final)",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "any",
+      "dependencies": [
+        "ws-keepalive-resync"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/D-robustness.md"
+      ],
+      "acceptance": "Flicker count and first-visible time measured with the visible-browser method; Willem reviews the look.",
+      "notes": "Changes what the audience sees, so it needs human review.",
+      "next_action": "Design the commit rule (mask-last-k or two-partial agreement)."
+    },
+    {
+      "id": "volunteer-installer",
+      "title": "Signed tray app with first-run uv bootstrap and auto-update (Mac, then Windows)",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "both",
+      "dependencies": [
+        "deps-py312-uv-lock",
+        "code-signing"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/E-packaging.md"
+      ],
+      "acceptance": "A volunteer installs, starts and updates on a clean Mac and a clean Windows PC with no terminal.",
+      "notes": "Wheels and uv.lock on GitHub Releases as a private index (PyPI stays off).",
+      "next_action": "Publish wheels and the lock to a GitHub Release."
+    },
+    {
+      "id": "code-signing",
+      "title": "Apple Developer ID and Windows code signing",
+      "status": "pending_input_or_hardware",
+      "certification": "pending",
+      "priority": "P1",
+      "machine": "both",
+      "dependencies": [],
+      "sources": [
+        "docs/evaluation/research_20261208/E-packaging.md",
+        "https://developer.apple.com/support/membership-fee-waiver/"
+      ],
+      "acceptance": "Developer ID notarized build and a signed Windows installer exist.",
+      "notes": "Willem approved paid signing (2026-12-08). Free SignPath does not apply (proprietary license).",
+      "next_action": "Apply for the Apple nonprofit fee waiver; ask whether it covers Developer ID."
+    },
+    {
+      "id": "docker-scope-cuda",
+      "title": "Re-scope Docker as a Linux/WSL server image (sm_75 and newer, locked deps)",
+      "status": "deferred",
+      "certification": "pending",
+      "priority": "P2",
+      "machine": "wsl",
+      "dependencies": [
+        "deps-py312-uv-lock"
+      ],
+      "sources": [
+        "docs/evaluation/research_20261208/E-packaging.md",
+        "Dockerfile"
+      ],
+      "acceptance": "Image builds for sm_75/86/89 from the CUDA lock and runs once on the A2000 under WSL with the operator reachable.",
+      "notes": "Containers cannot use the Mac GPU or microphone; Docker is not the volunteer path.",
+      "next_action": "Add CUDA_ARCHS for 75 and 86."
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 > **Canonical machine-readable source:** [`backlog.json`](./backlog.json).
 > Regenerate this file with `python tools/render_backlog.py render`.
-> **Last updated:** 2026-09-12
+> **Last updated:** 2026-12-08
 
 ## Integration status
 
@@ -89,6 +89,15 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 
 ## Pending Input Or Hardware
 
+### `audio-hotplug-reinit` — Capture watchdog with PortAudio re-init on device change
+
+- **Priority:** P1 · **Machine:** mac · **Certification:** pending
+- **Depends on:** `mac-live-mic-stall`
+- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
+- **Acceptance:** Attended unplug/replug and default-device change recover without a restart.
+- **Notes:** PortAudio freezes its device list at Pa_Initialize (lead). Needs an attended microphone session.
+- **Next action:** Do together with the attended mac-live-mic-stall session.
+
 ### `bilingual-blinded-review` — Blinded bilingual review of meaning errors and terminology
 
 - **Priority:** P1 · **Machine:** mac · **Certification:** pending
@@ -98,6 +107,15 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Notes:** A model-blinded development packet contains 354 cases (118 source/canary items × three repeats); all approval fields remain false. The private key is separate and excluded from the reviewer ZIP. Isolated E4B/E2B latency, reference chrF, changed outputs and all 18 canaries are retained separately without claiming a single quality percentage.
 - **Next action:** Give only the prepared reviewer ZIP to bilingual reviewers; withhold the private key and model-labeled report until annotations are locked. No model-default change is authorized by automated scores alone.
 
+### `code-signing` — Apple Developer ID and Windows code signing
+
+- **Priority:** P1 · **Machine:** both · **Certification:** pending
+- **Depends on:** none
+- **Sources:** `docs/evaluation/research_20261208/E-packaging.md`, [membership-fee-waiver](https://developer.apple.com/support/membership-fee-waiver/)
+- **Acceptance:** Developer ID notarized build and a signed Windows installer exist.
+- **Notes:** Willem approved paid signing (2026-12-08). Free SignPath does not apply (proprietary license).
+- **Next action:** Apply for the Apple nonprofit fee waiver; ask whether it covers Developer ID.
+
 ### `cuda-latency-proposal` — CUDA latency proposal execution on the A2000
 
 - **Priority:** P1 · **Machine:** wsl · **Certification:** pending
@@ -105,7 +123,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Sources:** `docs/cuda_latency_proposal.md`, `scripts/cuda/bench_mtp.sh`, [#174](https://github.com/wrbell/stark-translate/issues/174)
 - **Acceptance:** llama.cpp b10883 built, MTP opt-in bench, `-fa on` retest, W16 HF fp16 and Parakeet probes recorded with the proposal's tables filled in.
 - **Notes:** start_server.sh now defaults to --no-draft with --mtp opt-in and both pins read b10883; the scripts remain header-marked unexecuted.
-- **Next action:** Run scripts/cuda/*.sh on WSL.
+- **Next action:** Run scripts/cuda/*.sh on WSL on the A2000 (hardware available again; see the 2026-12-08 research board).
 
 ### `issue-135-mac-ab` — Deploy W16 + v2-cpo to Mac and live A/B vs stock (#135)
 
@@ -150,7 +168,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Depends on:** `lite-cpu-inference`
 - **Sources:** `stark_translate/profiles.py`, `docs/lite_profiles.md`, `docs/archive/research/rtx2070_feasibility.md`, `packaging/windows/README.md`
 - **Acceptance:** Setup, preflight and an EN/ES replay complete on a 2070-class native Windows machine with the lite-cuda-8gb profile (Whisper turbo CT2 int8_float16 + Marian + Gemma 4 E2B via CUDA llama-server), tier selection recorded; MSI or source install path documented.
-- **Notes:** lite-cuda-8gb is implemented with pinned Windows CUDA 12.4 llama.cpp archives (tools/llama_runtime.py, b10883) and an sm_75 native build option (setup --build-native, Linux); the v2026.13 MSI digest was verified without Windows execution; the MSI remains a scaffold plan. Nothing has run on a 2070 or native Windows.
+- **Notes:** lite-cuda-8gb is implemented with pinned Windows CUDA 12.4 llama.cpp archives (tools/llama_runtime.py, b10883) and an sm_75 native build option (setup --build-native, Linux); the v2026.13 MSI digest was verified without Windows execution; the MSI remains a scaffold plan. Nothing has run on a 2070 or native Windows. The RTX 2070 church PC is the production NVIDIA target (2026-12-08).
 - **Next action:** Run setup/doctor/operator with --profile lite-cuda-8gb on the target hardware; record results in docs/lite_profiles.md.
 
 ### `windows-msi-bootstrap` — Prove and repair native Windows MSI first-launch bootstrap
@@ -159,8 +177,17 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Depends on:** `pypi-publication`
 - **Sources:** `docs/packaging/windows.md`, `packaging/windows/README.md`, `.github/workflows/release-win.yml`
 - **Acceptance:** A clean Windows account installs the MSI, obtains matching runtime/profile dependencies and models, starts the operator from Start Menu, produces EN/ES captions and relaunches offline; uninstall and signing state are recorded.
-- **Notes:** Current MSI bytes/ProductVersion were inspected on Mac. Reference PyApp TOML is not consumed by workflow; automatic extras/args/updater behavior remains unverified.
+- **Notes:** Current MSI bytes/ProductVersion were inspected on Mac. Reference PyApp TOML is not consumed by workflow; automatic extras/args/updater behavior remains unverified. #226 makes the bare stark-translate command start the operator (shortcut blocker removed); wheels on GitHub Releases would unblock PyApp (2026-12-08 board E).
 - **Next action:** Execute the bootstrap chain on Windows after a matching package is available; fix and recheck any entry-point/profile wiring failures.
+
+### `windows-native-cuda-stack` — Native Windows CUDA stack on the RTX 2070 (llama.cpp CUDA, CT2 cu12, Marian)
+
+- **Priority:** P1 · **Machine:** windows · **Certification:** pending
+- **Depends on:** `rtx2070-native-validation`
+- **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`, `docs/lite_profiles.md`
+- **Acceptance:** Silence-final and partial latency recorded on the RTX 2070 for EN and ES with the 8 GB budget; doctor passes.
+- **Notes:** RTX 2070 8 GB (sm_75) is production; A2000 Ada is the benchmark machine (Willem, 2026-12-08).
+- **Next action:** Run after the first native Lite smoke.
 
 ### `wsl-e4b-domain-sft` — Gemma 4 E4B domain SFT → GGUF on WSL
 
@@ -210,13 +237,121 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 
 ## Deferred
 
+### `deps-mlx-group` — MLX group bump: mlx 0.32.5, mlx-lm 0.32.x, parakeet-mlx 0.8.0, pinned transformers
+
+- **Priority:** P1 · **Machine:** mac · **Certification:** pending
+- **Depends on:** `deps-py312-uv-lock`
+- **Sources:** `docs/evaluation/research_20261208/C-libraries.md`, `docs/evaluation/research_20261208/A-acceleration.md`
+- **Acceptance:** Paired identity screen passes (byte-identical finals, p95 within max(5 %, 100 ms), previews within 2 pp, Metal within 1 GiB).
+- **Notes:** Engineering bump with deadlock fixes and new Metal kernels; mlx-lm 0.32 needs transformers >= 5.7.
+- **Next action:** Run after deps-py312-uv-lock.
+
+### `deps-py312-uv-lock` — Python 3.12 runtime with a uv lock for Mac, CUDA and CPU
+
+- **Priority:** P1 · **Machine:** both · **Certification:** pending
+- **Depends on:** none
+- **Sources:** `docs/evaluation/research_20261208/C-libraries.md`
+- **Acceptance:** A new Python 3.12 environment from a committed uv.lock (Mac, Windows CUDA, CPU markers) passes doctor EN/ES and a paired identity screen against the frozen current-venv baseline; stt_env untouched.
+- **Notes:** Python 3.11 ends 2027-10; numpy 2.5 needs Python >= 3.12. Only the Mac runtime has a lock today (constraints/macos-arm64-py311-runtime.txt).
+- **Next action:** Freeze a replay baseline on the current venv, then create the 3.12 environment from uv.lock.
+
+### `pipeline-module-split` — Split dry_run_ab.py into a pipeline package behind engines/factory.py
+
+- **Priority:** P1 · **Machine:** any · **Certification:** pending
+- **Depends on:** `deps-mlx-group`
+- **Sources:** `docs/evaluation/research_20261208/B-refactor.md`
+- **Acceptance:** dry_run_ab.py is a thin entry point; llama.cpp selection lives in engines/factory.py; each step merged on a paired identity screen.
+- **Notes:** 6,527 lines and about 40 globals at 624ea3d. Steps near 100 lines each.
+- **Next action:** Start with a SessionState dataclass (no behaviour change).
+
+### `soak-2h-replay` — 2 h replay soak with memory and loop-lag telemetry and fault injection
+
+- **Priority:** P1 · **Machine:** mac · **Certification:** pending
+- **Depends on:** none
+- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
+- **Acceptance:** Two-hour --audio-file run with flat RSS, Metal memory and buffer count, and stable p95; worker-kill and display-drop faults recover.
+- **Notes:** Decides whether a supervised inference process is needed.
+- **Next action:** Add the loop-lag probe and stage histograms, then run.
+
+### `volunteer-installer` — Signed tray app with first-run uv bootstrap and auto-update (Mac, then Windows)
+
+- **Priority:** P1 · **Machine:** both · **Certification:** pending
+- **Depends on:** `deps-py312-uv-lock`, `code-signing`
+- **Sources:** `docs/evaluation/research_20261208/E-packaging.md`
+- **Acceptance:** A volunteer installs, starts and updates on a clean Mac and a clean Windows PC with no terminal.
+- **Notes:** Wheels and uv.lock on GitHub Releases as a private index (PyPI stays off).
+- **Next action:** Publish wheels and the lock to a GitHub Release.
+
+### `ws-keepalive-resync` — Websocket keepalive, seq numbers, snapshot on connect, backoff with jitter, bounded client queues
+
+- **Priority:** P1 · **Machine:** any · **Certification:** pending
+- **Depends on:** none
+- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
+- **Acceptance:** Display drop/reconnect and slow-client fault tests pass; no caption change on replay.
+- **Notes:** Servers start with ping_interval=None; displays retry every 2000 ms without snapshot.
+- **Next action:** Write the protocol change in docs/agents/displays.md first.
+
+### `deps-torch-audio-group` — Torch, TorchAudio and TorchCodec bump with WAV loading through TorchCodec
+
+- **Priority:** P2 · **Machine:** both · **Certification:** pending
+- **Depends on:** `deps-py312-uv-lock`
+- **Sources:** `docs/evaluation/research_20261208/C-libraries.md`
+- **Acceptance:** Audio loading tests pass on Mac and Windows (WAV, float WAV, 16 kHz resampling); diarization extra loads; identity screen passes.
+- **Notes:** torchaudio is in maintenance mode; TorchCodec 1.0 WavDecoder needs no FFmpeg. silero-vad extras pin torchaudio<2.10, so install the core package.
+- **Next action:** Run after deps-mlx-group.
+
+### `display-stable-prefix` — Stable-prefix preview display (no rewrite of committed words before the final)
+
+- **Priority:** P2 · **Machine:** any · **Certification:** pending
+- **Depends on:** `ws-keepalive-resync`
+- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
+- **Acceptance:** Flicker count and first-visible time measured with the visible-browser method; Willem reviews the look.
+- **Notes:** Changes what the audience sees, so it needs human review.
+- **Next action:** Design the commit rule (mask-last-k or two-partial agreement).
+
+### `docker-scope-cuda` — Re-scope Docker as a Linux/WSL server image (sm_75 and newer, locked deps)
+
+- **Priority:** P2 · **Machine:** wsl · **Certification:** pending
+- **Depends on:** `deps-py312-uv-lock`
+- **Sources:** `docs/evaluation/research_20261208/E-packaging.md`, `Dockerfile`
+- **Acceptance:** Image builds for sm_75/86/89 from the CUDA lock and runs once on the A2000 under WSL with the operator reachable.
+- **Notes:** Containers cannot use the Mac GPU or microphone; Docker is not the volunteer path.
+- **Next action:** Add CUDA_ARCHS for 75 and 86.
+
+### `final-model-quant-screen` — Screen a smaller or re-quantized final model (E4B QAT, NVFP4, E2B for short finals)
+
+- **Priority:** P2 · **Machine:** mac · **Certification:** pending
+- **Depends on:** `deps-mlx-group`
+- **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`, `docs/latency_next_experiments.md`
+- **Acceptance:** Declared screen passes the latency gate and a bilingual quality review in the P4 packet style.
+- **Notes:** The registry names a smaller/faster final model as an open lever.
+- **Next action:** Pick candidates with pinned revisions.
+
+### `mac-ane-stt-offload` — Screen English STT on the Neural Engine (Core ML Parakeet helper) to free the GPU
+
+- **Priority:** P2 · **Machine:** mac · **Certification:** pending
+- **Depends on:** `deps-mlx-group`
+- **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`
+- **Acceptance:** A declared screen passes the 15 %/150 ms gate with tail and text guards; ANE/GPU contention measured; human review before any default change.
+- **Notes:** Core ML ports are in scope for screens only (Willem, 2026-12-08). About 86 partial STT calls per 360 s run overlap a Gemma call.
+- **Next action:** Write the screen declaration and a Swift helper design.
+
+### `nemotron-streaming-stt-screen` — Screen NVIDIA Nemotron cache-aware streaming STT
+
+- **Priority:** P2 · **Machine:** mac · **Certification:** pending
+- **Depends on:** `deps-mlx-group`
+- **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`, [nemotron-speech-streaming-en-0.6b](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b)
+- **Acceptance:** A declared screen (distinct from the closed re-decoding streaming_stt arm) passes its latency gate and WER guard on the sermon clips; human review.
+- **Notes:** Community MLX ports are in scope for screens only. Nemotron 3.5 streaming adds ES and language ID (lead).
+- **Next action:** Pin a port by revision and state why the mechanism differs from the closed arm.
+
 ### `pypi-publication` — PyPI trusted publisher, public artifact uploads and release tag
 
 - **Priority:** P2 · **Machine:** any · **Certification:** pending
 - **Depends on:** `pr-192-integration`
 - **Sources:** `docs/mac_implementation_status.md`, `.github/workflows/pypi.yml`, `docs/evaluation/overnight_20260911/STATUS.md`
 - **Acceptance:** Deferred by decision on 2026-09-11: no PyPI publication is planned. If publication is later wanted: map the trusted publisher (owner wrbell, repo stark-translate, workflow pypi.yml, environment pypi), set the repository variable PYPI_PUBLISH_ENABLED=true, push a new version tag, and see the PyPI workflow green.
-- **Notes:** Publication is explicitly pending by user choice; source/issue publishing and final main merge are authorized. Local wheel/sdist/Mac ZIP artifacts are already mechanically validated, which does not authorize PyPI/GHCR/release uploads. 2026-09-11: annotated tag v2026.14.0.0 pushed on main 50f81c6 with user authorization. release.yml succeeded (GitHub Release with wheel/sdist/Mac ZIP), release-win.yml succeeded (MSI uploaded), pypi.yml built but the publish job failed with invalid-publisher (no trusted publisher mapped), docker.yml failed on a pre-existing Dockerfile defect (workers.py not copied into the build context) that had failed every main push since 2026-09-10. 2026-09-11: Willem decided not to publish to PyPI. The publish job in pypi.yml is now gated on the repository variable PYPI_PUBLISH_ENABLED (unset, so it is skipped and no longer fails on tags); the build job still validates the release identity, wheel and out-of-checkout smoke on every tag. Published tags do not move.
+- **Notes:** Publication is explicitly pending by user choice; source/issue publishing and final main merge are authorized. Local wheel/sdist/Mac ZIP artifacts are already mechanically validated, which does not authorize PyPI/GHCR/release uploads. 2026-09-11: annotated tag v2026.14.0.0 pushed on main 50f81c6 with user authorization. release.yml succeeded (GitHub Release with wheel/sdist/Mac ZIP), release-win.yml succeeded (MSI uploaded), pypi.yml built but the publish job failed with invalid-publisher (no trusted publisher mapped), docker.yml failed on a pre-existing Dockerfile defect (workers.py not copied into the build context) that had failed every main push since 2026-09-10. 2026-09-11: Willem decided not to publish to PyPI. The publish job in pypi.yml is now gated on the repository variable PYPI_PUBLISH_ENABLED (unset, so it is skipped and no longer fails on tags); the build job still validates the release identity, wheel and out-of-checkout smoke on every tag. Published tags do not move. 2026-12-08: PyPI stays off; wheels go to GitHub Releases instead.
 - **Next action:** None while deferred. To publish later: map the trusted publisher, set PYPI_PUBLISH_ENABLED=true and push a new tag; the v2026.14.0.0 tag itself is never re-pushed.
 
 ### `eou-endpointing-feasibility` — Semantic end-of-utterance classifier for the silence countdown
@@ -488,8 +623,8 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 | Status | Count |
 |--------|------:|
 | In Progress | 5 |
-| Pending Input Or Hardware | 12 |
+| Pending Input Or Hardware | 15 |
 | Experimental | 1 |
-| Deferred | 7 |
+| Deferred | 19 |
 | Implemented | 6 |
 | Validated | 15 |
