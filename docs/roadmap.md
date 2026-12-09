@@ -27,14 +27,15 @@ Plan and sources:
 Items live in [`backlog.json`](./backlog.json). Each step merges on a paired
 identity screen or a declared screen; defaults change only after a screen
 passes and a human reviews.
+The order and priorities are proposals until Willem confirms them.
 
 ```mermaid
 flowchart LR
-  h[0. Hardware day\nbaseline, CUDA proposal,\nRTX 2070 smoke, mic session] --> c[1. Libraries\nPython 3.12 + uv lock,\nMLX, audio, serving groups]
-  c --> b[2. Refactor\npipeline package]
-  c --> d[3. Robustness\nwebsocket, capture, soak]
-  b --> a[4. New arms\nANE STT, streaming STT,\nfinal model; Windows stack]
-  c --> e[5. Volunteer installer\nwheels, tray app, signing]
+  h["Step 0: hardware day<br/>baseline, CUDA proposal,<br/>RTX 2070 smoke, mic session"] --> c["Step 1: libraries<br/>Python 3.12 + uv lock,<br/>MLX, audio, serving groups"]
+  c --> b["Step 2: refactor<br/>pipeline package"]
+  c --> d["Step 3: robustness<br/>websocket, capture, soak"]
+  b --> a["Step 4: new arms<br/>ANE STT, streaming STT,<br/>final model; Windows stack"]
+  c --> e["Step 5: volunteer installer<br/>wheels, app, signing"]
 ```
 
 | Step | Backlog items |

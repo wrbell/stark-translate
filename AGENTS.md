@@ -73,10 +73,10 @@ These apply to every session, attended or not.
   runtime only: no pytest/ruff/mypy). `stt_env` (Torch 2.10) is the rollback
   environment: never install into, upgrade or recreate it (`stt_env/bin/python
   -m pip freeze | shasum -a 256` starts `a09be842`).
-- **Models.** Google Gemma 4 (and its drafters/QAT), NVIDIA (Parakeet, Nemotron),
-  OpenAI Whisper, Helsinki-NLP opus-mt. Screens may also try pinned community
-  MLX/Core ML ports of these and Apple on-device APIs. No Chinese-origin models.
-  Revisions are pinned in `models.lock.json`; no unpinned live-path downloads.
+- **Models.** Google Gemma 4 (and its official drafters/QAT), NVIDIA Parakeet,
+  OpenAI Whisper, Helsinki-NLP opus-mt, and mlx-community re-quantizations of
+  those. No Chinese-origin models. Revisions are pinned in `models.lock.json`;
+  no unpinned live-path downloads.
 - **Defaults never change by a screen alone.** E4B OptiQ finals, 0.5 s silence,
   0.6 s cadence, Parakeet EN / mlx-whisper turbo ES, Marian CT2 previews change
   only after a declared screen passes its gates and a human reviews. Rejected

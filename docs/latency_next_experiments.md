@@ -5,6 +5,11 @@ is **never re-run as a confirmation and never enters a combination** (`docs/eval
 `CLAUDE.md`). Each row links to the immutable evidence that closed it. New hypotheses must be distinct and
 source-bound; pick them from measured overlap (see "Open attribution questions"), not from this list.
 
+Candidate scope for screens (Willem, 2026-12-08): besides the `AGENTS.md` model list, a declared screen may try
+NVIDIA Nemotron models, pinned community MLX or Core ML ports of allowed models, and Apple on-device APIs
+(SpeechAnalyzer, Translation, Foundation Models). No Chinese-origin models. A default still changes only after the
+screen passes and a human reviews ([research board](evaluation/research_20261208/STATUS.md)).
+
 ## Closed arms — never re-run or combined
 
 | Arm(s) | Knob / env | Verdict | Evidence |

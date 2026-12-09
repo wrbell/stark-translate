@@ -89,13 +89,13 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 
 ## Pending Input Or Hardware
 
-### `audio-hotplug-reinit` — Capture watchdog with PortAudio re-init on device change
+### `audio-hotplug-reinit` — Recover from a capture stall by respawning the capture child instead of failing the session
 
 - **Priority:** P1 · **Machine:** mac · **Certification:** pending
 - **Depends on:** `mac-live-mic-stall`
 - **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
-- **Acceptance:** Attended unplug/replug and default-device change recover without a restart.
-- **Notes:** PortAudio freezes its device list at Pa_Initialize (lead). Needs an attended microphone session.
+- **Acceptance:** Attended unplug/replug and default-device change recover within the session (no restart); the operator sees the recovery.
+- **Notes:** Today the 5 s no-input / 3 s idle timeouts raise AudioCaptureError and fail the session. A fresh capture child opens PortAudio again, so a respawn may recover a replugged device (not tested). Needs an attended microphone session.
 - **Next action:** Do together with the attended mac-live-mic-stall session.
 
 ### `bilingual-blinded-review` — Blinded bilingual review of meaning errors and terminology
@@ -180,13 +180,13 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Notes:** Current MSI bytes/ProductVersion were inspected on Mac. Reference PyApp TOML is not consumed by workflow; automatic extras/args/updater behavior remains unverified. #226 makes the bare stark-translate command start the operator (shortcut blocker removed); wheels on GitHub Releases would unblock PyApp (2026-12-08 board E).
 - **Next action:** Execute the bootstrap chain on Windows after a matching package is available; fix and recheck any entry-point/profile wiring failures.
 
-### `windows-native-cuda-stack` — Native Windows CUDA stack on the RTX 2070 (llama.cpp CUDA, CT2 cu12, Marian)
+### `windows-native-cuda-stack` — RTX 2070 latency numbers and an E4B finals tier beyond lite-cuda-8gb
 
 - **Priority:** P1 · **Machine:** windows · **Certification:** pending
 - **Depends on:** `rtx2070-native-validation`
 - **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`, `docs/lite_profiles.md`
-- **Acceptance:** Silence-final and partial latency recorded on the RTX 2070 for EN and ES with the 8 GB budget; doctor passes.
-- **Notes:** RTX 2070 8 GB (sm_75) is production; A2000 Ada is the benchmark machine (Willem, 2026-12-08).
+- **Acceptance:** Silence-final and partial latency recorded on the RTX 2070 for EN and ES; whether E4B finals fit the 8 GB budget next to Whisper turbo CT2 and Marian is answered; doctor passes.
+- **Notes:** rtx2070-native-validation covers the lite-cuda-8gb (E2B) functional run; this item adds latency numbers and the E4B question. RTX 2070 8 GB (sm_75) is production; A2000 Ada is the benchmark machine (Willem, 2026-12-08).
 - **Next action:** Run after the first native Lite smoke.
 
 ### `wsl-e4b-domain-sft` — Gemma 4 E4B domain SFT → GGUF on WSL
@@ -237,13 +237,13 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 
 ## Deferred
 
-### `deps-mlx-group` — MLX group bump: mlx 0.32.5, mlx-lm 0.32.x, parakeet-mlx 0.8.0, pinned transformers
+### `deps-mlx-group` — MLX group bump: mlx 0.32.5, mlx-lm 0.32.x, mlx-optiq, parakeet-mlx 0.8.0, pinned transformers
 
 - **Priority:** P1 · **Machine:** mac · **Certification:** pending
 - **Depends on:** `deps-py312-uv-lock`
 - **Sources:** `docs/evaluation/research_20261208/C-libraries.md`, `docs/evaluation/research_20261208/A-acceleration.md`
-- **Acceptance:** Paired identity screen passes (byte-identical finals, p95 within max(5 %, 100 ms), previews within 2 pp, Metal within 1 GiB).
-- **Notes:** Engineering bump with deadlock fixes and new Metal kernels; mlx-lm 0.32 needs transformers >= 5.7.
+- **Acceptance:** Passes the docs/packaging/macos.md upgrade gate (pip-audit, EN/ES normalized replay, paired 150 s replays against stt_env) and a paired identity screen (byte-identical finals, p95 within max(5 %, 100 ms), previews within 2 pp, Metal within 1 GiB).
+- **Notes:** Engineering bump with deadlock fixes and new Metal kernels; mlx-lm 0.32 needs transformers >= 5.7. mlx-optiq compatibility with mlx 0.32.5 is TBD (it loads the OptiQ finals).
 - **Next action:** Run after deps-py312-uv-lock.
 
 ### `deps-py312-uv-lock` — Python 3.12 runtime with a uv lock for Mac, CUDA and CPU
@@ -251,7 +251,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Priority:** P1 · **Machine:** both · **Certification:** pending
 - **Depends on:** none
 - **Sources:** `docs/evaluation/research_20261208/C-libraries.md`
-- **Acceptance:** A new Python 3.12 environment from a committed uv.lock (Mac, Windows CUDA, CPU markers) passes doctor EN/ES and a paired identity screen against the frozen current-venv baseline; stt_env untouched.
+- **Acceptance:** A new Python 3.12 environment from a committed uv.lock (Mac, Windows CUDA, CPU markers) passes setup, doctor EN/ES and the docs/packaging/macos.md upgrade gate (pip-audit, EN/ES normalized replay, paired 150 s replays against stt_env) and a paired identity screen against the frozen current-venv baseline; stt_env untouched.
 - **Notes:** Python 3.11 ends 2027-10; numpy 2.5 needs Python >= 3.12. Only the Mac runtime has a lock today (constraints/macos-arm64-py311-runtime.txt).
 - **Next action:** Freeze a replay baseline on the current venv, then create the 3.12 environment from uv.lock.
 
@@ -261,7 +261,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Depends on:** `deps-mlx-group`
 - **Sources:** `docs/evaluation/research_20261208/B-refactor.md`
 - **Acceptance:** dry_run_ab.py is a thin entry point; llama.cpp selection lives in engines/factory.py; each step merged on a paired identity screen.
-- **Notes:** 6,527 lines and about 40 globals at 624ea3d. Steps near 100 lines each.
+- **Notes:** 6,527 lines at 624ea3d. Steps near 100 lines each.
 - **Next action:** Start with a SessionState dataclass (no behaviour change).
 
 ### `soak-2h-replay` — 2 h replay soak with memory and loop-lag telemetry and fault injection
@@ -273,22 +273,22 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Notes:** Decides whether a supervised inference process is needed.
 - **Next action:** Add the loop-lag probe and stage histograms, then run.
 
-### `volunteer-installer` — Signed tray app with first-run uv bootstrap and auto-update (Mac, then Windows)
+### `volunteer-installer` — Signed volunteer app with first-run uv bootstrap and auto-update (Mac, then Windows)
 
 - **Priority:** P1 · **Machine:** both · **Certification:** pending
 - **Depends on:** `deps-py312-uv-lock`, `code-signing`
 - **Sources:** `docs/evaluation/research_20261208/E-packaging.md`
 - **Acceptance:** A volunteer installs, starts and updates on a clean Mac and a clean Windows PC with no terminal.
-- **Notes:** Wheels and uv.lock on GitHub Releases as a private index (PyPI stays off).
+- **Notes:** Wheels and uv.lock on GitHub Releases as a private index (PyPI stays off; releases carry zips only today). Open decision: new tray shell (Tauri) vs finishing PyApp + MSI and launchd.
 - **Next action:** Publish wheels and the lock to a GitHub Release.
 
-### `ws-keepalive-resync` — Websocket keepalive, seq numbers, snapshot on connect, backoff with jitter, bounded client queues
+### `ws-keepalive-resync` — Websocket keepalive, snapshot on connect, reconnect backoff, slow-client isolation
 
 - **Priority:** P1 · **Machine:** any · **Certification:** pending
 - **Depends on:** none
 - **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
 - **Acceptance:** Display drop/reconnect and slow-client fault tests pass; no caption change on replay.
-- **Notes:** Servers start with ping_interval=None; displays retry every 2000 ms without snapshot.
+- **Notes:** Servers start with ping_interval=None; displays retry on a fixed RECONNECT_MS = 2000 and get no snapshot; captions already carry an event_id sequence; the default awaited broadcast uses asyncio.gather over all clients.
 - **Next action:** Write the protocol change in docs/agents/displays.md first.
 
 ### `deps-torch-audio-group` — Torch, TorchAudio and TorchCodec bump with WAV loading through TorchCodec
@@ -296,8 +296,8 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Priority:** P2 · **Machine:** both · **Certification:** pending
 - **Depends on:** `deps-py312-uv-lock`
 - **Sources:** `docs/evaluation/research_20261208/C-libraries.md`
-- **Acceptance:** Audio loading tests pass on Mac and Windows (WAV, float WAV, 16 kHz resampling); diarization extra loads; identity screen passes.
-- **Notes:** torchaudio is in maintenance mode; TorchCodec 1.0 WavDecoder needs no FFmpeg. silero-vad extras pin torchaudio<2.10, so install the core package.
+- **Acceptance:** Audio loading tests pass on Mac and Windows (WAV, float WAV, 16 kHz resampling); diarization extra loads; passes the docs/packaging/macos.md upgrade gate (pip-audit, EN/ES normalized replay, paired 150 s replays against stt_env) and a paired identity screen.
+- **Notes:** torchaudio is in maintenance mode and its load/save call TorchCodec, which the diarization extra does not install today (features/live_diarize.py reads WAV with soundfile). silero-vad extras pin torchaudio<2.10, so install the core package.
 - **Next action:** Run after deps-mlx-group.
 
 ### `display-stable-prefix` — Stable-prefix preview display (no rewrite of committed words before the final)
@@ -341,7 +341,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Priority:** P2 · **Machine:** mac · **Certification:** pending
 - **Depends on:** `deps-mlx-group`
 - **Sources:** `docs/evaluation/research_20261208/A-acceleration.md`, [nemotron-speech-streaming-en-0.6b](https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b)
-- **Acceptance:** A declared screen (distinct from the closed re-decoding streaming_stt arm) passes its latency gate and WER guard on the sermon clips; human review.
+- **Acceptance:** A declared screen passes its latency gate and WER guard on the sermon clips; the declaration states why a model trained for chunked streaming differs from the closed streaming_stt arm (Parakeet TDT through parakeet-mlx transcribe_stream); human review.
 - **Notes:** Community MLX ports are in scope for screens only. Nemotron 3.5 streaming adds ES and language ID (lead).
 - **Next action:** Pin a port by revision and state why the mechanism differs from the closed arm.
 

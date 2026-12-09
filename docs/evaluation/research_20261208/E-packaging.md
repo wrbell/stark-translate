@@ -29,8 +29,10 @@ What exists: `stark-translate setup` / `doctor` with `models.lock.json`, a
 launchd login service (`stark-translate launchd install`),
 `bootstrap.sh` (Linux), a PyApp + Briefcase MSI workflow (`release-win.yml`,
 never installed, unsigned), and since #226 a bare
-`stark-translate` that starts the operator. Missing: a Mac app, signing, a wheel
-source for PyApp (PyPI is off), an updater.
+`stark-translate` that starts the operator. GitHub Releases carry mac, windows
+and nvidia zip bundles, not a wheel (the wheel build lives in the gated
+`pypi.yml`). Missing: a Mac app, signing, a wheel source for PyApp (PyPI is
+off), an updater.
 
 Comparison (leads):
 
@@ -40,17 +42,22 @@ Comparison (leads):
 | conda constructor / pixi | No gain | Heavier than `uv`; no signing story found. |
 | Pinokio | No | A hobbyist launcher, not our own app. |
 | Existing PyApp + MSI | Finish for Windows | Needs a wheel index and signing. |
-| **Tray shell + first-run `uv sync --locked`** | **Recommended** | Small signed shell (Tauri), the platform's own wheels at install time (MLX on Mac, CUDA torch on Windows), Tauri updater from GitHub Releases. Same pattern as ESPHome Desktop ([repo](https://github.com/esphome/esphome-desktop)) and AMD GAIA's installer plan ([plan](https://amd-gaia.ai/docs/plans/desktop-installer)). |
+| **Tray shell + first-run `uv sync --locked`** | **Recommended (not yet decided)** | Small signed shell (Tauri), the platform's own wheels at install time (MLX on Mac, CUDA torch on Windows), Tauri updater from GitHub Releases. Same pattern as ESPHome Desktop ([repo](https://github.com/esphome/esphome-desktop)) and AMD GAIA's installer plan ([plan](https://amd-gaia.ai/docs/plans/desktop-installer)). |
 
 ```mermaid
 flowchart TD
-  r[GitHub Release\nwheel + uv.lock + models.lock.json] --> s[Signed tray app\nMac DMG / Windows installer]
-  s --> f[First run: uv sync --locked\nstark-translate setup with progress, disk check, resume]
-  f --> d[stark-translate doctor]
-  d --> o[Operator page opens\nlogin item / tray Start]
-  s --> u[Tauri updater checks Releases]
+  r["GitHub Release<br/>wheel + uv.lock + models.lock.json"] --> s["Signed tray app<br/>Mac DMG / Windows installer"]
+  s --> f["First run: uv sync --locked<br/>stark-translate setup with progress, disk check, resume"]
+  f --> d["stark-translate doctor"]
+  d --> o["Operator page opens<br/>login item / tray Start"]
+  s --> u["Tauri updater checks Releases"]
   u --> f
 ```
+
+Open decision for Willem: a new tray shell needs Rust/Tauri skills and one more
+codebase; finishing PyApp + MSI (Windows) and launchd plus a signed launcher
+(Mac) reuses what exists but has no updater on the Mac. Both need the wheel on
+GitHub Releases first, so step 1 below is the same either way.
 
 ## Signing (Willem approved paid signing, 2026-12-08)
 

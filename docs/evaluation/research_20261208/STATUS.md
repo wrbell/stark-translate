@@ -14,6 +14,13 @@
   [`backlog.json`](../../backlog.json).
   A last pass checked eight load-bearing facts against primary pages (table
   below).
+- **Survey base:** the three repository surveys read the local checkout at
+  `a701f6b`, which was seven commits behind
+  `origin/main` (#226–#232, all dated 2026-11-11). The facts these files depend
+  on were re-checked at `624ea3d`:
+  file sizes and line numbers, the Mac constraints file (122 pins,
+  `mlx-optiq==0.4.34`), the display reconnect constant,
+  the release workflow assets, the broadcast path and the closed streaming arm.
 - **Source rule:** web findings are leads, not facts. Most come from release
   pages, model cards, issues and blogs.
   A number without a primary source is marked "lead". Do not copy a lead into a
@@ -25,19 +32,24 @@
 | Topic | Decision |
 | --- | --- |
 | Where the plan lives | This board, the [roadmap](../../roadmap.md) section "Next development push", and new backlog items. |
-| Model scope for screens | Screens may try pinned community MLX ports and Core ML ports of allowed models, and Apple on-device APIs (SpeechAnalyzer, Translation, Foundation Models). No Chinese-origin models. Defaults still change only after a declared screen passes and a human reviews. `AGENTS.md` Models line updated. |
+| Model scope for screens | Screens may try NVIDIA Nemotron models, pinned community MLX ports and Core ML ports of allowed models, and Apple on-device APIs (SpeechAnalyzer, Translation, Foundation Models). No Chinese-origin models. Defaults still change only after a declared screen passes and a human reviews. Recorded in the [registry](../../latency_next_experiments.md) header; the `AGENTS.md` model list is unchanged (it is at its 200-line limit). |
 | Signing and distribution | Apple Developer Program (apply for the nonprofit fee waiver first), paid Windows code signing, wheels on GitHub Releases as a private index. |
 | NVIDIA target | A2000 Ada 16 GB desktop = development and benchmark machine. RTX 2070 8 GB church PC = production target. |
+
+Not yet decided: whether the volunteer path is a new tray shell (Tauri) or the
+existing PyApp + MSI and launchd
+path finished (see [E](E-packaging.md)). Item priorities and the step order in
+the roadmap are proposals.
 
 ## Topic files
 
 | File | Goal | Main result |
 | --- | --- | --- |
-| [A-acceleration.md](A-acceleration.md) | A | The Mac model-preserving levers are closed. New levers: move STT off the GPU (Neural Engine), true streaming STT (NVIDIA Nemotron), smaller or re-quantized finals. Windows: llama.cpp CUDA plus CT2. |
+| [A-acceleration.md](A-acceleration.md) | A | The Mac model-preserving levers are closed. New levers: move STT off the GPU (Neural Engine), a streaming-trained STT model (NVIDIA Nemotron), smaller or re-quantized finals. Windows: llama.cpp CUDA plus CT2. |
 | [B-refactor.md](B-refactor.md) | B | Split the 6,527-line `dry_run_ab.py` into a `pipeline/` package behind `engines/factory.py`, one identity screen per step. |
-| [C-libraries.md](C-libraries.md) | C | Move to Python 3.12 with a `uv` lock, then bump in four groups. Hold list for packages that block. |
-| [D-robustness.md](D-robustness.md) | D | Websocket keepalive and resync, bounded client queues, PortAudio re-init, loop-lag and stage histograms, 2 h soak. |
-| [E-packaging.md](E-packaging.md) | E | Docker cannot use the Mac GPU or microphone. Keep it as a Linux/WSL server option. Volunteer path: tray app with a first-run `uv` bootstrap, signed. |
+| [C-libraries.md](C-libraries.md) | C | Move to Python 3.12 with a `uv` lock, then bump in four groups through the existing replay gate. Hold list for packages that block. |
+| [D-robustness.md](D-robustness.md) | D | Websocket keepalive and resync, slow-client isolation, capture recovery instead of session failure, loop-lag and stage histograms, 2 h soak. |
+| [E-packaging.md](E-packaging.md) | E | Docker cannot use the Mac GPU or microphone. Keep it as a Linux/WSL server option. Volunteer path: signed app with a first-run `uv` bootstrap. |
 
 ## Reconciliation with the registry and backlog
 
@@ -49,20 +61,22 @@ Tags: **CLOSED** = row in the closed-arm registry (never re-run or combined) ·
 | --- | --- | --- |
 | Gemma 4 MTP drafter on MLX | CLOSED | registry row "Gemma 4 MTP / assistant drafter" (31 % acceptance, ≈ 0.96×) |
 | E2B as speculative draft; serial finals | CLOSED | registry rows L2, tail screen 2026-09-11 |
-| Spanish Parakeet (v3 via parakeet-mlx) | CLOSED | registry row "Spanish Parakeet STT" |
-| Incremental STT (`rolling_6s`, `streaming_stt`), `prefix_cache` | CLOSED | registry row "14 experiments" |
+| Spanish Parakeet (`mlx-community/parakeet-tdt-0.6b-v3`) | CLOSED | registry row "Spanish Parakeet STT"; [screen](../mac_followup_20260910/spanish-parakeet-result.md) |
+| Incremental STT: `rolling_6s`, and `streaming_stt` (parakeet-mlx `transcribe_stream` through `StreamingPreview`); `prefix_cache` | CLOSED | registry row "14 experiments" |
 | Process supervision, work lease, isolated capture child, health channel, `--multiprocess` | BUILT | `docs/operator_reliability.md`, `workers.py` |
+| Per-message sequence (`event_id`) on captions; per-client send queues (only in the closed `async_captions` arm) | BUILT | `dry_run_ab.py` `broadcast` L4184 |
 | CUDA latency proposal on the A2000 | OPEN | `cuda-latency-proposal` |
-| Native Windows / RTX 2070 | OPEN | `rtx2070-native-validation`, `lite-cpu-inference` |
+| Native Windows / RTX 2070 with `lite-cuda-8gb` (E2B) | OPEN | `rtx2070-native-validation`, `lite-cpu-inference` |
 | Live microphone stall | OPEN (P0) | `mac-live-mic-stall` |
 | English STT on the Apple Neural Engine (Core ML Parakeet) | NEW | `mac-ane-stt-offload` |
-| Cache-aware streaming STT (NVIDIA Nemotron). A new model with native streaming, so a different mechanism from the closed re-decoding arms. | NEW | `nemotron-streaming-stt-screen` |
+| NVIDIA Nemotron cache-aware streaming STT. The closed `streaming_stt` arm ran Parakeet TDT (an offline model) through parakeet-mlx's streaming API; Nemotron is a different model trained for chunked streaming with a fixed right context. A screen must still state this distinction. | NEW | `nemotron-streaming-stt-screen` |
 | Final model size or quant (E4B QAT, NVFP4, E2B for some routes) | NEW (registry's own open lever) | `final-model-quant-screen` |
+| E4B finals on the RTX 2070 (beyond the E2B `lite-cuda-8gb` tier) and Windows latency numbers | NEW | `windows-native-cuda-stack` |
 | MLX 0.32.5 / mlx-lm 0.32.2 / parakeet-mlx 0.8.0 bump | NEW (identity screen) | `deps-mlx-group` |
 | `dry_run_ab.py` split | NEW (identity screens) | `pipeline-module-split` |
-| Websocket keepalive, seq numbers, snapshot on connect | NEW | `ws-keepalive-resync` |
+| Websocket keepalive, snapshot on connect, reconnect backoff | NEW | `ws-keepalive-resync` |
 | Stable-prefix display for previews | NEW | `display-stable-prefix` |
-| Tray app with `uv` bootstrap, signing | NEW | `volunteer-installer`, `code-signing` |
+| Signed app with `uv` bootstrap, signing | NEW | `volunteer-installer`, `code-signing` |
 
 A Gemma 4 MTP retry is not proposed. If MLX 0.32.5 (split-K quantized kernels
 "aimed at speculative decoding", lead)
@@ -81,16 +95,19 @@ Willem's ruling first.
 | Apple fee waiver open to nonprofits | confirmed; the page does not say whether it covers Developer ID or notarization (ask Apple) | `https://developer.apple.com/support/membership-fee-waiver/` |
 | Gemma 4 MTP drafters announced 2026-05-05 | confirmed | `https://blog.google/innovation-and-ai/technology/developers-tools/multi-token-prediction-gemma-4/` |
 
-## Repository facts that shaped the plan
+## Repository facts that shaped the plan (at `624ea3d`)
 
-- `dry_run_ab.py` has 6,527 lines and about 40 module globals. It holds the
-  loop, every pool, the model loaders and
-  backend wrappers. The MLX pool has 2 workers (STT of chunk N+1 overlaps
+- `dry_run_ab.py` has 6,527 lines. It holds the loop, every pool, the model
+  loaders, backend wrappers and much
+  module-level state. The MLX pool has 2 workers (STT of chunk N+1 overlaps
   translation of chunk N); VAD runs in its own thread.
-- Silence-final median about 1.46 s; first translated tokens at about 1.1–1.2 s
-  after speech end
-  ([registry](../../latency_next_experiments.md)). About 86 partial STT calls
-  per 360 s run start while a Gemma translation is active.
+- Standard silence finals p50/p95 1458.7/3283.2 ms (`760e948` cohort, n = 401,
+  before the series 4 fixes;
+  `caption-delivery-goal` notes in [`backlog.json`](../../backlog.json)); first
+  translated tokens at p50
+  1.13–1.21 s after speech end ([registry](../../latency_next_experiments.md)).
+  About 86 partial STT calls per 360 s run start while a Gemma translation is
+  active.
 - Only the Mac runtime has a lock (`constraints/macos-arm64-py311-runtime.txt`,
   122 pins). CI runs Ubuntu only, without MLX or Torch.
 - The Docker build was fixed in #203/#204 and the networking in #227, but the
@@ -98,6 +115,8 @@ Willem's ruling first.
   installs `.[cuda]` without a lock, and has never run on a GPU host.
 - #226 made the bare `stark-translate` command start the operator, which removes
   one blocker of the Windows MSI shortcut.
+- GitHub Releases carry mac, windows and nvidia zip bundles; no wheel (the wheel
+  build is in the gated `pypi.yml`).
 - The repository is public with a proprietary license, so free OSS signing
   services (SignPath Foundation) do not apply.
 - No backlog item existed for the refactor or for display responsiveness.
