@@ -49,6 +49,114 @@ flowchart LR
 
 ---
 
+## Candidate STT backend: Gemini Transcribe 1 / Gemini Transcribe Live 1 (announced 2026-12-10)
+
+Added 2026-12-10 at Willem's request, from
+[Logan Kilpatrick's post on X](https://x.com/OfficialLoganK/status/2131076177406406705).
+This is a candidate to evaluate. It is not a backlog item, not a scheduled
+screen, and not a default change.
+
+### What it is
+
+Google released two speech-to-text models on 2026-12-10
+([blog](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-transcribe-1/)):
+
+- **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`): real-time streaming
+  over the Gemini Live API. The server sends interim partials
+  (`interim_input_transcription`) while the speaker talks and a finalized
+  segment (`input_transcription`) when the speaker pauses or the turn ends
+  ([Live transcription guide](https://ai.google.dev/gemini-api/docs/live-api/live-transcribe)).
+- **Gemini Transcribe 1** (`gemini-transcribe-1`): batch transcription of
+  pre-recorded audio, synchronous (`GenerateContent`) or as a background job
+  (Interactions API, `background=True`)
+  ([Cloud model page](https://docs.cloud.google.com/gemini/platform/models/gemini/transcribe-1)).
+
+Both transcribe speech to text only. Neither the blog nor the docs describe a
+translation output, so translation would stay with the current local finals
+(Marian CT2 / Gemma 4 E4B).
+
+### Key specs
+
+| | Live 1 (`gemini-transcribe-live-1`) | Transcribe 1 (`gemini-transcribe-1`) |
+| --- | --- | --- |
+| Workflow | Streaming (Live API, WebSocket) | Batch, sync or background |
+| Languages | 88 (blog) | 93 (blog) |
+| Spanish locales | `es-ES` and `es-US` "Supported"; `es-419` (Latin America) "Experimental" (Cloud language table) | same |
+| Custom vocabulary | Up to 1,000 terms | Up to 1,000 terms |
+| Timestamps | Utterance-level (`start_offset` / `end_offset`) | Word-level, up to 8 h of audio |
+| Speaker diarization | Not supported | Up to 8 speakers on recordings up to 15 min; Experimental for 3+ speakers |
+| Session / audio limit | 10 min per Live connection; longer with session resumption | Up to 8 h per request |
+| Input audio | Raw 16-bit PCM, 16 kHz or 8 kHz mono | Audio files |
+| Paid price (blended estimate, [pricing](https://ai.google.dev/gemini-api/docs/pricing)) | ≈ $0.0064/min (≈ $0.38/h) | ≈ $0.0032/min (≈ $0.19/h) |
+
+- **Availability:** developers through the Gemini API and Google AI Studio;
+  enterprises through Gemini for business (blog). The Cloud model page lists
+  both models as GA (December 2026) in the `us` and `eu` multi-regions.
+- **Modes:** `VERBATIM` (default, word for word) and `SMART` (removes fillers,
+  resolves spoken self-corrections, formats lists). `SMART` does not work with
+  word-level timestamps or diarization (Cloud model page).
+- **Published accuracy (blog, external benchmarks, not church audio):** on
+  Artificial Analysis, Live 1 has 2.6 % streaming WER (#3 overall) and
+  Transcribe 1 has 2.2 % non-streaming WER, down from 2.6 % for Gemini 3.5
+  Transcribe. On Voice Arena, Live 1 is #1 for streaming WER and entity
+  accuracy. The blog says Transcribe 1 processes pre-recorded audio about 30 %
+  faster than Gemini 3.5 Transcribe.
+- **Streaming latency in milliseconds:** not published (unknown).
+
+### How it could fit Stark Translate
+
+- **Live-mic streaming backend (Live 1).** Interim partials could feed preview
+  captions and finals could feed the translation stage, as an opt-in
+  alternative to local Parakeet (EN) / mlx-whisper (ES). The project's own
+  Silero VAD could send `audio_stream_end` when the speaker stops, which the
+  Live guide describes as "hybrid VAD" for faster finalization.
+- **Keyword biasing.** Up to 1,000 custom terms covers the tiered glossary
+  (Tier 1: 50 boost terms; Tier 2: 229 master terms) and the 50 theological
+  keyterms used with the Deepgram Nova-3 oracle (see Completed Work, Phase 2).
+- **Post-service transcripts (Transcribe 1).** One request handles up to 8 h
+  with word-level timestamps, which could produce transcripts for Review and
+  the active-learning loop (#137).
+- **Diarization.** Batch only, up to 15 min, so it does not replace live
+  diarization (#133). It could help offline review of short multi-speaker clips.
+
+### Open questions and risks
+
+- **Screen scope.** Willem's 2026-12-08 candidate scope for screens
+  ([registry](latency_next_experiments.md)) lists NVIDIA Nemotron, community
+  MLX/Core ML ports and Apple on-device APIs. A cloud API is not listed, so a
+  declared screen needs Willem to widen that scope first.
+- **Network and offline.** It is a cloud API and needs internet during the
+  service. Local STT stays the offline path.
+- **Privacy.** Service audio would leave the laptop. On the pricing page the
+  free tier is marked "Used to improve our products: Yes" and the paid tier
+  "No", so any test should use the paid tier.
+- **API key.** The operator would need a key or short-lived ephemeral tokens
+  (Live guide).
+- **Latency.** Streaming latency is unknown and adds a network round trip. It
+  must be measured with schema 2 `speech_end_to_final_ms`.
+- **Session length.** A Live connection lasts 10 min, so a full service needs
+  session resumption.
+- **Spanish.** Latin American Spanish (`es-419`) is Experimental. Accuracy on
+  church Spanish audio is unknown.
+- **Cost.** At the blended estimates, one hour is about $0.38 (Live 1) or
+  $0.19 (Transcribe 1).
+
+### Suggested small spike
+
+Offline file replay only. Do not wire it into the operator.
+
+1. Willem decides whether a cloud API is in scope for screens.
+2. If yes, run `gemini-transcribe-1` on one frozen English sermon clip and one
+   Spanish clip from the evaluation sets, with and without the glossary as
+   `custom_vocabulary`, on the paid tier.
+3. Compare WER and glossary-term spelling against the current local STT on the
+   same clips. Record processing time and billed cost.
+4. If batch looks better, stream the same clips to `gemini-transcribe-live-1`
+   and measure interim and final delay from speech end.
+5. Write a short keep / park / drop note. No default change.
+
+---
+
 ## Current State (2026-09-10)
 
 ```
