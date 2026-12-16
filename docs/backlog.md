@@ -282,15 +282,6 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Notes:** Wheels and uv.lock on GitHub Releases as a private index (PyPI stays off; releases carry zips only today). Open decision: new tray shell (Tauri) vs finishing PyApp + MSI and launchd.
 - **Next action:** Publish wheels and the lock to a GitHub Release.
 
-### `ws-keepalive-resync` — Websocket keepalive, snapshot on connect, reconnect backoff, slow-client isolation
-
-- **Priority:** P1 · **Machine:** any · **Certification:** pending
-- **Depends on:** none
-- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
-- **Acceptance:** Display drop/reconnect and slow-client fault tests pass; no caption change on replay.
-- **Notes:** Servers start with ping_interval=None; displays retry on a fixed RECONNECT_MS = 2000 and get no snapshot; captions already carry an event_id sequence; the default awaited broadcast uses asyncio.gather over all clients.
-- **Next action:** Write the protocol change in docs/agents/displays.md first.
-
 ### `deps-torch-audio-group` — Torch, TorchAudio and TorchCodec bump with WAV loading through TorchCodec
 
 - **Priority:** P2 · **Machine:** both · **Certification:** pending
@@ -443,6 +434,15 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Evidence:** 2026-09-10→11: source 760e948 V6 isolated lite-cpu install passed EN/ES file smokes and a separate 3,640.053-second full English service: 467 finals, 214 previews, all 1,188 writes and 46 terminal checks passed, EOF/source ledger complete, exits 0 and no forced cleanup. The sampled final queue reached eight; first-partial median was 6096.0 ms. This is Mac CPU functional evidence, not fast-production/x86/human-quality certification.
 - **Notes:** Profile/setup/doctor/launcher integration and isolated Mac CPU synthetic EN/ES smokes are recorded. Natural English session 20260910_053518_894101_en completed on 752 with 468 finals/271 previews consistent, 1,979 writes complete and cleanup. First translated preview coverage 174/468 and large observed final tails do not support fast-production recommendation. Three selected waveform windows match; no all-source coverage, x86/RAM-floor or human-quality certification. Frozen eddb0ad cadence screen completed 24 runs but selected 0/4 arms because of preview loss. Separate CPU STT quality v2 completed 600 items: base WER 8.97% versus small 5.38% EN, 11.52% versus 5.21% ES, above the frozen tolerance in all repeats. Shorter base calls do not qualify a pipeline trial. Original missing-SoundFile failures remain separate; fresh evaluation dependencies preserve all prior versions. Independent CPU Lite deadline screen completed 24 technically valid runs at 0.6-second cadence, selecting 0/4 EN/ES arms. No independently qualified components exist for confirmation or combination; defaults remain unchanged. V6 installed validation adds a fresh complete file-service source ledger and required-write/cleanup proof on 760e948. The 111 hallucination-policy rejections are machine classifications, not human-reviewed missed speech. The full physical trace is truncated and unassessable; whole-session counters cannot reconstruct it.
 - **Next action:** Preserve completed Mac V6 delivery and rejected cadence/deadline/base experiments; do not repeat them as routine confirmations or promote defaults. Continue separately approved x86 CPU/RAM-floor, RTX 2070 and human-quality evaluation. Sparse previews and long observed tails remain a product limitation.
+
+### `ws-keepalive-resync` — Websocket keepalive, snapshot on connect, reconnect backoff, slow-client isolation
+
+- **Priority:** P1 · **Machine:** any · **Certification:** pending
+- **Depends on:** none
+- **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
+- **Acceptance:** Display drop/reconnect and slow-client fault tests pass; no caption change on replay.
+- **Notes:** Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and bounded per-client queues (tools/ws_fanout.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.
+- **Next action:** Run the attended browser check: load a display, toggle the network offline and online, and confirm the last caption stays, the marker shows, and no caption repeats or is lost.
 
 ### `issue-137-active-learning` — Active learning — low-confidence to operator correction (#137)
 
@@ -625,6 +625,6 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 | In Progress | 5 |
 | Pending Input Or Hardware | 15 |
 | Experimental | 1 |
-| Deferred | 19 |
-| Implemented | 6 |
+| Deferred | 18 |
+| Implemented | 7 |
 | Validated | 15 |

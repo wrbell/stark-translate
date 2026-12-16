@@ -22,14 +22,14 @@ The operator control plane is a separate FastAPI app on port 9000 (`run_operator
 | `mobile_display.html` | Phone/tablet: responsive, model toggle, target-only mode |
 | `church_display.html` | Simplified church layout |
 | `obs_overlay.html` | Transparent overlay for OBS Studio |
-| `display_connection.js` | Shared connection settings: `?port=` override, direct/replay/HTTPS host resolution, session guard that clears history when `lang_config.session_id` changes |
+| `display_connection.js` | Shared connection settings: `?port=` override, direct/replay/HTTPS host resolution, session guard that clears history when `lang_config.session_id` changes, and `link()` (reconnect backoff, resync, `seq` dedupe, offline marker, wake lock) |
 | `caption_telemetry.js` | Wraps the socket handler; after a double animation frame, and only when the handler mutated the DOM in a visible tab, sends `caption_rendered` with `event_id`, `receive_to_render_ms`, `visible` and the `stage` |
 | `operator/` | Control-plane SPA: `index.html`, `app.js`, `style.css`, `review.js` (live/post-session Review), `widgets/captions.js`, `widgets/qr.js`, `widgets/sparkline.js` ([`operator/README.md`](../../displays/operator/README.md)) |
 
 ## Connection
 
 Displays resolve the WebSocket host from the page location (same LAN host, port 8765 unless
-`?port=` is given) and reconnect automatically. On connect the server sends `lang_config`; a new
+`?port=` is given) and reconnect automatically (see Keepalive, resync and queues). On connect the server sends `lang_config`; a new
 `session_id` in that message resets the caption history so chunk ids from a previous session
 cannot collide with the new one.
 
@@ -47,6 +47,7 @@ cannot collide with the new one.
 | `music_hold` | Energy/VAD heuristic hold state; can miss singing, not a music classification | `active: true\|false` |
 | `rolling_stats` | Periodic session stats for the A/B display | `chunks`, `stt_avg_ms`, `a_avg_ms`, `true_e2e_avg_ms` |
 | `text` | `--dry-run-text` and test markers | `text`, lang codes |
+| `snapshot` | Reply to a display `resync` message | `session_id`, `seq`, `gap`, `reset`, `events` (see below) |
 
 Every broadcast carries `session_id` and a producer-assigned `event_id` scoped to that session.
 Preview IDs include a `:partial:` component and the first stream batch a `:stream:` component;
@@ -65,6 +66,44 @@ separate opt-in scheduling policy.
 
 The "spanish_*" field names are historical: in `--lang es` sessions `english` carries the Spanish
 source and `spanish_a` the English target; use `lang_config` labels for UI.
+
+## Keepalive, resync and queues
+
+**Keepalive.** The caption server sends a websocket ping every 20 s and closes a client that does
+not answer within 60 s (`WS_PING_INTERVAL_S`, `WS_PING_TIMEOUT_S` in `dry_run_ab.py`). The long
+timeout lets a busy inference step delay a pong without a false close. The TTS audio socket does
+not use pings.
+
+**`seq`.** Every broadcast carries an integer `seq`. It rises by one for each event in a session
+and restarts when `session_id` changes. `event_id` stays an opaque string for telemetry; use `seq`
+for ordering and for duplicate checks. Old displays ignore `seq`.
+
+**Snapshot and resync.** The server keeps the last 64 finals and the live preview in
+`tools/ws_fanout.py` (`CaptionLog`), also while no display is connected. A display sends
+`{"type": "resync", "last_event_id": N}` after each open, where `N` is the last `seq` it showed
+(`0` when none). The server answers with one `snapshot` to that client only:
+
+- `events`: finals with `seq` greater than `N`, oldest first, then the current preview if it is
+  newer than `N`. Each event is the original message.
+- `gap`: `true` when finals older than the window were lost; the display may show a gap.
+- `reset`: `true` when `N` is ahead of the server; treat all `events` as new.
+
+A display unfolds `events` through its normal handler and drops any event with `seq` less than or
+equal to the last one shown. A bad or missing `last_event_id` counts as `0`. A client that never
+sends `resync` gets the same live captions as before and no snapshot.
+
+**Send queues.** Each client has its own queue (64 events) and writer task, so one slow client never
+delays another. When a queue is full, the server drops the oldest preview (`translation` partial or
+`translation_stream`), then the oldest `rolling_stats`. It never drops a final or a control event.
+A new preview is dropped when the queue holds only finals. If a final or control event does not fit,
+or one send takes longer than 5 s, the server closes that client (code 1013); the display
+reconnects and resyncs.
+
+**Display behaviour.** On close, a display keeps its last caption, shows a small offline marker,
+and reconnects after an exponential delay (1 s doubling to 15 s, with jitter). Pages for audience
+phones and the projector request a Screen Wake Lock where the browser supports it, and ask again
+when the tab becomes visible. The operator caption widget has its own retry client and does not
+send `resync`.
 
 ## Timing semantics (schema 2)
 

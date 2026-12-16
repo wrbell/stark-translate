@@ -1157,7 +1157,7 @@
     {
       "id": "ws-keepalive-resync",
       "title": "Websocket keepalive, snapshot on connect, reconnect backoff, slow-client isolation",
-      "status": "deferred",
+      "status": "implemented",
       "certification": "pending",
       "priority": "P1",
       "machine": "any",
@@ -1166,8 +1166,8 @@
         "docs/evaluation/research_20261208/D-robustness.md"
       ],
       "acceptance": "Display drop/reconnect and slow-client fault tests pass; no caption change on replay.",
-      "notes": "Servers start with ping_interval=None; displays retry on a fixed RECONNECT_MS = 2000 and get no snapshot; captions already carry an event_id sequence; the default awaited broadcast uses asyncio.gather over all clients.",
-      "next_action": "Write the protocol change in docs/agents/displays.md first."
+      "notes": "Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and bounded per-client queues (tools/ws_fanout.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.",
+      "next_action": "Run the attended browser check: load a display, toggle the network offline and online, and confirm the last caption stays, the marker shows, and no caption repeats or is lost."
     },
     {
       "id": "audio-hotplug-reinit",

@@ -21,7 +21,9 @@
 ## Message types
 
 `lang_config`, `translation` (`stage: partial|complete`), `translation_start`,
-`translation_stream`, `utterance_discarded`, `speaker_update`, `music_hold`, `rolling_stats`, `text`.
+`translation_stream`, `utterance_discarded`, `speaker_update`, `music_hold`, `rolling_stats`, `text`,
+`snapshot` (reply to a client `resync`; see the reference guide). Every broadcast also has an integer `seq`;
+displays drop events whose `seq` they already showed. A final is never dropped from a client queue.
 Every broadcast has `session_id` and an opaque, session-scoped `event_id`; finals also carry
 provenance (`session_kind` live/replay/synthetic, `audio_source`, input hash) and schema 2 sample
 metadata.
