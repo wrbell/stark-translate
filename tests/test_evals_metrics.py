@@ -131,12 +131,14 @@ def test_runner_gate_pass_and_fail():
     assert "# Eval v2 report" in run.render_md(ok)
 
 
-def test_gate_term_judge_and_incomplete():
+def test_gate_term_judge_and_incomplete(tmp_path):
     segs, good, bad = _mt_fixture(20)
     scorers = {"m": FakeScorer("m", lambda h: 1.0 if h == "good" else 0.0)}
     cfg = {**TIERS["release"], "mt_metrics": ["m"], "resamples": 200}
     r = run.run_eval("mt", "release", segs, good, bad, scorers=scorers, tier_cfg=cfg)
     assert r["gate"]["verdict"] == "incomplete" and r["gate"]["missing_inputs"] == ["term_suite", "judge"]
+    cal = tmp_path / "calibration.json"
+    cal.write_text(json.dumps({"judges": {"hydrogen": {"pass": True}}}))
     r = run.run_eval(
         "mt",
         "release",
@@ -158,7 +160,8 @@ def test_gate_term_judge_and_incomplete():
         scorers=scorers,
         tier_cfg=cfg,
         term_results={"names": {"regression": False}},
-        judge={"verdict": "pass"},
+        judge={"verdict": "pass", "judges": ["hydrogen"]},
+        calibration_path=cal,
     )
     assert r["gate"]["verdict"] == "pass"
 

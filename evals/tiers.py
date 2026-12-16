@@ -9,6 +9,8 @@ TIERS: dict[str, dict] = {
         "resamples": 1000,
         "require_term_suite": False,
         "require_judge": False,
+        "judge_mode": None,
+        "judge_n": 0,
     },
     # Screen: the full metric set for choosing between candidates.
     "screen": {
@@ -18,6 +20,8 @@ TIERS: dict[str, dict] = {
         "resamples": 2000,
         "require_term_suite": True,
         "require_judge": False,
+        "judge_mode": "pairwise",  # blinded A/B, both orders, hydrogen + neon
+        "judge_n": 200,
     },
     # Release: screen plus a judge verdict, more resamples. A default may change only here.
     "release": {
@@ -27,5 +31,7 @@ TIERS: dict[str, dict] = {
         "resamples": 10000,
         "require_term_suite": True,
         "require_judge": True,
+        "judge_mode": "mqm",  # error spans, hydrogen + neon
+        "judge_n": 300,
     },
 }

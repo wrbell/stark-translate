@@ -11,6 +11,10 @@ Writes report.json and report.md. The default-gate verdict has three inputs:
      {class: {"regression": bool}}; ci_high < 0 counts as a regression);
   3. the judge verdict (`--judge-verdict`: {"verdict": "pass"|"fail"|...}).
 A missing input that the tier requires gives "incomplete", never "pass".
+A judge verdict counts only when it names its judges (`"judges": [...]`) and every
+named judge has a passing latest calibration (`evals/judge_calibration.py`);
+otherwise it is a missing input. `--run-judges` runs the tier judge (screen:
+pairwise, release: MQM) with hydrogen and neon, and fills this slot.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from evals import metrics_mt, metrics_stt, schema, stats
+from evals import judge_calibration, judge_mqm, judge_pairwise, metrics_mt, metrics_stt, schema, stats
 from evals.tiers import TIERS
 
 ALPHA = 0.05
@@ -80,7 +84,7 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
     return results
 
 
-def gate_verdict(results, tier_cfg, term_results=None, judge=None):
+def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_path=None):
     reasons, missing = [], []
     for m, r in results.items():
         o = r["overall"]
@@ -98,8 +102,51 @@ def gate_verdict(results, tier_cfg, term_results=None, judge=None):
             missing.append("judge")
     elif str(judge.get("verdict", "")).lower() == "fail":
         reasons.append("judge verdict fail")
+    elif not [j for j in judge.get("judges", []) if j not in ("codex", "claude")]:
+        # No human gate exists, so a verdict must name the calibrated LLM judges that made it.
+        missing.append("judge (verdict names no judge)")
+    elif problems := judge_calibration.check_judges(
+        judge.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
+    ):
+        missing.append("judge (not calibrated: " + "; ".join(problems) + ")")
     verdict = "fail" if reasons else ("incomplete" if missing else "pass")
     return {"verdict": verdict, "reasons": reasons, "missing_inputs": missing}
+
+
+def _judge_sample(segs, ps, pc, n):
+    """Evenly spaced sample of n segments, each with the previous segment as context."""
+    idx = list(range(len(segs)))
+    if n and len(idx) > n:
+        idx = [idx[int(i * len(idx) / n)] for i in range(n)]
+    rows = []
+    for i in idx:
+        s = segs[i]
+        prev = segs[i - 1].src if i and segs[i - 1].group == s.group else ""
+        rows.append((s, prev, ps.hyps[i], pc.hyps[i]))
+    return rows
+
+
+# neon Medium failed calibration (2026-12-16); neon High passed. See docs/evaluation/eval_v2/judge_calibration_20261216.md.
+GATE_JUDGES = ("hydrogen", "neon-high")
+
+
+def run_judges(tier_cfg, segs, ps, pc, complete=None, judges=GATE_JUDGES):
+    """Run the tier judge. Return the dict that fills the judge slot of the gate."""
+    mode = tier_cfg.get("judge_mode")
+    if not mode:
+        return None
+    rows = _judge_sample(segs, ps, pc, tier_cfg.get("judge_n") or 0)
+    if mode == "pairwise":
+        items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
+        rep = judge_pairwise.run_pairwise(items, judges, complete=complete)
+    elif mode == "mqm":
+        mk = lambda pick: [
+            judge_mqm.MqmItem(s.id, s.src, pick(h, c), s.lang_pair, prev, s.refs, s.group) for s, prev, h, c in rows
+        ]
+        rep = judge_mqm.run_mqm(mk(lambda h, c: h), mk(lambda h, c: c), judges, complete=complete)
+    else:
+        raise ValueError(f"unknown judge_mode {mode!r}")
+    return {"verdict": rep["verdict"], "judges": list(judges), "mode": mode, "report": rep}
 
 
 def render_md(report):
@@ -142,6 +189,10 @@ def run_eval(
     term_results=None,
     judge=None,
     tier_cfg=None,
+    do_judges=False,
+    judge_complete=None,
+    calibration_path=None,
+    judges=GATE_JUDGES,
 ):
     cfg = tier_cfg or TIERS[tier]
     if cfg.get("max_segments"):
@@ -151,13 +202,16 @@ def run_eval(
     s = score_all(task, names, ps, device, scorers, normalizer)
     c = score_all(task, names, pc, device, scorers, normalizer)
     results = compare(task, names, segs, s, c, cfg["resamples"])
+    if judge is None and do_judges and task == "mt":
+        judge = run_judges(cfg, segs, ps, pc, judge_complete, judges)
     return {
         "tier": tier,
         "task": task,
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path),
+        "judge": judge,
     }
 
 
@@ -173,12 +227,17 @@ def main(argv=None):
     ap.add_argument("--tier-config", help="YAML file that overrides the tier keys")
     ap.add_argument("--term-results")
     ap.add_argument("--judge-verdict")
+    ap.add_argument("--run-judges", action="store_true", help="call hydrogen and neon (screen: pairwise, release: MQM)")
+    ap.add_argument("--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges")
+    ap.add_argument("--judge-n", type=int, help="segments for the judge (default: tier setting)")
     a = ap.parse_args(argv)
     cfg = dict(TIERS[a.tier])
     if a.tier_config:
         import yaml
 
         cfg.update(yaml.safe_load(Path(a.tier_config).read_text()))
+    if a.judge_n is not None:
+        cfg["judge_n"] = a.judge_n
     load = lambda p: json.loads(Path(p).read_text()) if p else None
     report = run_eval(
         a.task,
@@ -190,6 +249,8 @@ def main(argv=None):
         term_results=load(a.term_results),
         judge=load(a.judge_verdict),
         tier_cfg=cfg,
+        do_judges=a.run_judges,
+        judges=tuple(a.judges),
     )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

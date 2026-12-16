@@ -1,0 +1,351 @@
+"""Tests for the eval v2 LLM judges. Every LLM call is a fake. No CLI, no model."""
+
+import json
+
+import pytest
+
+from evals import judge_calibration as cal
+from evals import judge_common as jc
+from evals import judge_mqm as mqm
+from evals import judge_pairwise as pw
+from evals import llm, run, tiers
+
+
+def rows_of(prompt):
+    return [json.loads(x) for x in prompt.splitlines() if x.startswith("{") and '"id"' in x]
+
+
+def err(sev, span="x"):
+    return {"span": span, "category": "accuracy", "subcategory": "mistranslation", "severity": sev,
+            "explanation": "e"}  # fmt: skip
+
+
+# ---------------------------------------------------------------- call_batches
+def test_missing_id_is_asked_again_without_cache():
+    seen = []
+
+    def complete(model, prompt, schema, cache=True):
+        ids = [r["id"] for r in rows_of(prompt)]
+        seen.append((ids, cache))
+        if len(seen) == 1:  # first reply drops the last id and adds an unknown one
+            return {"results": [{"id": i, "errors": []} for i in ids[:-1]] + [{"id": "zzz", "errors": []}]}
+        return {"results": [{"id": i, "errors": []} for i in ids]}
+
+    items = [{"id": f"s{i}", "src": "a", "hyp": "b"} for i in range(4)]
+    got = jc.call_batches("hydrogen", items, mqm.build_prompt, mqm.SCHEMA, batch_size=10, complete=complete)
+    assert set(got) == {"s0", "s1", "s2", "s3"}
+    assert seen[1] == (["s3"], False)
+
+
+def test_missing_id_after_retries_raises():
+    def complete(model, prompt, schema, cache=True):
+        return {"results": []}
+
+    with pytest.raises(jc.MissingIdsError):
+        jc.call_batches("neon", [{"id": "a", "src": "", "hyp": ""}], mqm.build_prompt, mqm.SCHEMA, complete=complete)
+
+
+def test_judge_error_in_one_batch_is_retried():
+    calls = []
+
+    def complete(model, prompt, schema, cache=True):
+        calls.append(1)
+        if len(calls) == 1:
+            raise llm.JudgeError("boom")
+        return {"results": [{"id": r["id"], "errors": []} for r in rows_of(prompt)]}
+
+    got = jc.call_batches("neon", [{"id": "a", "src": "", "hyp": ""}], mqm.build_prompt, mqm.SCHEMA, complete=complete)
+    assert "a" in got and len(calls) == 2
+
+
+def test_duplicate_ids_rejected():
+    with pytest.raises(ValueError):
+        jc.call_batches("neon", [{"id": "a"}, {"id": "a"}], mqm.build_prompt, mqm.SCHEMA, complete=lambda *a, **k: {})
+
+
+# ---------------------------------------------------------------- MQM
+def test_severity_scoring_per_100_words():
+    r = mqm.MqmResult("a", [err("minor"), err("major"), err("critical")], words=50)
+    assert r.penalty == 16 and r.score == pytest.approx(32.0) and r.has_major
+    assert not mqm.MqmResult("b", [err("minor")], words=10).has_major
+    rs = [r, mqm.MqmResult("c", [], words=50)]
+    assert mqm.corpus_score(rs) == pytest.approx(16.0)
+    assert mqm.critical_count(rs) == 1
+
+
+def test_clean_errors_drops_unknown_severity_and_fixes_category():
+    got = mqm._clean_errors({"errors": [{"severity": "bad"}, {"severity": "major", "category": "zzz", "span": "s"}]})
+    assert len(got) == 1 and got[0]["category"] == "accuracy"
+
+
+def fake_mqm(bad_ids, sev="major"):
+    def complete(model, prompt, schema, cache=True):
+        return {"results": [{"id": r["id"], "errors": [err(sev)] if r["id"] in bad_ids else []}
+                            for r in rows_of(prompt)]}  # fmt: skip
+
+    return complete
+
+
+def test_agreement_stats():
+    a = [mqm.MqmResult(str(i), [err("major")] * (i % 3), 10) for i in range(12)]
+    ag = mqm.agreement(a, a)
+    assert ag["kendall_tau_b"] == pytest.approx(1.0) and ag["spearman"] == pytest.approx(1.0)
+    assert ag["kappa_major_critical"] == pytest.approx(1.0)
+    flip = [mqm.MqmResult(str(i), [err("major")] * (2 - i % 3), 10) for i in range(12)]
+    assert mqm.agreement(a, flip)["spearman"] < 0
+    const = [mqm.MqmResult(str(i), [], 10) for i in range(5)]
+    assert mqm.agreement(const, const)["spearman"] is None
+
+
+def test_run_mqm_guardrail():
+    items = [mqm.MqmItem(f"s{i}", "one two three four five", "h", group=f"g{i % 4}") for i in range(20)]
+    ctl = [mqm.MqmItem(i.id, i.src, "c", group=i.group) for i in items]
+
+    # judge sees "h" and "c" through ids only; make the system worse by id parity
+    def complete(model, prompt, schema, cache=True):
+        out = []
+        for r in rows_of(prompt):
+            bad = r["HYP (Spanish)"] == "h" and int(r["id"][1:]) % 2 == 0
+            out.append({"id": r["id"], "errors": [err("major")] if bad else []})
+        return {"results": out}
+
+    rep = mqm.run_mqm(items, ctl, ("hydrogen", "neon"), complete=complete, resamples=200)
+    assert rep["verdict"] == "fail" and rep["judges"]["hydrogen"]["delta"]["delta"] > 0.5
+    same = mqm.run_mqm(ctl, ctl, ("hydrogen", "neon"), complete=complete, resamples=200)
+    assert same["verdict"] == "pass" and same["judges"]["neon"]["delta"]["delta"] == 0
+
+
+# ---------------------------------------------------------------- pairwise
+def pw_items(n=20):
+    return [pw.PairItem(f"s{i}", "src", f"sys{i}", f"ctl{i}", group=f"g{i % 5}") for i in range(n)]
+
+
+def fake_pair(prefers, flip_all=False):
+    """prefers: 'sys', 'ctl', 'tie' or 'first' (always A, pure position bias)."""
+
+    def complete(model, prompt, schema, cache=True):
+        out = []
+        for r in rows_of(prompt):
+            a = r["A (Spanish)"]
+            v = {"sys": "A" if a.startswith("sys") else "B", "ctl": "A" if a.startswith("ctl") else "B",
+                 "tie": "tie", "first": "A"}[prefers]  # fmt: skip
+            out.append({"id": r["id"], "verdict": v})
+        return {"results": out}
+
+    return complete
+
+
+def test_order_swap_rows_and_blinding():
+    rows = pw.make_rows(pw_items(3))
+    assert len(rows) == 6 and {r["id"] for r in rows} == {f"s{i}#{o}" for i in range(3) for o in (0, 1)}
+    assert '"system"' not in pw.build_prompt(rows) and '"control"' not in pw.build_prompt(rows)
+    r0 = next(r for r in rows if r["id"] == "s0#0")
+    r1 = next(r for r in rows if r["id"] == "s0#1")
+    assert (r0["a"], r0["b"]) == ("sys0", "ctl0") and (r1["a"], r1["b"]) == ("ctl0", "sys0")
+
+
+def test_outcome_mapping():
+    assert pw._outcome("A", 0) == 1 and pw._outcome("A", 1) == 0 and pw._outcome("tie", 0) == 0.5
+
+
+def test_consistent_winner_and_position_bias_zero():
+    items = pw_items()
+    s = pw.summarize(items, pw.judge_items("hydrogen", items, complete=fake_pair("sys")), 300)
+    assert s["win_rate"] == 1.0 and s["wins"] == 20 and s["position_bias"]["flip_rate"] == 0
+    assert s["sign_test_p"] < 0.001 and pw.direction(s) == "better"
+
+
+def test_pure_position_bias_gives_half_win_rate_and_full_flips():
+    items = pw_items()
+    s = pw.summarize(items, pw.judge_items("hydrogen", items, complete=fake_pair("first")), 300)
+    assert s["win_rate"] == 0.5 and s["position_bias"]["flip_rate"] == 1.0
+    assert s["position_bias"]["a_share"] == 1.0 and s["sign_test_p"] == 1.0 and pw.direction(s) == "none"
+
+
+def test_ties_split():
+    items = pw_items()
+    s = pw.summarize(items, pw.judge_items("neon", items, complete=fake_pair("tie")), 300)
+    assert s["win_rate"] == 0.5 and s["position_bias"]["tie_share"] == 1.0 and s["tied_segments"] == 20
+
+
+def test_bad_verdict_raises():
+    def complete(model, prompt, schema, cache=True):
+        return {"results": [{"id": r["id"], "verdict": "maybe"} for r in rows_of(prompt)]}
+
+    with pytest.raises(jc.MissingIdsError):
+        pw.judge_items("neon", pw_items(2), complete=complete)
+
+
+def test_codex_reversal_and_sample():
+    worse = {"ci_low": 0.1, "ci_high": 0.4}
+    better = {"ci_low": 0.6, "ci_high": 0.9}
+    wide = {"ci_low": 0.3, "ci_high": 0.7}
+    assert pw.codex_reversal([better, better], worse)
+    assert not pw.codex_reversal([better, wide], worse)
+    assert not pw.codex_reversal([better, better], wide) and not pw.codex_reversal([better], None)
+    items = pw_items(400)
+    sample = pw.codex_sample(items, 0.2)
+    assert 40 < len(sample) < 120 and sample == pw.codex_sample(items, 0.2)
+
+
+def test_run_pairwise_gate_fields():
+    rep = pw.run_pairwise(
+        pw_items(), ("hydrogen", "neon"), codex_fraction=1.0, complete=fake_pair("sys"), resamples=200
+    )
+    assert rep["verdict"] == "pass" and rep["promotion"] and not rep["codex_reversal"]
+    bad = pw.run_pairwise(pw_items(), ("hydrogen", "neon"), codex_fraction=0, complete=fake_pair("ctl"), resamples=200)
+    assert bad["verdict"] == "fail" and not bad["promotion"]
+
+
+# ---------------------------------------------------------------- calibration
+def P(i, src, tgt):
+    return cal.Pair(i, src, tgt)
+
+
+def test_perturbation_rules():
+    p = P("a", "Jesus called James and his brother, and they left everything to follow him now.",
+          "Jesús llamó a Jacobo y a su hermano, y ellos dejaron todo para seguirlo ahora.")  # fmt: skip
+    assert "Santiago" in cal.p_term_swap(p) and "Jacobo" not in cal.p_term_swap(p)
+    assert cal.p_wrong_name(P("b", "", "Pablo escribió una carta.")) == "Pedro escribió una carta."
+    assert cal.p_wrong_name(p) is None
+    assert cal.p_number_change(P("c", "", "Fueron 40 años.")) == "Fueron 43 años."
+    assert cal.p_number_change(P("c", "", "Eran tres hombres.")) == "Eran siete hombres."
+    assert cal.p_negation(P("d", "", "Dios no abandona a su pueblo.")) == "Dios abandona a su pueblo."
+    assert cal.p_negation(P("d", "", "Dios es fiel.")) == "Dios no es fiel."
+    assert cal.p_omission(P("e", "", "Dios nos amó, y envió a su Hijo por nosotros.")) == "Dios nos amó."
+    assert cal.p_omission(P("e", "", "Dios es fiel.")) is None
+    assert cal.p_register(
+        P("f", "", "Tú eres hijo de Dios.")
+    ) == "usted es hijo de Dios." or "es hijo" in cal.p_register(P("f", "", "Tú eres hijo"))
+    out = cal.p_untranslated(P("g", "He is faithful to the end of time", "Él es fiel hasta el fin de los tiempos."))
+    assert out.endswith("end of time.") and out.startswith("Él es fiel hasta")
+    assert cal.p_term_swap(P("h", "", "Dios es fiel.")) is None
+
+
+def test_perturb_caps_and_changes_text():
+    pairs = [
+        P(f"p{i}", "God loves us all very much today", "Dios nos ama, y Pablo lo sabe muy bien hoy.") for i in range(30)
+    ]
+    out = cal.perturb(pairs, per_type=5)
+    assert len(out["wrong_name"]) == 5 and all(new != p.tgt for lst in out.values() for p, new in lst)
+
+
+def fake_judge(sens, fa_ids=(), blind_types=()):
+    """Flag every perturbed item at severity `sens` except blind types; flag controls in fa_ids."""
+
+    def complete(model, prompt, schema, cache=True):
+        out = []
+        for r in rows_of(prompt):
+            _, _, kind = r["id"].rpartition(":")
+            if kind == "ctl":
+                errs = [err("major")] if r["id"] in fa_ids else []
+            else:
+                errs = [] if kind in blind_types else [err(sens)]
+            out.append({"id": r["id"], "errors": errs})
+        return {"results": out}
+
+    return complete
+
+
+def cal_pairs(n=30):
+    return [
+        P(f"p{i:02d}", "God loves us all very much today", "Dios no nos ama, y Pablo lo sabe con Jacobo 3 veces hoy.")
+        for i in range(n)
+    ]
+
+
+def test_calibration_pass_and_math():
+    res = cal.calibrate(cal_pairs(), ["hydrogen"], per_type=10, complete=fake_judge("critical"))
+    e = res["judges"]["hydrogen"]
+    assert e["pass"] and e["failures"] == []
+    assert e["types"]["negation"]["sensitivity"] == 1.0 and e["types"]["negation"]["n"] == 10
+    assert e["types"]["negation"]["ci"][0] > 0.6 and e["controls"]["false_alarm"] == 0
+
+
+def test_calibration_fails_on_blind_type_false_alarms_and_low_severity():
+    r = cal.calibrate(cal_pairs(), ["hydrogen"], 10, complete=fake_judge("critical", blind_types=("omission",)))
+    assert not r["judges"]["hydrogen"]["pass"] and any("omission" in f for f in r["judges"]["hydrogen"]["failures"])
+    r = cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("minor"))  # minor on critical types
+    assert any("severity" in f for f in r["judges"]["neon"]["failures"])
+    fa = {f"p{i:02d}:ctl" for i in range(6)}  # 6 of 30 = 20 % false alarms
+    r = cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major", fa_ids=fa))
+    assert any("false alarm" in f for f in r["judges"]["neon"]["failures"])
+
+
+def test_check_judges_and_gate_refusal(tmp_path):
+    path = tmp_path / "cal.json"
+    good = cal.calibrate(cal_pairs(), ["hydrogen"], 10, complete=fake_judge("major"))
+    bad = cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("minor"))
+    assert cal.check_judges(["hydrogen"], path)  # no file yet
+    cal.write_calibration(good, path)
+    cal.write_calibration(bad, path)
+    assert cal.check_judges(["hydrogen"], path) == []
+    assert cal.check_judges(["codex"], path) == []  # cross-check only
+    probs = cal.check_judges(["hydrogen", "neon"], path)
+    assert len(probs) == 1 and "neon" in probs[0]
+    assert cal.check_judges(["gamma"], path) == ["judge 'gamma' has no calibration"]
+    # the latest calibration wins
+    cal.write_calibration(cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major")), path)
+    assert cal.check_judges(["hydrogen", "neon"], path) == []
+    cal.write_calibration(bad, path)
+
+    cfg = tiers.TIERS["release"]
+    ok = {"verdict": "pass", "judges": ["hydrogen", "neon"]}
+    g = run.gate_verdict({}, cfg, {}, ok, calibration_path=path)
+    assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
+    cal.write_calibration(good, path)
+    cal.write_calibration(cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major")), path)
+    assert run.gate_verdict({}, cfg, {}, ok, calibration_path=path)["verdict"] == "pass"
+    failed = {"verdict": "fail", "judges": ["hydrogen"]}
+    assert run.gate_verdict({}, cfg, {}, failed, calibration_path=path)["verdict"] == "fail"
+    # a verdict that names no judge cannot fill the slot: no hand-written "pass"
+    anon = run.gate_verdict({}, cfg, {}, {"verdict": "pass"}, calibration_path=path)
+    assert anon["verdict"] == "incomplete" and any("names no judge" in m for m in anon["missing_inputs"])
+    # a fail verdict still fails, named or not
+    assert run.gate_verdict({}, cfg, {}, {"verdict": "fail"}, calibration_path=path)["verdict"] == "fail"
+
+
+def test_shipped_fixture_supports_every_error_type():
+    pairs = cal.load_pairs()
+    assert len(pairs) >= 60 and len({p.id for p in pairs}) == len(pairs)
+    counts = {t: len(v) for t, v in cal.perturb(pairs, 15).items()}
+    assert all(n >= 10 for n in counts.values()), counts
+
+
+def test_pairs_from_segments():
+    from evals.schema import Segment
+
+    segs = [Segment("a", "s", "src", ("ref",), "en-es"), Segment("b", "s", "src", ("ref",), "es-en")]
+    assert cal.pairs_from_segments(segs) == [cal.Pair("a", "src", "ref")]
+
+
+# ---------------------------------------------------------------- run.py wiring
+def make_segs(n=12):
+    from evals.schema import Segment
+
+    return [
+        Segment(f"s{i}", "plain", f"src {i} one two three", (f"ref {i}",), "en-es", group=f"g{i % 3}") for i in range(n)
+    ]
+
+
+def test_run_judges_modes(monkeypatch):
+    from evals import schema
+
+    segs = make_segs()
+    ps = schema.Pairing(segs, [f"sys{i}" for i in range(12)])
+    pc = schema.Pairing(segs, [f"ctl{i}" for i in range(12)])
+    assert run.run_judges(tiers.TIERS["smoke"], segs, ps, pc) is None
+    rep = run.run_judges({"judge_mode": "pairwise", "judge_n": 8}, segs, ps, pc, complete=fake_pair("tie"))
+    assert rep["mode"] == "pairwise" and rep["report"]["n"] == 8 and rep["judges"] == ["hydrogen", "neon-high"]
+    rep = run.run_judges({"judge_mode": "mqm", "judge_n": 0}, segs, ps, pc, complete=fake_mqm(set()))
+    assert rep["mode"] == "mqm" and rep["verdict"] == "pass" and rep["report"]["n"] == 12
+    json.dumps(rep)  # report is serializable
+
+
+def test_judge_sample_context_stays_in_group():
+    from evals import schema
+
+    segs = make_segs(6)
+    ps = pc = schema.Pairing(segs, ["h"] * 6)
+    rows = run._judge_sample(segs, ps, pc, 0)
+    assert rows[0][1] == "" and rows[1][1] == ""  # g0 -> g1: different group, no context
