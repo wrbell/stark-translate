@@ -2,7 +2,7 @@
 # Nightly full test suite on main. Never a merge gate (see scripts/ci_local.sh).
 # Writes /mnt/e/logs/nightly/<date>.txt (override with NIGHTLY_LOG_DIR).
 set -uo pipefail
-ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
+ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 2
 PY="${PYTHON:-${STARK_DEV_VENV:+$STARK_DEV_VENV/bin/python}}"; PY="${PY:-python3}"
 LOG_DIR="${NIGHTLY_LOG_DIR:-/mnt/e/logs/nightly}"; mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/$(date +%F).txt"

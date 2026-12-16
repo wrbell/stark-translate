@@ -17,11 +17,23 @@ uv pip install --python "$PY" -q sacrebleu jiwer scipy numpy pyyaml whisper-norm
 if [ "$MODE" = "download" ]; then
     "$PY" - <<'PY'
 from huggingface_hub import snapshot_download
-for m in ["Unbabel/wmt22-comet-da", "Unbabel/XCOMET-XL", "Unbabel/wmt23-cometkiwi-da-xl",
-          "google/metricx-24-hybrid-large-v2p6", "google/metricx-24-hybrid-xl-v2p6-bfloat16",
-          "google/mt5-large", "google/mt5-xl"]:
-    print("downloading", m, flush=True)
-    snapshot_download(m)
+# MetricX needs only the mT5 tokenizer; a full mT5 snapshot is tens of GB.
+TOK = ["*.json", "*.model", "*.txt"]
+JOBS = [("Unbabel/wmt22-comet-da", None), ("Unbabel/XCOMET-XL", None),
+        ("Unbabel/wmt23-cometkiwi-da-xl", None),
+        ("google/metricx-24-hybrid-large-v2p6", None),
+        ("google/metricx-24-hybrid-xl-v2p6-bfloat16", None),
+        ("google/mt5-large", TOK), ("google/mt5-xl", TOK),
+        ("xlm-roberta-large", TOK), ("facebook/xlm-roberta-xl", TOK)]
+failed = []
+for m, pat in JOBS:
+    try:
+        snapshot_download(m, allow_patterns=pat)
+        print("OK", m, flush=True)
+    except Exception as e:  # gated repos need an accepted licence and a token
+        failed.append(m)
+        print("FAIL", m, type(e).__name__, str(e)[:160], flush=True)
+raise SystemExit(1 if failed else 0)
 PY
     exit 0
 fi
