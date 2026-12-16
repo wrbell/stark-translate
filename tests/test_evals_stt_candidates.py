@@ -369,9 +369,10 @@ def test_vram_peak_uses_the_sampler_and_survives_without_one():
         def stop(self):
             return {"max_mib": 4096, "n_samples": 3}
 
-    with run_stt_screen.VramPeak(sampler_cls=S) as v:
+    with run_stt_screen.VramPeak(sampler_cls=S, used_fn=lambda: 1000) as v:
         pass
     assert v.result["max_mib"] == 4096 and v.result["available"] is True
+    assert v.result["baseline_mib"] == 1000 and v.result["delta_mib"] == 3096
 
 
 def test_percentile_and_lang_id_accuracy():

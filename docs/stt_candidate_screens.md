@@ -53,8 +53,12 @@ For each run, the runner writes these files to the output directory:
 - `<tag>.set.jsonl`: the rows that were run. Use it as `--set`, because a stride gives a subset.
 - `<tag>.clips.jsonl` and `<tag>.summary.json`: latency per clip, RTF, VRAM peak, language-ID accuracy.
 
+The VRAM figure is the whole-GPU peak from `nvidia-smi`, with the use before the load as `baseline_mib`. Run with no other GPU job, or the figure includes that job.
+
 Use `--batch-size 1` when you need clean latency per clip. A larger batch gives
 the batch time divided by the batch size.
+
+Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 
 ## Streaming simulation (Nemotron)
 

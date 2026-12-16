@@ -13,6 +13,7 @@
 #   CANDIDATES="w16-ct2 cohere-nano" scripts/cuda/run_stt_screens.sh
 #   STRIDE=10 scripts/cuda/run_stt_screens.sh       # smaller subset (every 10th row)
 #   SCORE=1 scripts/cuda/run_stt_screens.sh         # also score each candidate against the control
+#                                                   # (python: $EVAL_PY, default $VENV_ROOT/stark-eval/bin/python)
 #
 # Settings (environment):
 #   STARK_EVAL_DATA  Eval v2 data root                   (default /mnt/e/data/eval_v2)
@@ -73,8 +74,7 @@ for cand in $CANDIDATES; do
 done
 
 if [ "$SCORE" = "1" ]; then
-    DEV="${STARK_DEV_VENV:+$STARK_DEV_VENV/bin/python}"
-    DEV="${DEV:-python3}"
+    DEV="${EVAL_PY:-$VENV_ROOT/stark-eval/bin/python}"   # needs whisper-normalizer
     for dir in "$OUT"/*/; do
         cand="$(basename "$dir")"
         [ "$cand" = "w16-ct2" ] && continue

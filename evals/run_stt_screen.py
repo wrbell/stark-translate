@@ -89,27 +89,41 @@ def audio_seconds(path: str) -> float:
 
 
 class VramPeak:
-    """Peak GPU memory from nvidia-smi, sampled in a thread (torch counters miss non-torch memory)."""
+    """Peak GPU memory from nvidia-smi, sampled in a thread (torch counters miss non-torch memory).
 
-    def __init__(self, interval_s: float = 0.2, sampler_cls=None):
+    `baseline_mib` is the use before the model loads; `delta_mib` is peak minus baseline. Any other
+    process on the GPU adds to both, so run the screens with no other GPU job.
+    """
+
+    def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None):
         if sampler_cls is None:
             try:
                 sys.path.insert(0, str(ROOT))
                 from scripts.benchmarks.vram_sampler import VramSampler as sampler_cls
+                from scripts.benchmarks.vram_sampler import nvidia_smi_used_mib as used_fn
             except ImportError:
                 sampler_cls = None
         self._s = sampler_cls(interval_s=interval_s) if sampler_cls else None
+        self._used = used_fn
+        self._baseline = 0
         self.result: dict = {"available": False}
 
     def __enter__(self):
         if self._s:
+            self._baseline = self._used() if self._used else 0
             self._s.start()
         return self
 
     def __exit__(self, *exc):
         if self._s:
             r = self._s.stop()
-            self.result = {"available": r.get("n_samples", 0) > 0, **r}
+            peak = r.get("max_mib", 0)
+            self.result = {
+                "available": r.get("n_samples", 0) > 0,
+                **r,
+                "baseline_mib": self._baseline,
+                "delta_mib": max(0, peak - self._baseline),
+            }
         return False
 
 
@@ -256,7 +270,9 @@ def main(argv=None) -> int:
         write_jsonl(out / f"{tag}@{ms}ms.events.jsonl", events)
     summary = summarize(cand, recs, totals["compute_s"], vram.result, args, {"stream_ms": list(stream_results)})
     (out / f"{tag}.summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
-    print(f"{tag}: n={summary['n']} rtf={summary['rtf']} vram_peak_mib={vram.result.get('max_mib')} -> {out}")
+    print(
+        f"{tag}: n={summary['n']} rtf={summary['rtf']} vram_peak_mib={vram.result.get('max_mib')} delta_mib={vram.result.get('delta_mib')} -> {out}"
+    )
     return 0
 
 
