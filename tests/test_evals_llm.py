@@ -140,3 +140,21 @@ def test_codex_and_claude_argv(monkeypatch):
     assert llm.complete_json("claude", "p", SCHEMA)["a"] == 5
     assert "--output-schema" in calls[0][0] and "read-only" in calls[0][0]
     assert "--json-schema" in calls[1][0]
+
+
+def test_codex_schema_is_strict_and_stdin_closed(monkeypatch):
+    seen = {}
+
+    def fn(argv, kw, n):
+        if argv[0] == "codex":
+            seen["schema"] = json.loads(open(argv[argv.index("--output-schema") + 1]).read())
+            seen["stdin"] = kw.get("stdin")
+            open(argv[argv.index("-o") + 1], "w").write('{"a": 4}')
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    patch_run(monkeypatch, fn)
+    schema = {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "string"}}, "required": ["a"]}
+    assert llm.complete_json("codex", "p2", schema)["a"] == 4
+    assert seen["schema"]["required"] == ["a", "b"]
+    assert seen["schema"]["additionalProperties"] is False
+    assert seen["stdin"] == subprocess.DEVNULL

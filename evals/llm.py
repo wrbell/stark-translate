@@ -123,6 +123,22 @@ def summarize_log() -> dict[str, dict[str, Any]]:
     return dict(out)
 
 
+def strict_schema(schema: Any) -> Any:
+    """Return a copy that satisfies the OpenAI strict mode used by codex.
+
+    Every object lists all its properties as required and forbids extra keys.
+    """
+    if isinstance(schema, list):
+        return [strict_schema(x) for x in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: strict_schema(v) for k, v in schema.items()}
+    if out.get("type") == "object" and isinstance(out.get("properties"), dict):
+        out["required"] = list(out["properties"])
+        out["additionalProperties"] = False
+    return out
+
+
 def _build_argv(backend: str, model_id: str, prompt: str, schema_path: Path, out_path: Path) -> list[str]:
     if backend == "agy":
         # --sandbox blocks writes. --mode plan makes agy write plan files, so it is not used.
@@ -200,12 +216,13 @@ def complete_json(
         try:
             with tempfile.TemporaryDirectory(prefix="llm_judge_") as cwd:
                 sp, op = Path(cwd, "schema.json"), Path(cwd, "out.json")
-                sp.write_text(json.dumps(schema))
+                sp.write_text(json.dumps(strict_schema(schema) if backend == "codex" else schema))
                 argv = _build_argv(backend, model_id, prompt, sp, op)
                 with _SEM:
                     proc = subprocess.run(  # nosec B603
-                        argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False
-                    )
+                        argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False,
+                        stdin=subprocess.DEVNULL,  # codex waits on an open stdin pipe
+                    )  # fmt: skip
                 if proc.returncode != 0 and backend != "agy":
                     raise ValueError(f"exit {proc.returncode}: {proc.stderr[:200]}")
                 payload, meta = _extract(backend, proc.stdout, op)

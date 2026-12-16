@@ -1,4 +1,46 @@
 {
+  "mt_scripture": {
+    "dev": {
+      "built": "2026-12-16",
+      "n": 200,
+      "path": "/mnt/e/data/eval_v2/mt_scripture/dev.jsonl",
+      "sha256": "4990eaf7240e428bf1b86c4c5fddb1509fbe1a0fcfe97ed7c8a0f222d4f38167"
+    },
+    "test": {
+      "built": "2026-12-16",
+      "n": 500,
+      "path": "/mnt/e/data/eval_v2/mt_scripture/test.jsonl",
+      "sha256": "efdf10fa01b8f0de02f7eb823adad32e4ecc38a5a637aa6f882dbe4bcc267cb3"
+    }
+  },
+  "mt_sermon_en_es": {
+    "dev": {
+      "built": "2026-12-16",
+      "n": 269,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/dev.jsonl",
+      "sha256": "44fcf4827e9a41f9cec419fcaa615a01508f71b820d8ae221462f209937128e2"
+    },
+    "test": {
+      "built": "2026-12-16",
+      "n": 637,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/test.jsonl",
+      "sha256": "dc6324365d31c66458ac02b654bcd987472483a116d08dbebb9f9b1f4fb0da21"
+    }
+  },
+  "mt_sermon_es_en": {
+    "dev": {
+      "built": "2026-12-16",
+      "n": 200,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_es_en/dev.jsonl",
+      "sha256": "788c24f857e05dbf0a04e25ed71f9a36707c5140c0daa3db4ce5b051520dfb19"
+    },
+    "test": {
+      "built": "2026-12-16",
+      "n": 450,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_es_en/test.jsonl",
+      "sha256": "24580be45eea79072dd5f47cb50b33397a9def6a83867bb1345ce3dcdb8667ac"
+    }
+  },
   "terms": {
     "bytes": 846544,
     "n": 2339,
