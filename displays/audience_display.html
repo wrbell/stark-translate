@@ -272,7 +272,6 @@
 (function() {
   const WS_URL = StarkDisplayConnection.websocketUrl(location);
   const FADE_COUNT = 5;  // number of recent sentences to apply fading to
-  const RECONNECT_MS = 2000;
 
   const dot = document.getElementById('dot');
   const statusEl = document.getElementById('status');
@@ -350,10 +349,13 @@
     return d.innerHTML;
   }
 
+  const link = StarkDisplayConnection.link({wakeLock: true});
+
   function connect() {
     const ws = new WebSocket(WS_URL);
 
     ws.onopen = () => {
+      link.opened(ws);
       dot.classList.add('connected');
       statusEl.textContent = 'Live';
     };
@@ -361,7 +363,7 @@
     ws.onclose = () => {
       dot.classList.remove('connected');
       statusEl.textContent = 'Reconnecting...';
-      setTimeout(connect, RECONNECT_MS);
+      link.closed(connect);
     };
 
     ws.onerror = () => ws.close();
