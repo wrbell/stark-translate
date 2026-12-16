@@ -244,9 +244,11 @@ def test_to_row_matches_schema_and_register_sets(tmp_path):
     f.mkdir()
     p = f / "test.jsonl"
     b.write_jsonl(p, [row])
+    (tmp_path / "sets.json").write_text('{"terms": {"n": 5}}')
     reg = b.register_sets({"mt_sermon_en_es/test": p}, tmp_path / "sets.json")
-    e = reg["sets"]["mt_sermon_en_es/test"]
-    assert e["rows"] == 1 and e["sha256"] == b.sha256_of(p)
+    assert reg["terms"] == {"n": 5}
+    e = reg["mt_sermon_en_es"]["test"]
+    assert e["n"] == 1 and e["sha256"] == b.sha256_of(p)
     assert len(schema.load_dataset(p)) == 1
 
 
