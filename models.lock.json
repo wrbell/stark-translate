@@ -336,6 +336,76 @@
         "embedding": "pyannote/wespeaker-voxceleb-resnet34-LM"
       },
       "comment": "Optional live full pipeline. Config retrieved at this revision; the live loader verifies and replaces both nested sources with separately pinned local Model objects."
+    },
+    "nemotron-3.5-asr-streaming-0.6b": {
+      "type": "hf-snapshot",
+      "repo_id": "nvidia/nemotron-3.5-asr-streaming-0.6b",
+      "revision": "ea30d66debe3740a08b573244286791d423d6b3e",
+      "subdir": "nemotron-3.5-asr-streaming-0.6b",
+      "required_for": [],
+      "screen_only": true,
+      "license": "OpenMDW-1.1",
+      "comment": "Cache-aware streaming RNNT, EN+ES, language ID. STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "cohere-transcribe-2.0": {
+      "type": "hf-snapshot",
+      "repo_id": "CohereLabs/cohere-transcribe-2.0",
+      "revision": "e7a14c47621a0b2f905fe22e42f601ac0e218201",
+      "subdir": "cohere-transcribe-2.0",
+      "required_for": [],
+      "screen_only": true,
+      "license": "Apache-2.0",
+      "comment": "Cohere Transcribe 2, 2B. STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "cohere-transcribe-2.0-nano": {
+      "type": "hf-snapshot",
+      "repo_id": "CohereLabs/cohere-transcribe-2.0-nano",
+      "revision": "d99838e261282b5198596c33d7a106ca66230ff0",
+      "subdir": "cohere-transcribe-2.0-nano",
+      "required_for": [],
+      "screen_only": true,
+      "license": "Apache-2.0",
+      "comment": "Cohere Transcribe 2 Nano, 450M. STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "granite-speech-4.1-2b": {
+      "type": "hf-snapshot",
+      "repo_id": "ibm-granite/granite-speech-4.1-2b",
+      "revision": "823ca793aa49925d4eb2e758709b7f2c98513e8e",
+      "subdir": "granite-speech-4.1-2b",
+      "required_for": [],
+      "screen_only": true,
+      "license": "Apache-2.0",
+      "comment": "IBM Granite Speech 4.1 2B, autoregressive. STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "granite-speech-4.1-2b-nar": {
+      "type": "hf-snapshot",
+      "repo_id": "ibm-granite/granite-speech-4.1-2b-nar",
+      "revision": "2a43cb08122f9ec35ecfa12f67dc7d8a242dae6d",
+      "subdir": "granite-speech-4.1-2b-nar",
+      "required_for": [],
+      "screen_only": true,
+      "license": "Apache-2.0",
+      "comment": "IBM Granite Speech 4.1 2B NAR, non-autoregressive. STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "parakeet-tdt-0.6b-v3": {
+      "type": "hf-snapshot",
+      "repo_id": "nvidia/parakeet-tdt-0.6b-v3",
+      "revision": "541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+      "subdir": "parakeet-tdt-0.6b-v3",
+      "required_for": [],
+      "screen_only": true,
+      "license": "CC-BY-4.0",
+      "comment": "NVIDIA Parakeet TDT 0.6B v3 (NeMo). STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "canary-1b-v2": {
+      "type": "hf-snapshot",
+      "repo_id": "nvidia/canary-1b-v2",
+      "revision": "d455706339a6b32e1aa40f82c713a482a0c938e2",
+      "subdir": "canary-1b-v2",
+      "required_for": [],
+      "screen_only": true,
+      "license": "CC-BY-4.0",
+      "comment": "NVIDIA Canary 1B v2 (NeMo). STT screen only (Eval v2 Phase 2): not wired into any live path."
     }
   }
 }

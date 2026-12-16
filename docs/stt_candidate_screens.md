@@ -1,0 +1,82 @@
+# STT candidate screens (Eval v2, Phase 2)
+
+This page tells you how to run the STT candidate screens. The screens are
+screen-only. No model on this page is part of the live pipeline, and no default
+changes from a screen alone (see `AGENTS.md`, "Standing constraints").
+
+## Candidates
+
+| Name | Model | Stack (venv) | Licence |
+|---|---|---|---|
+| `w16-ct2` | W16 CTranslate2 Whisper turbo (CUDA STT default): the control | `stark-cuda312` | local |
+| `nemotron-3.5` | `nvidia/nemotron-3.5-asr-streaming-0.6b`: cache-aware streaming, EN and ES, language ID | `stark-hfasr` | OpenMDW-1.1 |
+| `cohere` | `CohereLabs/cohere-transcribe-2.0` | `stark-hfasr` | Apache-2.0 |
+| `cohere-nano` | `CohereLabs/cohere-transcribe-2.0-nano` | `stark-hfasr` | Apache-2.0 |
+| `granite-2b` | `ibm-granite/granite-speech-4.1-2b` (autoregressive) | `stark-hfasr` | Apache-2.0 |
+| `granite-nar` | `ibm-granite/granite-speech-4.1-2b-nar` (non-autoregressive) | `stark-hfasr` | Apache-2.0 |
+| `parakeet-v3` | `nvidia/parakeet-tdt-0.6b-v3` | `stark-nemo` | CC-BY-4.0 |
+| `canary-v2` | `nvidia/canary-1b-v2` | `stark-nemo` | CC-BY-4.0 |
+
+Revisions are pinned in `models.lock.json` (entries marked `screen_only`). The
+adapters load only these pinned snapshots from the local cache.
+
+Nemotron 3.5 is not the closed `streaming_stt` arm
+([registry](latency_next_experiments.md)). It is a different model, trained for
+chunked input.
+
+## Set up
+
+1. `scripts/cuda/make_stt_screen_venvs.sh` builds `stark-hfasr` and `stark-nemo`
+   in `/mnt/e/venvs` with `uv`, Python 3.12 and a CUDA 12.8 PyTorch wheel. It
+   writes `<venv>.freeze.txt` next to each venv.
+2. Granite NAR asks for `flash_attention_2`. Run
+   `FLASH_ATTN=1 scripts/cuda/make_stt_screen_venvs.sh hfasr` to build it
+   (it needs `nvcc`). Without flash-attn, the adapter uses `sdpa` and records
+   that in the summary file.
+
+## Run
+
+`scripts/cuda/run_stt_screens.sh` runs each candidate, one at a time, on one EN
+set and one ES set. Use the GPU only when no other job runs. Settings are in the
+header of the script (`STRIDE`, `BATCH`, `CANDIDATES`, `SCORE`).
+
+To run one candidate by hand:
+
+```bash
+/mnt/e/venvs/stark-hfasr/bin/python -m evals.run_stt_screen --candidate cohere-nano \
+    --set $STARK_EVAL_DATA/stt_es/fleurs_dev.jsonl --out /mnt/e/data/stt_screen/x --batch-size 8
+```
+
+For each run, the runner writes these files to the output directory:
+
+- `<tag>.jsonl`: `{id, hyp}` lines. This is the `--system` file for `python -m evals.run --task stt`.
+- `<tag>.set.jsonl`: the rows that were run. Use it as `--set`, because a stride gives a subset.
+- `<tag>.clips.jsonl` and `<tag>.summary.json`: latency per clip, RTF, VRAM peak, language-ID accuracy.
+
+The VRAM figure is the whole-GPU peak from `nvidia-smi`, with the use before the load as `baseline_mib`. Run with no other GPU job, or the figure includes that job.
+
+Use `--batch-size 1` when you need clean latency per clip. A larger batch gives
+the batch time divided by the batch size.
+
+Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
+
+## Streaming simulation (Nemotron)
+
+`transcribe_stream(path, chunk_ms, lang)` feeds a clip in chunks of 80, 320, 560
+or 1120 ms. It does not sleep. A virtual clock replays a live session: a chunk is
+ready when its audio ends, and the model starts it when the earlier chunk is done.
+A model that is slower than real time falls behind, as it would live. The events
+(`speech_start`, `partial`, `speech_end`, `final`) have the format that
+`evals/metrics_stream.py` reads, so time to first partial, final latency,
+stability and flicker come from `stream_metrics`.
+
+The model card lists a 160 ms setting for the NeMo script. The transformers
+runtime supports a right context of 0, 3, 6 and 13 frames only, so the adapter
+uses 80 and 320 ms in place of 160 ms.
+
+## Limits
+
+- The FLEURS ES set file repeats ids (908 rows, 348 ids). The runner stops on
+  it, because outputs are keyed by id.
+- A screen result does not change a default. The Eval v2 gate does that
+  (`docs/evaluation/eval_v2/DESIGN.md`).

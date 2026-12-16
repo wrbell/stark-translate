@@ -41,6 +41,7 @@ guide under [`agents/`](agents/).
 |---|---|
 | [`operator_runbook.md`](operator_runbook.md) | Day-of-event workflow for non-technical operators |
 | [`operator_reliability.md`](operator_reliability.md) | Operator reliability model, support bundles, storage cleanup |
+| [`stt_candidate_screens.md`](stt_candidate_screens.md) | How to run the STT candidate screens (Eval v2 Phase 2): venvs, adapters, GPU job |
 | [`mac_pipeline_refresh.md`](mac_pipeline_refresh.md) | Mac inference and validation runbook |
 | [`wsl_pipeline_refresh.md`](wsl_pipeline_refresh.md) | Ordered WSL training refresh (Phase 4, E4B domain SFT, W17, transfer) |
 | [`deploy.md`](deploy.md) | Adapter registry, health gate and deployment design |

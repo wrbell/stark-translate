@@ -1,0 +1,280 @@
+"""Run one STT candidate over an Eval v2 STT set. GPU job: the orchestrator runs it.
+
+    python -m evals.run_stt_screen --candidate cohere-nano --set $STARK_EVAL_DATA/stt_es/common_voice_test.jsonl \
+        --out /mnt/e/data/stt_screen/cohere-nano [--device cuda] [--batch-size 8] [--limit 200]
+        [--opt key=value ...] [--stream-ms 160 560 1120 --stream-limit 40]
+
+Input rows: the `evals/schema.py` segment (`id`, `src` = audio path, `refs`, `lang_pair`,
+`group`; an optional `lang` wins over `lang_pair`), or a simple row {id, audio, ref, lang, group}.
+
+Output files in `--out`, with `<tag>` = `<candidate>__<set name>`:
+  <tag>.jsonl          {"id", "hyp"}: the system file for `python -m evals.run --task stt --system ...`
+  <tag>.set.jsonl      the rows that were run (a subset when --stride or --limit is set); score against this
+  <tag>.clips.jsonl    per clip: latency_ms, audio_s, lang, lang_id
+  <tag>.summary.json   n, RTF, latency p50/p95, VRAM peak (nvidia-smi, sampled in a thread), versions
+  <tag>@<ms>ms.jsonl, <tag>@<ms>ms.events.jsonl   streaming runs: final text, and the events that
+                       `evals.metrics_stream` reads (partial, final, speech_start, speech_end)
+
+Latency of a clip is the batch time divided by the batch size; use `--batch-size 1` for clean latency.
+RTF = compute seconds / audio seconds (below 1 is faster than real time). The first batch is a
+warm-up that is run twice and not counted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SetError(ValueError):
+    pass
+
+
+def load_rows(path: str | Path) -> list[dict]:
+    """Read a set. Duplicate ids are an error: outputs are keyed by id."""
+    rows, seen = [], set()
+    with open(path, encoding="utf-8") as fh:
+        for n, line in enumerate(fh, 1):
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            audio = obj.get("audio") or obj.get("src")
+            refs = obj.get("refs")
+            ref = obj.get("ref") if "ref" in obj else (refs[0] if refs else "")
+            lang = obj.get("lang") or (obj.get("lang_pair") or "").split("-")[0]
+            if not obj.get("id") or not audio or not lang:
+                raise SetError(f"{path}:{n}: need id, audio (or src) and lang (or lang_pair)")
+            if obj["id"] in seen:
+                raise SetError(f"{path}:{n}: duplicate id {obj['id']!r}; outputs are keyed by id")
+            seen.add(obj["id"])
+            rows.append(
+                {
+                    "id": obj["id"],
+                    "audio": audio,
+                    "ref": ref,
+                    "lang": lang,
+                    "group": obj.get("group"),
+                    "stratum": obj.get("stratum"),
+                    "raw": line.rstrip("\n"),
+                }
+            )
+    if not rows:
+        raise SetError(f"{path}: empty set")
+    return rows
+
+
+def parse_opts(items: list[str]) -> dict:
+    opts: dict = {}
+    for item in items or []:
+        key, _, val = item.partition("=")
+        try:
+            opts[key] = json.loads(val)
+        except json.JSONDecodeError:
+            opts[key] = val
+    return opts
+
+
+def audio_seconds(path: str) -> float:
+    import soundfile as sf
+
+    info = sf.info(path)
+    return info.frames / info.samplerate
+
+
+class VramPeak:
+    """Peak GPU memory from nvidia-smi, sampled in a thread (torch counters miss non-torch memory).
+
+    `baseline_mib` is the use before the model loads; `delta_mib` is peak minus baseline. Any other
+    process on the GPU adds to both, so run the screens with no other GPU job.
+    """
+
+    def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None):
+        if sampler_cls is None:
+            try:
+                sys.path.insert(0, str(ROOT))
+                from scripts.benchmarks.vram_sampler import VramSampler as sampler_cls
+                from scripts.benchmarks.vram_sampler import nvidia_smi_used_mib as used_fn
+            except ImportError:
+                sampler_cls = None
+        self._s = sampler_cls(interval_s=interval_s) if sampler_cls else None
+        self._used = used_fn
+        self._baseline = 0
+        self.result: dict = {"available": False}
+
+    def __enter__(self):
+        if self._s:
+            self._baseline = self._used() if self._used else 0
+            self._s.start()
+        return self
+
+    def __exit__(self, *exc):
+        if self._s:
+            r = self._s.stop()
+            peak = r.get("max_mib", 0)
+            self.result = {
+                "available": r.get("n_samples", 0) > 0,
+                **r,
+                "baseline_mib": self._baseline,
+                "delta_mib": max(0, peak - self._baseline),
+            }
+        return False
+
+
+def _pct(values: list[float], q: float) -> float | None:
+    if not values:
+        return None
+    s = sorted(values)
+    return s[min(len(s) - 1, round(q / 100 * (len(s) - 1)))]
+
+
+def run_offline(cand, rows: list[dict], batch_size: int, clock=time.perf_counter) -> tuple[list[dict], dict]:
+    """Transcribe all rows. Returns (per-clip records, totals)."""
+    recs: list[dict] = []
+    compute = 0.0
+    by_lang: dict[str, list[dict]] = {}
+    for r in rows:
+        by_lang.setdefault(r["lang"], []).append(r)
+    warmed = False
+    for lang, items in by_lang.items():
+        for i in range(0, len(items), batch_size):
+            batch = items[i : i + batch_size]
+            paths = [b["audio"] for b in batch]
+            if not warmed:
+                cand.transcribe(paths, lang)  # warm-up: CUDA kernels, caches
+                warmed = True
+            t0 = clock()
+            hyps = cand.transcribe(paths, lang)
+            dt = clock() - t0
+            compute += dt
+            ids = list(getattr(cand, "lang_ids", [])) or [None] * len(batch)
+            for b, h, lid in zip(batch, hyps, ids, strict=True):
+                recs.append(
+                    {
+                        "id": b["id"],
+                        "hyp": h,
+                        "lang": lang,
+                        "lang_id": lid,
+                        "latency_ms": dt * 1000 / len(batch),
+                        "audio_s": audio_seconds(b["audio"]),
+                    }
+                )
+    order = {r["id"]: n for n, r in enumerate(rows)}
+    recs.sort(key=lambda r: order[r["id"]])
+    return recs, {"compute_s": compute}
+
+
+def lang_id_accuracy(recs: list[dict]) -> dict | None:
+    """Share of clips whose detected language (first two letters) equals the set language."""
+    seen = [r for r in recs if r.get("lang_id")]
+    if not seen:
+        return None
+    ok = sum(1 for r in seen if r["lang_id"].lower()[:2] == r["lang"].lower()[:2])
+    return {"n": len(seen), "accuracy": ok / len(seen)}
+
+
+def summarize(cand, recs: list[dict], compute_s: float, vram: dict, args, extra: dict | None = None) -> dict:
+    audio_s = sum(r["audio_s"] for r in recs)
+    lat = [r["latency_ms"] for r in recs]
+    return {
+        "candidate": cand.name,
+        "describe": cand.describe(),
+        "set": str(args.set),
+        "n": len(recs),
+        "audio_s": audio_s,
+        "compute_s": compute_s,
+        "rtf": compute_s / audio_s if audio_s else None,
+        "latency_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "mean": statistics.fmean(lat) if lat else None},
+        "batch_size": args.batch_size,
+        "vram": vram,
+        "lang_id": lang_id_accuracy(recs),
+        "git": _git(),
+        "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        **(extra or {}),
+    }
+
+
+def _git() -> str | None:
+    try:
+        return subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+def run_stream(cand, rows: list[dict], chunk_ms: int, limit: int | None) -> tuple[list[dict], list[dict]]:
+    """Simulated live input. Returns (final texts as {id, hyp}, events for evals.metrics_stream)."""
+    finals, events = [], []
+    for r in rows[:limit] if limit else rows:
+        res = cand.transcribe_stream(r["audio"], chunk_ms, r["lang"])
+        for e in res["events"]:
+            events.append({**e, "utterance_id": r["id"]})
+        finals.append({"id": r["id"], "hyp": res["text"]})
+    return finals, events
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--candidate", required=True)
+    ap.add_argument("--set", required=True, help="STT set JSONL")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--name", help="set name for file names (default: file stem)")
+    ap.add_argument("--device", default="cuda")
+    ap.add_argument("--batch-size", type=int, default=1)
+    ap.add_argument("--stride", type=int, default=1, help="every Nth row (spreads a subset over all sermons)")
+    ap.add_argument("--limit", type=int, help="first N rows after the stride (smoke runs)")
+    ap.add_argument("--opt", action="append", default=[], help="adapter option key=value (JSON values)")
+    ap.add_argument(
+        "--stream-ms", type=int, nargs="*", default=[], help="streaming chunk sizes (candidates that stream)"
+    )
+    ap.add_argument("--stream-limit", type=int, default=40, help="clips per streaming run")
+    ap.add_argument("--no-offline", action="store_true", help="skip the offline pass")
+    args = ap.parse_args(argv)
+
+    from evals.stt_candidates import get_candidate
+
+    rows = load_rows(args.set)
+    rows = rows[:: max(1, args.stride)]
+    if args.limit:
+        rows = rows[: args.limit]
+    tag = f"{args.candidate}__{args.name or Path(args.set).stem}"
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    cand = get_candidate(args.candidate)
+    with VramPeak() as vram:
+        cand.load(args.device, batch_size=args.batch_size, **parse_opts(args.opt))
+        recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
+        stream_results = {}
+        for ms in args.stream_ms:
+            if not getattr(cand, "supports_stream", False):
+                raise SystemExit(f"{args.candidate} has no streaming mode")
+            stream_results[ms] = run_stream(cand, rows, ms, args.stream_limit)
+    (out / f"{tag}.set.jsonl").write_text("\n".join(r["raw"] for r in rows) + "\n", encoding="utf-8")
+    if recs:
+        write_jsonl(out / f"{tag}.jsonl", [{"id": r["id"], "hyp": r["hyp"]} for r in recs])
+        write_jsonl(out / f"{tag}.clips.jsonl", [{k: v for k, v in r.items() if k != "hyp"} for r in recs])
+    for ms, (finals, events) in stream_results.items():
+        write_jsonl(out / f"{tag}@{ms}ms.jsonl", finals)
+        write_jsonl(out / f"{tag}@{ms}ms.events.jsonl", events)
+    summary = summarize(cand, recs, totals["compute_s"], vram.result, args, {"stream_ms": list(stream_results)})
+    (out / f"{tag}.summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+    print(
+        f"{tag}: n={summary['n']} rtf={summary['rtf']} vram_peak_mib={vram.result.get('max_mib')} delta_mib={vram.result.get('delta_mib')} -> {out}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
