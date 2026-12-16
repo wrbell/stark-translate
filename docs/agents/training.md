@@ -113,6 +113,12 @@ normalization, QE, active learning). Build with `python training/build_glossary.
 - Never train on the fresh-eval sermons (`4Es8SrciqV0`, `vRT5RswIHu8`, `FOVTvZednUQ`,
   `yOzWGOTvTaA`).
 - `tools/lock_data.py` records SHA-256 lockfiles for training inputs.
+- Eval v2 splits: `evals/registry/sermon_splits.json` assigns each sermon id to test, dev or train;
+  `evals/registry/verse_split.json` names held-out Bible chapters. Training builders must
+  exclude test and dev (`evals.decontam.assert_no_eval_leak`, `drop_eval_sermons`).
+  Report: `docs/evaluation/eval_v2/contamination_20261216.md`.
+- Fresh-eval rows: do not read `stark_data/eval_fresh_dataset/eval/metadata.jsonl` (empty). The
+  rows are in `train/metadata.jsonl`. Use `evals.splits.fresh_eval_rows()`; it finds them in any checkout.
 
 ## Whisper LoRA (`train_whisper.py`)
 

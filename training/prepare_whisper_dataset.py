@@ -394,6 +394,17 @@ def main():
     entries = load_transcripts(str(transcripts_dir), str(chunks_dir), gt_source=args.gt_source)
     logger.info(f"Loaded {len(entries)} transcript-audio pairs")
 
+    # Keep test and dev sermons out of training (evals/registry/sermon_splits.json).
+    import sys
+
+    sys.path.insert(0, str(project_root))
+    from evals.decontam import drop_eval_sermons
+
+    before = len(entries)
+    entries = drop_eval_sermons(entries, key=lambda e: e["audio_path"])
+    if before != len(entries):
+        logger.info(f"Dropped {before - len(entries)} entries from test/dev sermons")
+
     if not entries:
         logger.error("No entries found. Check --chunks-dir and --transcripts-dir paths.")
         return
