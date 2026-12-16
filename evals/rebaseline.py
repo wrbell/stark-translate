@@ -1,0 +1,219 @@
+"""Eval v2 re-baseline: score many arms against one control and build the report data.
+
+    python -m evals.rebaseline score  --root RUNS --control ARM [--device cuda]
+    python -m evals.rebaseline report --root RUNS --control ARM --out data.json
+    python -m evals.rebaseline judge  --root RUNS --arm A --control B --set sermon_en_es --out j.json
+
+`RUNS/<arm>/` holds the files of `evals.gen_mt`. Per-segment scores are cached in
+`RUNS/scores/<arm>__<set>.json`, so the control and each model are scored once.
+The comparison code is `evals.run.compare` (paired, sermon-clustered bootstrap, Holm
+across metrics), the same as `python -m evals.run --tier screen`. Metrics that need a
+gated model (XCOMET-XL, CometKiwi) are left out and the report says so.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+
+import numpy as np
+
+from evals import run, schema, stats, terms
+from evals.tiers import TIERS
+
+METRICS = ["chrf", "bleu", "comet22", "metricx-xl-ref", "metricx-xl-qe"]
+SETS = {"sermon_en_es": "mt_sermon_en_es", "scripture": "mt_scripture", "sermon_es_en": "mt_sermon_es_en"}
+RESAMPLES = TIERS["screen"]["resamples"]
+
+
+def data_path(set_name, eval_root=None):
+    root = Path(eval_root or os.environ.get("STARK_EVAL_DATA", "/mnt/e/data/eval_v2"))
+    return root / SETS[set_name] / "dev.jsonl"
+
+
+def list_arms(root):
+    return sorted(p.name for p in Path(root).iterdir() if (p / "meta.json").exists())
+
+
+def score_arms(root, control, device="cuda", build=None, eval_root=None, metrics=METRICS):
+    """Score every arm on every set it has. The metric loop is outermost: one model in memory at a time."""
+    from evals import metrics_mt
+
+    build = build or metrics_mt.build_scorer
+    root = Path(root)
+    (root / "scores").mkdir(exist_ok=True)
+    arms = [control] + [a for a in list_arms(root) if a != control]
+    jobs = []
+    for arm in arms:
+        for s in SETS:
+            if (root / arm / f"{s}.jsonl").exists():
+                jobs.append((arm, s))
+    store = {}
+    for arm, s in jobs:
+        f = root / "scores" / f"{arm}__{s}.json"
+        store[(arm, s)] = json.loads(f.read_text()) if f.exists() else {}
+    for m in metrics:
+        scorer = None
+        for arm, s in jobs:
+            if m in store[(arm, s)]:
+                continue
+            segs = schema.load_dataset(data_path(s, eval_root))
+            outs = schema.load_outputs(root / arm / f"{s}.jsonl")
+            p = schema.pair(segs, outs, arm)
+            scorer = scorer or build(m, device)
+            vals = scorer.score([x.src for x in p.segments], p.hyps, [list(x.refs) for x in p.segments])
+            store[(arm, s)][m] = {"values": [float(v) for v in vals], "higher_is_better": bool(scorer.higher_is_better)}
+            (root / "scores" / f"{arm}__{s}.json").write_text(json.dumps(store[(arm, s)]))
+            print(f"scored {m} {arm} {s}", flush=True)
+        del scorer
+        try:
+            import torch
+
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
+    return store
+
+
+def load_scores(root, arm, s):
+    f = Path(root) / "scores" / f"{arm}__{s}.json"
+    d = json.loads(f.read_text())
+    return {m: (v["values"], v["higher_is_better"]) for m, v in d.items()}
+
+
+def mean_ci(values, groups, resamples=RESAMPLES):
+    """Mean with a 95% cluster-bootstrap CI."""
+    r = stats.paired_bootstrap(values, [0.0] * len(values), resamples, 0, groups=groups)
+    return {"mean": r.delta, "ci_low": r.ci_low, "ci_high": r.ci_high}
+
+
+def pilot_stats(delta_sd, n, n_groups, ci_low, ci_high):
+    """Minimum detectable effect from the plain formula and from the clustered CI width."""
+    se_cluster = (ci_high - ci_low) / (2 * 1.96)
+    z = stats._NORM.inv_cdf(0.975) + stats._NORM.inv_cdf(0.8)
+    return {
+        "delta_sd": delta_sd,
+        "n": n,
+        "n_groups": n_groups,
+        "mde_iid": stats.min_detectable_effect(delta_sd, n),
+        "mde_clustered": z * se_cluster,
+        "design_effect": (se_cluster / (delta_sd / math.sqrt(n))) ** 2 if delta_sd > 0 else None,
+    }
+
+
+def term_accuracy(items, hyps_path, judge=None):
+    hy = terms.load_hyps(hyps_path)
+    items = [it for it in items if it["id"] in hy]
+    res = terms.score_terms(items, hy, judge)
+    return items, res, terms.accuracy_report(items, res)
+
+
+def build_report(root, control, resamples=RESAMPLES, eval_root=None):
+    root = Path(root)
+    out = {"control": control, "resamples": resamples, "arms": {}, "sets": list(SETS)}
+    for arm in list_arms(root):
+        meta = json.loads((root / arm / "meta.json").read_text())
+        entry = {"meta": meta, "sets": {}}
+        for s in SETS:
+            if not (root / "scores" / f"{arm}__{s}.json").exists():
+                continue
+            segs = schema.load_dataset(data_path(s, eval_root))
+            groups = [x.group for x in segs] if all(x.group for x in segs) else None
+            sc = load_scores(root, arm, s)
+            names = [m for m in METRICS if m in sc]
+            absolute = {m: mean_ci(sc[m][0], groups, resamples) for m in names}
+            res = {"absolute": absolute}
+            if arm != control and (root / "scores" / f"{control}__{s}.json").exists():
+                cc = load_scores(root, control, s)
+                res["vs_control"] = run.compare("mt", names, segs, sc, cc, resamples)
+                if "metricx-xl-ref" in names:
+                    d = [a - b for a, b in zip(sc["metricx-xl-ref"][0], cc["metricx-xl-ref"][0], strict=True)]
+                    sd = float(np.std(d, ddof=1))
+                    o = res["vs_control"]["metricx-xl-ref"]["overall"]
+                    res["pilot"] = pilot_stats(sd, len(d), o["n_groups"], o["ci_low"], o["ci_high"])
+            entry["sets"][s] = res
+        out["arms"][arm] = entry
+    return out
+
+
+def term_tables(root, control, items_path=None, full_items_path=None):
+    """Term accuracy per arm (smoke subset, and the full set where generated) and McNemar vs control."""
+    root = Path(root)
+    items_all = terms.load_items(Path(items_path) if items_path else None, "full")
+    items_all = [it for it in items_all if it.get("split") != "test"]
+    out = {}
+    for kind, fname in (("smoke", "terms_smoke.jsonl"), ("full", "terms_full.jsonl")):
+        ctl_path = root / control / fname
+        ctl = term_accuracy(items_all, ctl_path)[:2] if ctl_path.exists() else None
+        out[kind] = {}
+        for arm in list_arms(root):
+            f = root / arm / fname
+            if not f.exists():
+                continue
+            items, res, rep = term_accuracy(items_all, f)
+            row = {"report": rep}
+            if ctl and arm != control:
+                ids = {it["id"] for it in items}
+                ci = [(it, r) for it, r in zip(*ctl, strict=True) if it["id"] in ids]
+                row["vs_control"] = terms.compare_systems([x for x, _ in ci], res, [r for _, r in ci])
+            row["failed_ids"] = [r["id"] for r in res if not r["pass"]]
+            out[kind][arm] = row
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("score", "report", "judge"):
+        p = sub.add_parser(name)
+        p.add_argument("--root", required=True)
+        p.add_argument("--control", required=True)
+        p.add_argument("--device", default="cuda")
+        p.add_argument("--out")
+        if name == "judge":
+            p.add_argument("--arm", required=True)
+            p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
+            p.add_argument("--judge-n", type=int, default=200)
+    a = ap.parse_args(argv)
+    if a.cmd == "score":
+        score_arms(a.root, a.control, a.device)
+    elif a.cmd == "report":
+        rep = build_report(a.root, a.control)
+        rep["terms"] = term_tables(a.root, a.control)
+        Path(a.out).write_text(json.dumps(rep, indent=1))
+    else:
+        segs = schema.load_dataset(data_path(a.set))
+        root = Path(a.root)
+        so = schema.load_outputs(root / a.arm / f"{a.set}.jsonl")
+        co = schema.load_outputs(root / a.control / f"{a.set}.jsonl")
+        cfg = dict(TIERS["screen"], judge_n=a.judge_n, mt_metrics=[m for m in METRICS if m != "bleu"])
+        cached = {arm: load_scores(root, arm, a.set) for arm in (a.arm, a.control)}
+        scorers = {
+            m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co})
+            for m in cfg["mt_metrics"]
+        }
+        rep = run.run_eval("mt", "screen", segs, so, co, "cpu", scorers=scorers, tier_cfg=cfg, do_judges=True)
+        Path(a.out).write_text(json.dumps(rep, indent=1))
+        print(json.dumps(rep["judge"]["report"] if rep.get("judge") else None)[:2000])
+    return 0
+
+
+class _ScoreLookup:
+    """Serve cached per-segment scores to `run.score_all` instead of loading a model."""
+
+    def __init__(self, by_arm, segs, outs):
+        self.by_arm, self.segs, self.outs = by_arm, segs, outs
+        self.higher_is_better = next(iter(by_arm.values()))[1]
+
+    def score(self, src, hyp, refs):
+        for arm, o in self.outs.items():
+            if list(hyp) == [o[s.id] for s in self.segs] and arm in self.by_arm:
+                return self.by_arm[arm][0]
+        raise KeyError("hypotheses match no cached arm")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
