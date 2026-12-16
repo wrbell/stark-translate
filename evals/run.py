@@ -11,7 +11,7 @@ Writes report.json and report.md. The default-gate verdict has three inputs:
      {class: {"regression": bool}}; ci_high < 0 counts as a regression);
   3. the judge verdict (`--judge-verdict`: {"verdict": "pass"|"fail"|...}).
 A missing input that the tier requires gives "incomplete", never "pass".
-A judge verdict that names its judges (`"judges": [...]`) counts only when every
+A judge verdict counts only when it names its judges (`"judges": [...]`) and every
 named judge has a passing latest calibration (`evals/judge_calibration.py`);
 otherwise it is a missing input. `--run-judges` runs the tier judge (screen:
 pairwise, release: MQM) with hydrogen and neon, and fills this slot.
@@ -100,12 +100,15 @@ def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_p
     if judge is None:
         if tier_cfg["require_judge"]:
             missing.append("judge")
+    elif str(judge.get("verdict", "")).lower() == "fail":
+        reasons.append("judge verdict fail")
+    elif not [j for j in judge.get("judges", []) if j not in ("codex", "claude")]:
+        # No human gate exists, so a verdict must name the calibrated LLM judges that made it.
+        missing.append("judge (verdict names no judge)")
     elif problems := judge_calibration.check_judges(
         judge.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
     ):
         missing.append("judge (not calibrated: " + "; ".join(problems) + ")")
-    elif str(judge.get("verdict", "")).lower() == "fail":
-        reasons.append("judge verdict fail")
     verdict = "fail" if reasons else ("incomplete" if missing else "pass")
     return {"verdict": verdict, "reasons": reasons, "missing_inputs": missing}
 
