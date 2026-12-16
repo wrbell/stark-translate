@@ -17,9 +17,11 @@
 #
 # Settings (environment):
 #   STARK_EVAL_DATA  Eval v2 data root                   (default /mnt/e/data/eval_v2)
-#   EN_SET           English set                         (default $STARK_EVAL_DATA/stt_en/test/test_chunks.jsonl)
-#   ES_SETS          Spanish sets, space separated       (default $STARK_EVAL_DATA/stt_es/common_voice_test.jsonl)
-#                    fleurs_test.jsonl repeats ids (908 rows, 348 ids); the runner stops on it.
+#   EN_SET           English set                         (default $STARK_EVAL_DATA/stt_en/dev_fresh/dev.jsonl)
+#   ES_SETS          Spanish sets, space separated       (default $STARK_EVAL_DATA/stt_es/fleurs_dev.jsonl)
+#                    Screens use dev sets only (docs/evaluation/eval_v2/DESIGN.md). The E1 dev
+#                    sermons are in the Whisper training data, so the EN dev set is the clean
+#                    post-2026-03-29 half (fresh_2026h2). Test sets run only at release.
 #   STRIDE           take every Nth row                  (default 5; 2706 EN chunks -> 542)
 #   OUT              output root                         (default /mnt/e/data/stt_screen/<date>)
 #   BATCH            batch size for the accuracy pass    (default 8; use 1 for clean latency)
@@ -34,8 +36,15 @@ cd "$ROOT" || exit 2
 [ -f /mnt/e/code/stark-env.sh ] && source /mnt/e/code/stark-env.sh
 
 DATA="${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}"
-EN_SET="${EN_SET:-$DATA/stt_en/test/test_chunks.jsonl}"
-ES_SETS="${ES_SETS:-$DATA/stt_es/common_voice_test.jsonl}"
+EN_SET="${EN_SET:-$DATA/stt_en/dev_fresh/dev.jsonl}"
+ES_SETS="${ES_SETS:-$DATA/stt_es/fleurs_dev.jsonl}"
+for f in $EN_SET $ES_SETS; do
+  case "$f" in
+    */test/* | *test*.jsonl)
+      [ "${ALLOW_TEST:-0}" = 1 ] || { echo "refusing test set $f: screens run on dev (set ALLOW_TEST=1 at release)" >&2; exit 2; } ;;
+  esac
+  [ -f "$f" ] || { echo "missing set $f (built by evals/build_stt_sets.py)" >&2; exit 2; }
+done
 STRIDE="${STRIDE:-5}"
 BATCH="${BATCH:-8}"
 VENV_ROOT="${VENV_ROOT:-/mnt/e/venvs}"

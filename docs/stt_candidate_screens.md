@@ -44,7 +44,7 @@ To run one candidate by hand:
 
 ```bash
 /mnt/e/venvs/stark-hfasr/bin/python -m evals.run_stt_screen --candidate cohere-nano \
-    --set $STARK_EVAL_DATA/stt_es/common_voice_test.jsonl --out /mnt/e/data/stt_screen/x --batch-size 8
+    --set $STARK_EVAL_DATA/stt_es/fleurs_dev.jsonl --out /mnt/e/data/stt_screen/x --batch-size 8
 ```
 
 For each run, the runner writes these files to the output directory:
