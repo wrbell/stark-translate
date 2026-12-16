@@ -129,6 +129,43 @@ data is also available as JSON at `/api/metrics` and pushed at ~1 Hz over
 
 ---
 
+## Linux/WSL install from the lock
+
+`uv.lock` is one universal lock. It covers Linux x86_64 (the `cuda` and `cpu`
+extras) and macOS arm64 (the `mlx` extra) on CPython 3.11 to 3.13. The extras
+`cuda`, `cpu`, `mlx` and `lite-build` cannot be installed together. They are
+declared in `[tool.uv] conflicts`.
+
+```bash
+# Python 3.12 runtime from the lock (WSL2 Ubuntu or native Ubuntu, x86_64)
+UV_PROJECT_ENVIRONMENT=/mnt/e/venvs/stark-cuda312 \
+  uv sync --frozen --python 3.12 --extra cuda --extra eval
+/mnt/e/venvs/stark-cuda312/bin/stark-translate doctor --backend cuda --lang en
+```
+
+- Put the venv and the uv cache on a large disk. The CUDA wheels need about
+  8 GB.
+- torch comes from the PyTorch `cu128` index. These wheels run on any NVIDIA
+  driver that supports CUDA 12.8 or newer. Use the `cpu` extra for a CPU-only
+  install (PyTorch `cpu` index).
+- torch is 2.10.0 on Linux, because the `diarization` extra pins
+  `torchaudio` below 2.11. The Mac half uses torch 2.13.0 (the existing pin).
+- `dry_run_ab.py` imports `sounddevice`. It needs the system library PortAudio
+  (`sudo apt install libportaudio2`). The CLI commands work without it.
+- To change a dependency, edit `pyproject.toml`, run `uv lock`, and commit
+  `uv.lock` with it. Never edit `uv.lock` by hand.
+
+Status of the lock:
+
+- Linux half: resolved, installed and import-checked on WSL2 (RTX A2000 Ada).
+  No model was loaded and no CUDA kernel ran. The replay gate is pending
+  (`scripts/cuda/freeze_baseline.sh` freezes the baseline on the old stack).
+- Mac half: resolved only. It is pending the Mac gate in
+  [`macos.md`](./macos.md) (pip-audit, EN/ES replay, paired replays). Mac
+  installs keep using `constraints/macos-arm64-py311-runtime.txt` until then.
+
+---
+
 ## Building locally
 
 For dev-loop changes that don't go through CI:
