@@ -15,6 +15,7 @@ One board per run:
 | [Follow-up 2026-09-11](docs/evaluation/followup_20260911/STATUS.md) | Torch 2.13 runtime promoted with the `.stark-python` rollback pointer, PyPI deferred, tail screen (both arms rejected) |
 | [Series 3, 2026-09-12](docs/evaluation/series3_20260912/STATUS.md) | Attribution, L-B screen (three admitted arms rejected), first-token report, coverage gate 65, launcher pointer in launchd/bootstrap, Mac runtime audit |
 | [Series 4, 2026-09-12](docs/evaluation/series4_20260912/STATUS.md) | Output-identical runtime fixes merged on a paired identity screen (keep-warm after the final, first stream token, Parakeet joint decode; wired limit rejected), first-visible `first_stream` ACK, `partial_reuse_ms` arm rejected (text guard), Smart Turn v3 endpointing no-go, Marian-band review packet |
+| [Research, 2026-12-08](docs/evaluation/research_20261208/STATUS.md) | Research and plan only: A–E topic files, 15 new backlog items, model scope widened for screens (community MLX / Core ML ports, Apple on-device APIs) |
 
 ## Releases
 

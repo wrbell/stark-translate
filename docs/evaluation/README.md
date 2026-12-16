@@ -168,6 +168,7 @@ corrections are dated appends.
 
 | Directory | Date | What it records |
 |---|---|---|
+| [`research_20261208/`](research_20261208/STATUS.md) | 2026-12-08 | Research and plan for the A–E push (acceleration, refactor, libraries, robustness, packaging): web findings reconciled with the closed-arm registry; no runs |
 | [`series4_20260912/`](series4_20260912/STATUS.md) | 2026-09-12 | Series 4: runtime fixes on a paired identity screen (P1), partial-reuse attribution and arm screen (P2, rejected), Smart Turn v3 end-of-utterance feasibility (P3, no-go), Marian-band review packet (P4), first-visible ACK (P6) |
 | [`series3_20260912/`](series3_20260912/STATUS.md) | 2026-09-12 | Series 3: stage attribution (L-A), tail screen with three rejected arms (L-B), first-token report (L-C), hymn second control, endurance on the promoted runtime, installed smoke and runtime audit |
 | [`followup_20260911/`](followup_20260911/STATUS.md) | 2026-09-11 | Torch 2.13 runtime promotion with the `.stark-python` rollback pointer, tail screen (both arms rejected) |
