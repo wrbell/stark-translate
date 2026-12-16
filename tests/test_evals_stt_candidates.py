@@ -1,0 +1,381 @@
+"""Tests for the STT screen adapters and runner. The model libraries are mocked; no model loads."""
+
+from __future__ import annotations
+
+import json
+import sys
+import types
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+from evals import metrics_stream, run_stt_screen, schema
+from evals.stt_candidates import CANDIDATES, base, cohere, get_candidate, granite, nemo, nemotron, venv_of
+
+
+class FakeCandidate(base.SttCandidate):
+    """A candidate that returns the file stem and records its batches."""
+
+    name = "fake"
+    supports_stream = True
+
+    def __init__(self):
+        super().__init__()
+        self.batches = []
+
+    def _load(self):
+        pass
+
+    def _transcribe(self, paths, lang):
+        self.batches.append((list(paths), lang))
+        return [f"{lang}:{p.rsplit('/', 1)[-1]}" for p in paths], ["en-US"] * len(paths)
+
+    def transcribe_stream(self, path, chunk_ms, lang):
+        ev = [
+            {"event": "speech_start", "t_ms": 0.0},
+            {"event": "partial", "t_ms": 500.0, "text": "a"},
+            {"event": "speech_end", "t_ms": 900.0},
+            {"event": "final", "t_ms": 1100.0, "text": "a b", "speech_end_to_final_ms": 200.0},
+        ]
+        return {"text": "a b", "events": ev}
+
+
+class _FakeSoundfile(types.ModuleType):
+    """conftest mocks soundfile; this fake stores arrays as .npy bytes behind the .wav name."""
+
+    def write(self, path, data, sr):
+        with open(path, "wb") as fh:
+            np.save(fh, np.asarray(data))
+        with open(str(path) + ".sr", "w") as fh:
+            fh.write(str(sr))
+
+    def _sr(self, path):
+        with open(str(path) + ".sr") as fh:
+            return int(fh.read())
+
+    def read(self, path, dtype="float32", always_2d=False):
+        with open(path, "rb") as fh:
+            a = np.load(fh)
+        return (a.reshape(len(a), -1) if always_2d else a), self._sr(path)
+
+    def info(self, path):
+        with open(path, "rb") as fh:
+            a = np.load(fh)
+        return types.SimpleNamespace(frames=len(a), samplerate=self._sr(path))
+
+
+@pytest.fixture(autouse=True)
+def fake_soundfile(monkeypatch):
+    monkeypatch.setitem(sys.modules, "soundfile", _FakeSoundfile("soundfile"))
+
+
+@pytest.fixture
+def wavs(tmp_path):
+    import soundfile as sf
+
+    paths = []
+    for i in range(5):
+        p = tmp_path / f"c{i}.wav"
+        sf.write(p, np.zeros(16000 * (i + 1), dtype="float32"), 16000)
+        paths.append(str(p))
+    return paths
+
+
+# -- registry and base ---------------------------------------------------------------
+
+
+def test_registry_builds_every_candidate_without_model_libraries():
+    for name in CANDIDATES:
+        cand = get_candidate(name)
+        assert cand.name == name
+        assert venv_of(name) in {"stark-hfasr", "stark-nemo", "stark-cuda312"}
+    with pytest.raises(KeyError):
+        get_candidate("nope")
+
+
+def test_every_screen_key_is_pinned_and_marked_screen_only():
+    lock = json.loads((base.LOCK_PATH).read_text())["models"]
+    for name in CANDIDATES:
+        key = get_candidate(name).lock_entry
+        if not key:
+            continue  # the control is a local directory
+        assert len(lock[key]["revision"]) == 40
+        assert lock[key]["screen_only"] is True and lock[key]["required_for"] == []
+
+
+def test_base_batches_and_checks_language():
+    c = FakeCandidate()
+    with pytest.raises(RuntimeError):
+        c.transcribe(["a.wav"], "en")
+    c.load("cpu", batch_size=2)
+    out = c.transcribe(["/x/a.wav", "/x/b.wav", "/x/c.wav"], "es")
+    assert out == ["es:a.wav", "es:b.wav", "es:c.wav"]
+    assert [len(b[0]) for b in c.batches] == [2, 1]
+    assert c.lang_ids == ["en-US"] * 3
+    with pytest.raises(ValueError):
+        c.transcribe(["/x/a.wav"], "de")
+
+
+def test_base_rejects_wrong_output_count():
+    class Bad(FakeCandidate):
+        def _transcribe(self, paths, lang):
+            return ["only one"], [None]
+
+    c = Bad()
+    c.load("cpu", batch_size=2)
+    with pytest.raises(RuntimeError, match="outputs for 2 clips"):
+        c.transcribe(["a", "b"], "en")
+
+
+def test_load_audio_resamples_to_16k(tmp_path):
+    import soundfile as sf
+
+    p = tmp_path / "s.wav"
+    sf.write(p, np.zeros((8000, 2), dtype="float32"), 8000)
+    a = base.load_audio_16k(str(p))
+    assert a.ndim == 1 and len(a) == 16000 and a.dtype == np.float32
+
+
+# -- adapters with mocked libraries --------------------------------------------------
+
+
+def _fake_torch():
+    t = MagicMock()
+    t.inference_mode.return_value.__enter__ = lambda s: None
+    t.inference_mode.return_value.__exit__ = lambda s, *a: False
+    return t
+
+
+def test_cohere_passes_language_and_batch(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", _fake_torch())
+    tf = types.ModuleType("transformers")
+    proc, model = MagicMock(), MagicMock()
+    proc.apply_transcription_request.return_value.to.return_value = {"audio_chunk_index": [0, 1]}
+    proc.decode.return_value = ["uno", "dos"]
+    model.generate.return_value = "tokens"
+    tf.AutoProcessor = MagicMock(from_pretrained=lambda p: proc)
+    tf.AutoModelForSpeechSeq2Seq = MagicMock(
+        from_pretrained=lambda p, dtype: MagicMock(to=lambda d: MagicMock(eval=lambda: model))
+    )
+    monkeypatch.setitem(sys.modules, "transformers", tf)
+    monkeypatch.setattr(cohere, "resolve_snapshot", lambda key, local_only=True: f"/snap/{key}")
+    c = cohere.CohereNano()
+    assert c.lock_entry == "cohere-transcribe-2.0-nano"
+    c.load("cpu", batch_size=2)
+    assert c.transcribe(["a.wav", "b.wav"], "es") == ["uno", "dos"]
+    assert proc.apply_transcription_request.call_args.kwargs["language"] == "es"
+    assert c.lang_ids == [None, None]
+
+
+def test_granite_nar_falls_back_to_sdpa_without_flash_attn(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", _fake_torch())
+    tf = types.ModuleType("transformers")
+    seen = {}
+
+    def from_pretrained(path, **kw):
+        seen.update(kw)
+        return MagicMock(to=lambda d: MagicMock(eval=lambda: MagicMock()))
+
+    tf.AutoModel = MagicMock(from_pretrained=from_pretrained)
+    tf.AutoProcessor = MagicMock(from_pretrained=lambda p, **kw: MagicMock())
+    monkeypatch.setitem(sys.modules, "transformers", tf)
+    monkeypatch.setattr(granite, "resolve_snapshot", lambda key, local_only=True: "/snap")
+    monkeypatch.setattr(granite, "_has_flash_attn", lambda: False)
+    c = granite.GraniteSpeechNAR()
+    c.load("cpu")
+    assert seen["attn_implementation"] == "sdpa" and seen["trust_remote_code"] is True
+    assert c.describe()["attn"] == "sdpa"
+
+
+def test_nemo_texts_handles_every_return_shape():
+    hyp = types.SimpleNamespace(text="hello")
+    assert nemo.nemo_texts(["a", "b"]) == ["a", "b"]
+    assert nemo.nemo_texts([hyp]) == ["hello"]
+    assert nemo.nemo_texts(([hyp], None)) == ["hello"]
+
+
+def test_canary_sends_source_and_target_language():
+    c = nemo.Canary()
+    c.model = MagicMock()
+    c.model.transcribe.return_value = [types.SimpleNamespace(text=" hola ")]
+    c.loaded = True
+    c.opts = {}
+    assert c.transcribe(["a.wav"], "es") == ["hola"]
+    kw = c.model.transcribe.call_args.kwargs
+    assert kw["source_lang"] == "es" and kw["target_lang"] == "es"
+
+
+# -- nemotron: language tag and live-stream events -----------------------------------
+
+
+def test_split_lang_tag():
+    assert nemotron.split_lang_tag("Hola amigos. <es-ES>") == ("Hola amigos.", "es-ES")
+    assert nemotron.split_lang_tag("Plain text.") == ("Plain text.", None)
+
+
+def test_stream_events_replay_a_live_clock():
+    chunks = [
+        {"ready_ms": 160, "compute_ms": 20, "text": ""},
+        {"ready_ms": 320, "compute_ms": 20, "text": "hello"},
+        {"ready_ms": 480, "compute_ms": 20, "text": "hello"},
+        {"ready_ms": 640, "compute_ms": 20, "text": "hello world"},
+    ]
+    events, final_ms = nemotron.build_events(600, chunks)
+    kinds = [e["event"] for e in events]
+    assert kinds == ["speech_start", "partial", "partial", "speech_end", "final"]
+    assert [e["t_ms"] for e in events if e["event"] == "partial"] == [340.0, 620.0]  # chunk 4 waits for the clip end
+    assert final_ms == 620.0 and events[-1]["speech_end_to_final_ms"] == 20.0
+    m = metrics_stream.stream_metrics([{**e, "utterance_id": "u"} for e in events])
+    assert m["time_to_first_partial_ms"]["p50"] == 340.0
+    assert m["final_latency_ms"]["p50"] == 20.0
+    assert m["partial_stability"] == 1.0  # append-only text never revises
+
+
+def test_stream_clock_falls_behind_when_compute_is_slower_than_audio():
+    chunks = [{"ready_ms": 100 * (i + 1), "compute_ms": 150, "text": "w" * (i + 1)} for i in range(4)]
+    _, final_ms = nemotron.build_events(400, chunks)
+    assert final_ms == 700.0  # 100 ms wait, then 4 x 150 ms with no idle gap: behind the audio (400 ms)
+
+
+def test_stream_events_flag_a_revision_as_flicker():
+    chunks = [
+        {"ready_ms": 100, "compute_ms": 1, "text": "the cat"},
+        {"ready_ms": 200, "compute_ms": 1, "text": "the hat sat"},
+        {"ready_ms": 300, "compute_ms": 1, "text": "the hat sat down"},
+    ]
+    events, _ = nemotron.build_events(300, chunks)
+    m = metrics_stream.stream_metrics([{**e, "utterance_id": "u"} for e in events])
+    assert m["partial_stability"] < 1.0 and m["flicker_per_s"] > 0
+
+
+def test_nemotron_chunk_sizes_match_the_model_card():
+    assert nemotron.LOOKAHEAD == {80: 0, 320: 3, 560: 6, 1120: 13}
+    assert all((r + 1) * 80 == ms for ms, r in nemotron.LOOKAHEAD.items())
+
+
+# -- runner ----------------------------------------------------------------------------
+
+
+def _write_set(path, rows):
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+
+def test_load_rows_reads_schema_and_simple_rows(tmp_path):
+    p = tmp_path / "s.jsonl"
+    _write_set(
+        p,
+        [
+            {"id": "a", "stratum": "x", "src": "/a.wav", "refs": ["hello"], "lang_pair": "en-es", "group": "g"},
+            {"id": "b", "audio": "/b.wav", "ref": "hola", "lang": "es", "group": "h"},
+        ],
+    )
+    rows = run_stt_screen.load_rows(p)
+    assert [(r["id"], r["lang"], r["ref"], r["audio"]) for r in rows] == [
+        ("a", "en", "hello", "/a.wav"),
+        ("b", "es", "hola", "/b.wav"),
+    ]
+
+
+def test_load_rows_rejects_duplicate_ids_and_missing_fields(tmp_path):
+    p = tmp_path / "d.jsonl"
+    _write_set(p, [{"id": "a", "audio": "/a", "lang": "en"}, {"id": "a", "audio": "/b", "lang": "en"}])
+    with pytest.raises(run_stt_screen.SetError, match="duplicate"):
+        run_stt_screen.load_rows(p)
+    _write_set(p, [{"id": "a", "lang": "en"}])
+    with pytest.raises(run_stt_screen.SetError, match="need id"):
+        run_stt_screen.load_rows(p)
+
+
+def test_runner_on_a_fake_adapter_writes_scoreable_outputs(tmp_path, wavs, monkeypatch):
+    rows = [
+        {"id": f"r{i}", "stratum": "chunk", "src": w, "refs": [f"ref {i}"], "lang_pair": "en-es", "group": f"g{i % 2}"}
+        for i, w in enumerate(wavs)
+    ]
+    data = tmp_path / "set.jsonl"
+    _write_set(data, rows)
+    fake = FakeCandidate()
+    monkeypatch.setattr("evals.stt_candidates.get_candidate", lambda name: fake)
+    out = tmp_path / "out"
+    rc = run_stt_screen.main(
+        [
+            "--candidate",
+            "fake",
+            "--set",
+            str(data),
+            "--out",
+            str(out),
+            "--device",
+            "cpu",
+            "--batch-size",
+            "2",
+            "--stride",
+            "2",
+            "--stream-ms",
+            "160",
+            "--stream-limit",
+            "2",
+        ]
+    )
+    assert rc == 0
+    tag = "fake__set"
+    used = schema.load_dataset(out / f"{tag}.set.jsonl")  # rows 0, 2, 4
+    assert [s.id for s in used] == ["r0", "r2", "r4"]
+    outputs = schema.load_outputs(out / f"{tag}.jsonl")
+    assert set(outputs) == {"r0", "r2", "r4"} and outputs["r2"] == "en:c2.wav"
+    summary = json.loads((out / f"{tag}.summary.json").read_text())
+    assert summary["n"] == 3 and summary["audio_s"] == 1 + 3 + 5
+    assert summary["rtf"] >= 0 and summary["batch_size"] == 2 and "vram" in summary
+    assert summary["lang_id"] == {"n": 3, "accuracy": 1.0}
+    clips = [json.loads(line) for line in (out / f"{tag}.clips.jsonl").read_text().splitlines()]
+    assert all(c["latency_ms"] >= 0 and "hyp" not in c for c in clips)
+    ev = [json.loads(line) for line in (out / f"{tag}@160ms.events.jsonl").read_text().splitlines()]
+    assert {e["utterance_id"] for e in ev} == {"r0", "r2"}
+    assert metrics_stream.stream_metrics(ev)["utterances"] == 2
+
+
+def test_runner_refuses_streaming_for_a_candidate_that_does_not_stream(tmp_path, wavs, monkeypatch):
+    class NoStream(FakeCandidate):
+        supports_stream = False
+
+    data = tmp_path / "s.jsonl"
+    _write_set(data, [{"id": "a", "audio": wavs[0], "ref": "x", "lang": "en"}])
+    monkeypatch.setattr("evals.stt_candidates.get_candidate", lambda name: NoStream())
+    with pytest.raises(SystemExit):
+        run_stt_screen.main(
+            [
+                "--candidate",
+                "x",
+                "--set",
+                str(data),
+                "--out",
+                str(tmp_path / "o"),
+                "--device",
+                "cpu",
+                "--stream-ms",
+                "160",
+            ]
+        )
+
+
+def test_vram_peak_uses_the_sampler_and_survives_without_one():
+    class S:
+        def __init__(self, interval_s):
+            pass
+
+        def start(self):
+            pass
+
+        def stop(self):
+            return {"max_mib": 4096, "n_samples": 3}
+
+    with run_stt_screen.VramPeak(sampler_cls=S) as v:
+        pass
+    assert v.result["max_mib"] == 4096 and v.result["available"] is True
+
+
+def test_percentile_and_lang_id_accuracy():
+    assert run_stt_screen._pct([1, 2, 3, 4, 5], 50) == 3
+    assert run_stt_screen._pct([], 50) is None
+    recs = [{"lang": "en", "lang_id": "en-US"}, {"lang": "en", "lang_id": "es-ES"}, {"lang": "es", "lang_id": None}]
+    assert run_stt_screen.lang_id_accuracy(recs) == {"n": 2, "accuracy": 0.5}
