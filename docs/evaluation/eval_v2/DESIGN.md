@@ -1,0 +1,186 @@
+# Eval v2 — design (2026-12-16)
+
+Eval v2 replaces the evaluation that judged every model decision through 2026-12.
+It is the first step of the [push plan](../push_20261216/PLAN.md). Each later
+model screen, fine-tune and default change uses it.
+
+## Why the old evaluation is not sufficient
+
+| Problem | Evidence |
+| --- | --- |
+| The translation gate is an 8-sentence substring canary. One flip moves the score 12.5 points, and a correct synonym fails. | `training/benchmark_gemma4.py` `CANARY_SENTENCES`; v2026.10/11 decisions on 1–3 words |
+| The sermon references are DeepL output and are in the training data (210 of 480 strings, all 32 bench sermons) | eval audit 2026-12-16; `bible_data/synthetic/deepl_sermon_benchmark_500.jsonl` |
+| The verse holdout is a random draw from the train pool, single reference, formal register | `bible_data/eval_registry.json` |
+| STT gate: 41 short EN clips, 5 with Tier-1 terms; no Spanish STT set | `tools/stt_bench_manifest.json` |
+| No confidence interval or significance test anywhere | `tools/score_comet22.py`, both engine benches |
+| MT is scored on clean text only, never on ASR output | no cascade tool |
+| The only preview metric is coverage; flicker is not measured | `tools/tail_screen_report.py` |
+
+## Split facts (E1, 2026-12-16)
+
+- Only 4 sermons are clean for STT `test`. Whisper W12–W17 trained on nearly every other sermon, including all 14 `dev` sermons, so `dev` STT scores are clean only after a retrain that excludes them.
+- About 300 transcribed sermons are in no MT corpus. MT gets its own larger split.
+- All 500 rows of the old verse holdout share a chapter with the train pool; `verse_split.json` holds out whole chapters.
+
+## Rules
+
+1. **No human evaluation.** LLM judges do every step a person did before:
+   Gemini **hydrogen** and **neon** through `agy` (`evals/llm.py`). `codex` is
+   a small-sample cross-check for Google-family bias.
+2. **Sermon-disjoint splits.** A sermon is in exactly one of `train`, `dev`,
+   `test` (`evals/registry/sermon_splits.json`). Test is frozen. Training
+   builders call `evals.decontam.assert_no_eval_leak`.
+3. **Frozen and hashed.** Each set is a JSONL under `$STARK_EVAL_DATA` with a
+   sha256 in `evals/registry/sets.json`. Never tune a prompt or a threshold on
+   `test`; use `dev`.
+4. **Paired statistics.** Every comparison is paired against a control on the
+   same segments: bootstrap (cluster by sermon for STT), Holm across metrics,
+   effect size and 95 % CI in every report.
+5. **Two metric families must agree.** No candidate wins on one metric alone.
+6. **Quality with latency.** Each report places the system on a
+   quality–latency–memory frontier for its hardware tier.
+
+## Data sets
+
+| Set | Size (initial) | Source | References | Strata |
+| --- | --- | --- | --- | --- |
+| `mt_sermon_en_es` | ~700 segments, ≥ 25 sermons from a task-specific MT split: sermons with a Deepgram transcript that are in no MT, preference or verse corpus (STT training on their audio does not matter here) | Deepgram gold transcript, with the previous segment as context | exactly k = 2 references for neural metrics: one Gemini (hydrogen draft post-edited by neon) and one **non-Google** (codex); meaning disagreements adjudicated or dropped | scripture quote, name, idiom/assembly term, long (> 40 words), ASR-noisy, plain |
+| `mt_sermon_es_en` | ~400 | Spanish source from back-translation of held-out EN segments (flag `translationese`) plus real Spanish speech text where it exists | original English | same |
+| `mt_scripture` | 500 | verses held out by chapter (`evals/registry/verse_split.json`) | Bible translations | book genre |
+| `terms` | ~400 sentences + ~60 ambiguity items | real test-sermon sentences that contain `tier2_master` terms | accepted and forbidden variants per term, lemma match (spaCy `es_core_news_md`) | term class: name, sacrament, doctrine, book, ambiguity |
+| `stt_en` | 2,706 chunks from the 4 clean fresh sermons + long-form; plus sermons published after 2026-03-29, downloaded new | fresh eval sermons (no training file holds them; E1 found only 4, not 16); new sermons get **silver** references from hydrogen and neon transcribing the audio (`agy` reads audio: a 30 s clip took 7 s), with disagreements adjudicated | Deepgram Nova-3; neon audits the high-error clips to estimate the oracle error | per sermon |
+| `stt_es` | FLEURS-es + Common Voice es test slices + Spanish service audio | public sets; service audio gets a "silver" 3-system consensus (Nemotron 3.5, Whisper, hydrogen) with neon adjudication | as stated | source |
+| `stream` | ≥ 10 clips per language + one 45–60 min endurance replay | existing replay clips and test sermons | event logs | speaker rate, pauses, music |
+
+The sizes come from a power estimate: with a segment-delta SD of 5–8 points, n ≈
+300–600 finds a 1-point MetricX/COMET change at 80 % power. A pilot run measures
+the real SD, and `evals/stats.min_detectable_effect` resizes the sets.
+
+## Metrics
+
+| Family | Metric | Use |
+| --- | --- | --- |
+| MT, reference-based | MetricX-24 Hybrid (XL bf16 screen, Large smoke), XCOMET-XL | primary pair; both must agree |
+| MT, reference-free | CometKiwi-23-XL, MetricX-24 QE mode | cascade (ASR source), QE; never also used to select training data |
+| MT, surface | chrF++, BLEU | sanity |
+| MT, legacy | COMET-22 | continuity with older numbers only |
+| Terminology | term accuracy k/n (Wilson CI), McNemar paired, document consistency | replaces the canaries as a gate |
+| Judges | hydrogen + neon MQM spans; hydrogen + neon blinded pairwise (both orders) | screen (pairwise, 200 segments) and release (MQM, ~300 segments) |
+| STT | normalized WER (Whisper normalizers), raw cased WER, term and name recall | per sermon, cluster bootstrap |
+| Streaming | time to first partial, final latency p50/p95/p99, partial stability, flicker/s, StreamLAAL | latency side of the frontier |
+| Display | hydrogen rubric on Playwright screenshots/recordings + flicker numbers | display defaults |
+
+The old canaries stay in `smoke` only, as a fast regression alarm.
+
+## Revisions after the hydrogen and neon critique (2026-12-16)
+
+Both judges reviewed the first draft independently. Their main findings and
+the fixes:
+
+1. **Gate logic.** "Not significantly worse" is not proof of equivalence, and
+   Holm across guardrails hides regressions. Fix: the margins and promotion
+   claim above.
+2. **Model-family circularity** (Gemini references, Gemini judges, Gemma
+   candidate). Fix: one non-Google reference per segment, the codex bias
+   guard, and the judge calibration below.
+3. **Unclustered inference.** Segments from one sermon are correlated. Fix:
+   cluster the bootstrap by sermon for every metric. The pilot measures the
+   ICC and the effective n. Set sizes scale by sermon count (target ≥ 25), not
+   by segment count.
+4. **Test overfitting.** Fix: `screen` runs on `dev`. `test` runs only at
+   `release`, and each run is logged in `evals/registry/test_ledger.jsonl`. A
+   sealed 20 % of `test` is kept for milestone audits.
+5. **Cascade.** Static W16 transcripts do not test a new STT. Fix: the
+   end-to-end cascade feeds the audio through the candidate's own STT. The
+   hypothesis stream is aligned to the gold references with mwerSegmenter
+   (IWSLT protocol). Clean-source MT always uses the gold transcript.
+6. **Segment tunnel vision.** Fix: judges see the previous segment. Add a
+   caption reading-speed metric (characters per second on screen) and the
+   4-bit failure monitors.
+7. **ES→EN translationese.** Fix: back-translated segments are a diagnostic
+   slice only and never gate. Real Spanish sermon text is TBD (source to find).
+8. **Reference protocol.** Fix: fixed k = 2, aggregation is the mean of the
+   per-reference scores (tested). The metric code logs the truncation rate
+   above the 512-subword budget.
+9. **Judge calibration (replaces human calibration).** A perturbation suite
+   injects known errors into correct translations: term swap, negation flip,
+   omission, wrong name, register change. Each judge must flag ≥ 90 % of the
+   critical perturbations and ≤ 10 % of the unperturbed controls, or it is not
+   used as a gate.
+10. **Leakage.** Fix: `decontam` adds 10-gram and near-duplicate checks across
+    train/dev/test on source and target, and reports speaker overlap.
+11. **Terms.** Fix: when the lemma matcher is unsure (no accepted and no
+    forbidden variant found), hydrogen checks sense, agreement and negation.
+    The ambiguity set grows to ≥ 200 items per direction.
+12. **Streaming coverage.** Fix: the `stream` set above, with the full
+    pipeline running concurrently on the target hardware.
+
+## Tiers
+
+| Tier | When | Content | Budget |
+| --- | --- | --- | --- |
+| smoke | eval-code commits, quick checks | 80 MT segments (MetricX-L), 150 term items, 8 STT clips, latency p50 | ≤ 5 min |
+| screen | each candidate (on `dev`) | all sets, MetricX-XL + XCOMET-XL, terms, `stt_en`/`stt_es`, cascade, bootstrap, judge pairwise on 200 segments | 20–40 min GPU |
+| release | before a default change (on `test`, ledgered) | screen + judge MQM on ~300 segments + ~300 STT segment audits | hours |
+
+## Automatic default gate
+
+The gate separates **guardrails** (the candidate must not be worse) from a
+**promotion claim** (the candidate must be better at something).
+
+Guardrails are one-sided non-inferiority tests at α = 0.05. They have no Holm
+correction, because Holm widens the interval and hides regressions. The
+bootstrap clusters by sermon.
+
+| Guardrail | Margin (candidate − control) |
+| --- | --- |
+| MetricX-24 (lower is better) | 95 % upper bound of Δ ≤ +0.3 |
+| XCOMET-XL | 95 % lower bound of Δ ≥ −0.01 |
+| Term accuracy, each class and the ambiguity set | lower bound ≥ −2 pp |
+| Judge MQM, severity-weighted (minor 1, major 5, critical 10, per 100 words) | upper bound of Δ ≤ +0.5 |
+| Judge pairwise (hydrogen and neon separately) | lower bound of the win rate ≥ 0.45 (ties split) |
+| 4-bit failure monitors: empty, truncated, repeated n-grams, wrong language | not above the control rate + 0.5 pp |
+| Latency p95 and peak memory | inside the hardware-tier budget |
+
+**Promotion claim:** at least one of these holds, with Holm across the claimed
+metrics:
+- a significant gain on MetricX or XCOMET;
+- a significant gain on term accuracy;
+- a judge pairwise win rate > 0.5;
+- a latency or memory gain of ≥ 15 % with all guardrails held.
+
+**Bias guard:** codex (OpenAI) judges a 20 % sample. If it reverses the
+pairwise verdict with a 95 % CI, the gate fails.
+
+The run writes `report.json` with the verdict. The orchestrator changes the
+default and merges.
+
+## Lanes
+
+| Lane | Output |
+| --- | --- |
+| E1 | `evals/splits.py`, `evals/decontam.py`, registries, contamination report |
+| E2 | `evals/build_mt_sets.py`, `mt_sermon_*`, `mt_scripture` |
+| E3 | `evals/terms.py`, `terms` set |
+| E4 | `evals/build_stt_sets.py`, `stt_en`, `stt_es` |
+| E5 | `evals/stats.py`, `evals/metrics_*.py`, `evals/run.py` |
+| E6 | `evals/judge_mqm.py`, `evals/judge_pairwise.py`, `evals/judge_calibration.py` |
+| E7 | `evals/judge_display.py` |
+| L0b | `evals/llm.py` (judge client) |
+
+## Re-baseline
+
+When the screen tier runs, it scores every existing artifact (12 GGUFs in `models/`,
+W16 CT2, stock turbo, Marian). Earlier IQ4_XS, imatrix and v2-cpo decisions
+rested on 1–3 canary words. The corrected ranking is appended to the
+[registry](../../latency_next_experiments.md). This scores existing artifacts.
+It does not re-run a closed arm.
+
+## Known limits
+
+- LLM references and judges can prefer Google-style output. The codex
+  cross-check measures this; it does not remove it.
+- `mt_sermon_es_en` source is partly translationese.
+- `stt_es` service audio has silver references only.
+- The Deepgram references for `stt_en` have their own error; the neon audit
+  estimates it.
