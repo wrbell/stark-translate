@@ -150,6 +150,8 @@ UV_PROJECT_ENVIRONMENT=/mnt/e/venvs/stark-cuda312 \
   install (PyTorch `cpu` index).
 - torch is 2.10.0 on Linux, because the `diarization` extra pins
   `torchaudio` below 2.11. The Mac half uses torch 2.13.0 (the existing pin).
+- `dry_run_ab.py` imports `sounddevice`. It needs the system library PortAudio
+  (`sudo apt install libportaudio2`). The CLI commands work without it.
 - To change a dependency, edit `pyproject.toml`, run `uv lock`, and commit
   `uv.lock` with it. Never edit `uv.lock` by hand.
 

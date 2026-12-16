@@ -66,6 +66,10 @@ esac
 [ -x "$PY" ] || { echo "ERROR: interpreter not found: $PY (build the venv from uv.lock first)" >&2; exit 1; }
 [ -f "$AUDIO_EN" ] || { echo "ERROR: AUDIO_EN not found: $AUDIO_EN" >&2; exit 1; }
 [ -n "$AUDIO_ES" ] && [ -f "$AUDIO_ES" ] || { echo "ERROR: set AUDIO_ES to a Spanish sermon WAV" >&2; exit 1; }
+"$PY" -c "import sounddevice" 2>/dev/null || {
+    echo "ERROR: PortAudio is missing (dry_run_ab.py imports sounddevice). Run: sudo apt install libportaudio2" >&2
+    exit 1
+}
 if [ -e "$OUT/SHA256SUMS" ]; then
     echo "ERROR: $OUT already holds a baseline. Move it first; a baseline is never overwritten." >&2
     exit 1
