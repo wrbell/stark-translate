@@ -1,0 +1,234 @@
+"""Tests for evals.terms. No model loads, no real LLM calls, no spaCy needed."""
+
+import json
+import sys
+import types
+
+import pytest
+
+from evals import stats, terms
+
+
+@pytest.fixture(autouse=True)
+def _no_spacy(monkeypatch):
+    """Force the fallback lemmatizer so tests do not depend on spaCy."""
+    terms.reset_lemmatizer()
+    monkeypatch.setitem(sys.modules, "spacy", None)  # import spacy -> ImportError
+    yield
+    terms.reset_lemmatizer()
+
+
+def item(src="God made a covenant with Abraham.", acc=("pacto", "alianza"), forb=("contrato",), d="en-es", **kw):
+    base = {"id": "x1", "dir": d, "src": src, "term": "covenant", "cls": "doctrine",
+            "accepted": list(acc), "forbidden": list(forb), "doc": "s1", "ambiguity": False}  # fmt: skip
+    return {**base, **kw}
+
+
+def test_accepted_variant_passes():
+    r = terms.match_item(item(), "Dios hizo un pacto con Abraham.")
+    assert r["status"] == "pass" and r["matched"] == "pacto"
+
+
+def test_valid_synonym_in_accepted_list_passes():
+    # The old canary failed this. The table accepts both.
+    assert terms.match_item(item(), "Dios hizo una alianza con Abraham.")["status"] == "pass"
+
+
+def test_accent_and_case_are_folded():
+    it = item(acc=("expiación",), forb=(), src="The atonement saves.")
+    assert terms.match_item(it, "La EXPIACION salva.")["status"] == "pass"
+
+
+def test_inflection_plural_matches_by_fallback_lemma():
+    assert terms.match_item(item(), "Dios hizo pactos con su pueblo.")["status"] == "pass"
+
+
+def test_en_inflection_in_es_en_direction():
+    it = item(d="es-en", src="Dios hizo un pacto.", acc=("covenant",), forb=("contract",))
+    assert terms.match_item(it, "God made covenants with them.")["status"] == "pass"
+
+
+def test_forbidden_variant_fails():
+    r = terms.match_item(item(), "Dios hizo un contrato con Abraham.")
+    assert r["status"] == "fail" and "contrato" in r["reason"]
+
+
+def test_wrong_name_james():
+    it = item(src="James wrote the epistle.", acc=("Santiago",), forb=("Jacobo",), term="James", cls="book")
+    assert terms.match_item(it, "Jacobo escribió la epístola.")["status"] == "fail"
+    assert terms.match_item(it, "Santiago escribió la epístola.")["status"] == "pass"
+
+
+def test_forbidden_inside_accepted_span_is_not_a_hit():
+    it = item(acc=("iglesia local",), forb=("iglesia",), src="The local church met.")
+    assert terms.match_item(it, "La iglesia local se reunió.")["status"] == "pass"
+
+
+def test_neither_found_is_unsure():
+    r = terms.match_item(item(), "Dios prometió algo a Abraham.")
+    assert r["status"] == "unsure"
+
+
+def test_both_found_is_unsure():
+    r = terms.match_item(item(), "Un pacto, no un contrato.")
+    assert r["status"] == "unsure" and "forbidden" in r["reason"]
+
+
+def test_negation_near_accepted_is_unsure_when_source_has_none():
+    r = terms.match_item(item(), "Dios no hizo un pacto con Abraham.")
+    assert r["status"] == "unsure" and "negation" in r["reason"]
+
+
+def test_negation_in_source_and_hyp_passes():
+    it = item(src="God did not break the covenant.")
+    assert terms.match_item(it, "Dios no rompió el pacto.")["status"] == "pass"
+
+
+def test_score_terms_without_judge_counts_unsure_as_fail():
+    res = terms.score_terms([item()], ["Dios prometió algo."])
+    assert res[0]["pass"] is False and res[0]["decided_by"] == "unsure_no_judge"
+
+
+def test_score_terms_unsure_goes_to_mock_judge():
+    calls = []
+
+    def judge(chunk):
+        calls.append(chunk)
+        return [{"pass": True, "reason": "valid synonym"} for _ in chunk]
+
+    its = [item(id="a"), item(id="b")]
+    res = terms.score_terms(its, {"a": "Dios hizo un pacto.", "b": "Dios hizo un acuerdo solemne."}, judge)
+    assert [r["pass"] for r in res] == [True, True]
+    assert [r["decided_by"] for r in res] == ["matcher", "judge"]
+    assert len(calls) == 1 and len(calls[0]) == 1  # only the unsure item reaches the judge
+    assert calls[0][0]["why"] and "judge:" in res[1]["reason"]
+
+
+def test_score_terms_judge_length_mismatch_raises():
+    with pytest.raises(ValueError):
+        terms.score_terms([item()], ["Dios prometió algo."], judge=lambda c: [])
+
+
+def test_hydrogen_judge_uses_batch_json(monkeypatch):
+    seen = {}
+
+    def fake_batch(model, items, build_prompt, schema, batch_size=25, **kw):
+        seen["model"], seen["prompt"] = model, build_prompt(items)
+        return [{"pass": False, "reason": "wrong sense"} for _ in items]
+
+    monkeypatch.setattr("evals.llm.batch_json", fake_batch)
+    res = terms.score_terms([item()], ["Dios prometió algo."], terms.hydrogen_judge())
+    assert res[0]["pass"] is False and seen["model"] == "hydrogen"
+    assert "accepted" in seen["prompt"] and "Dios prometió algo." in seen["prompt"]
+
+
+def test_spacy_lemma_path_is_used_when_available(monkeypatch):
+    class Tok:
+        def __init__(self, text, lemma):
+            self.text, self.lemma_, self.is_space, self.is_punct = text, lemma, False, text in ".,"
+
+    class Nlp:
+        def __call__(self, text):
+            lem = {"pactos": "pacto", "hicieron": "hacer"}
+            return [Tok(w.strip(".,"), lem.get(w.strip(".,"), w.strip(".,"))) for w in text.split()]
+
+    fake = types.SimpleNamespace(load=lambda name, **kw: Nlp())
+    monkeypatch.setitem(sys.modules, "spacy", fake)
+    terms.reset_lemmatizer()
+    assert terms.spacy_available()
+    assert terms.match_item(item(), "Ellos hicieron pactos.")["status"] == "pass"
+
+
+def test_accuracy_report_wilson_per_class_and_dir():
+    its = [item(id=str(i), cls="doctrine" if i < 6 else "name", d="en-es" if i % 2 else "es-en") for i in range(8)]
+    res = [{"pass": i % 4 != 0, "decided_by": "matcher", "matched": "pacto"} for i in range(8)]
+    rep = terms.accuracy_report(its, res)
+    assert rep["overall"]["k"] == 6 and rep["overall"]["n"] == 8
+    lo, hi = stats.wilson_ci(6, 8)
+    assert rep["overall"]["ci_low"] == pytest.approx(lo) and rep["overall"]["ci_high"] == pytest.approx(hi)
+    assert set(rep["by_class"]) == {"doctrine", "name"}
+    assert set(rep["by_dir"]) == {"en-es", "es-en"}
+    assert rep["by_set"]["term"]["n"] == 8
+
+
+def test_consistency_groups_by_doc_term_dir():
+    its = [item(id="1", doc="s1"), item(id="2", doc="s1"), item(id="3", doc="s2"), item(id="4", doc="s2")]
+    res = [{"pass": True, "matched": m} for m in ("pacto", "pacto", "pacto", "alianza")]
+    c = terms.consistency(its, res)
+    assert (c["k"], c["n"]) == (1, 2)  # s1 consistent, s2 uses two forms
+    assert c["inconsistent"][0][0] == "s2"
+
+
+def test_consistency_ignores_single_item_groups():
+    c = terms.consistency([item(id="1")], [{"pass": True, "matched": "pacto"}])
+    assert c["n"] == 0 and c["acc"] is None
+
+
+def test_compare_systems_mcnemar_and_regression_flag():
+    its = [item(id=str(i), cls="name") for i in range(30)] + [item(id=f"d{i}", cls="doctrine") for i in range(30)]
+    a = [{"pass": False} for _ in range(20)] + [{"pass": True} for _ in range(40)]  # system loses 20 names
+    b = [{"pass": True} for _ in range(60)]
+    cmp = terms.compare_systems(its, a, b)
+    assert cmp["by_class"]["name"]["only_control"] == 20 and cmp["by_class"]["name"]["only_system"] == 0
+    assert cmp["by_class"]["name"]["regression"] is True
+    assert cmp["by_class"]["doctrine"]["regression"] is False
+    gate = terms.gate_results(cmp)
+    assert gate["name"]["regression"] is True
+
+
+def test_gate_results_feed_run_gate_verdict():
+    from evals import run
+
+    its = [item(id=str(i)) for i in range(40)]
+    worse = [{"pass": False} for _ in range(40)]
+    ok = [{"pass": True} for _ in range(40)]
+    cmp = terms.compare_systems(its, worse, ok)
+    v = run.gate_verdict({}, {"require_term_suite": True, "require_judge": False}, terms.gate_results(cmp), None)
+    assert v["verdict"] == "fail" and "doctrine" in v["reasons"][0]
+
+
+def test_alarm_canaries_is_alarm_only():
+    hyps = [exp for _, exp in terms.CANARY_ALARM]
+    out = terms.alarm_canaries(hyps)
+    assert out["hits"] == 8 and "not a gate" in out["note"]
+    with pytest.raises(ValueError):
+        terms.alarm_canaries(["x"])
+
+
+def test_load_items_smoke_subset(tmp_path):
+    p = tmp_path / "t.jsonl"
+    rows = [item(id="a", smoke=True), item(id="b")]
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert [i["id"] for i in terms.load_items(p, "smoke")] == ["a"]
+    assert len(terms.load_items(p)) == 2
+
+
+def test_run_terms_end_to_end(tmp_path):
+    its = [item(id="a", smoke=True), item(id="b", smoke=True)]
+    (tmp_path / "t.jsonl").write_text("".join(json.dumps(r) + "\n" for r in its))
+    good = [{"id": "a", "hyp": "Un pacto."}, {"id": "b", "hyp": "Una alianza."}]
+    bad = [{"id": "a", "hyp": "Un contrato."}, {"id": "b", "hyp": "Un contrato."}]
+    for name, rows in (("sys", good), ("ctl", bad)):
+        (tmp_path / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    out = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "sys.jsonl", tmp_path / "ctl.jsonl", "smoke")
+    assert out["system"]["overall"]["k"] == 2 and out["control"]["overall"]["k"] == 0
+    assert out["gate"]["doctrine"]["regression"] is False
+
+
+def test_term_table_is_well_formed():
+    t = terms.load_table()
+    master = json.loads(open("bible_data/glossary/tier2_master.json", encoding="utf-8").read())
+    assert set(t["terms"]) == set(master)
+    for name, e in t["terms"].items():
+        assert e["cls"] in terms.CLASSES, name
+        assert e["es_accepted"] and e["en_accepted"], name
+        acc = {terms.fold(x) for x in e["es_accepted"]}
+        assert not acc & {terms.fold(x) for x in e["es_forbidden"]}, name
+        assert terms.fold(master[name]) in acc, name
+    james = t["terms"]
+    assert (
+        "Jacobo" in james["James (apostle)"]["es_accepted"] and "Santiago" in james["James (apostle)"]["es_forbidden"]
+    )
+    assert (
+        "Santiago" in james["James (epistle)"]["es_accepted"] and "Jacobo" in james["James (epistle)"]["es_forbidden"]
+    )

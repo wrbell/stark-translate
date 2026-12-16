@@ -1,0 +1,11 @@
+{
+  "terms": {
+    "bytes": 846544,
+    "n": 2339,
+    "n_smoke": 150,
+    "path": "/mnt/e/data/eval_v2/terms/terms.jsonl",
+    "sha256": "352ad0d966ea1c28363612ed1463f0d0c2380b65b632169c547e894784170216",
+    "source": "4 fresh-eval test sermons + 14 E1 dev sermons (mt_splits.json absent on main)",
+    "term_table_sha256": "ddfaa9bbe87f7e39379e4bcb7ccfca78c3e592a9b779d34b086ef38ff15b67d1"
+  }
+}
