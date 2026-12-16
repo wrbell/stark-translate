@@ -221,7 +221,7 @@ def scan_rows(
         vid = sp.row_sermon_id(row)
         split = registry.split_of(vid)
         if split in splits:
-            if split == "test":
+            if split in ("test", "mt_test"):
                 rep.id_test += 1
             else:
                 rep.id_dev += 1
@@ -252,8 +252,40 @@ class EvalLeakError(RuntimeError):
     """Raised when a training input contains eval data."""
 
 
+MT_REGISTRY = sp.REGISTRY_DIR / "mt_splits.json"
+MT_SPLITS = ("mt_test", "mt_dev")
+
+
+def load_mt_ids(path: Path | None = None) -> dict[str, set[str]]:
+    """Sermon ids of the MT split: ``{"mt_test": {...}, "mt_dev": {...}}`` (empty if no registry)."""
+    path = Path(path or MT_REGISTRY)
+    if not path.exists():
+        return {k: set() for k in MT_SPLITS}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {k: {s["id"] for s in data.get(k, [])} for k in MT_SPLITS}
+
+
+def with_mt_splits(registry: sp.SermonRegistry, splits: Sequence[str]) -> sp.SermonRegistry:
+    """Registry whose ``split`` also knows ``mt_test`` and ``mt_dev``.
+
+    A sermon keeps its base split when that split is in ``splits``. Otherwise it
+    takes its MT label, so one sermon is protected under either name.
+    """
+    want = [s for s in MT_SPLITS if s in splits]
+    if not want:
+        return registry
+    mt = load_mt_ids()
+    by_id = {k: dict(v) for k, v in registry.by_id.items()}
+    for label in want:
+        for vid in mt[label]:
+            row = by_id.setdefault(vid, {"id": vid, "split": "train"})
+            if row["split"] not in splits:
+                row["split"] = label
+    return sp.SermonRegistry(data=registry.data, by_id=by_id)
+
+
 def _context(splits: Sequence[str], text: bool, verses: bool):
-    registry = sp.load_sermon_registry()
+    registry = with_mt_splits(sp.load_sermon_registry(), splits)
     index = EvalIndex(load_eval_segments(registry, splits), min_words=BLOCKING_MIN_WORDS) if text else None
     verse = sp.load_verse_split() if verses and sp.VERSE_REGISTRY.exists() else None
     return registry, index, verse

@@ -1,0 +1,392 @@
+{
+ "schema": 1,
+ "generated": "2026-12-16",
+ "rules": [
+  "mt_test and mt_dev are disjoint and clean: no MT, MT-sermon or preference row names them, and fewer than 3 such rows share an 8-gram near duplicate with their text.",
+  "STT training on the audio does not matter here. Whisper corpora are not checked.",
+  "MT training builders call evals.decontam.assert_no_eval_leak with splits that include mt_test and mt_dev."
+ ],
+ "counts": {
+  "candidates": 334,
+  "clean": 288,
+  "excluded": 46
+ },
+ "counts_by_type": {
+  "mt_test": {
+   "gospel": 6,
+   "ministry": 12,
+   "conference": 3,
+   "gospel_2020": 2,
+   "throwback": 3
+  },
+  "mt_dev": {
+   "gospel_2020": 3,
+   "ministry": 3,
+   "conference": 1,
+   "gospel": 2,
+   "throwback": 3
+  }
+ },
+ "excluded_by_corpus": {
+  "mt_deepl_sermon_pairs_5000": 40,
+  "mt_deepl_sermon_pairs_10000": 32,
+  "mt_deepl_sermon_pairs_full": 32,
+  "mt_deepl_sermon_pairs_kiwi85": 32,
+  "mt_hybrid_sermon_pairs_5000": 32,
+  "mt_v1_mixed": 40,
+  "mt_v1_mixed_v1.1": 39,
+  "pref_v1.1_triples": 15,
+  "pref_v1.1_candidates": 22,
+  "pref_sources_2k": 22,
+  "mt_hybrid_sermon_pairs": 5,
+  "mt_hybrid_sermon_pairs_1800": 5,
+  "mt_hymn_pairs_pd": 1
+ },
+ "mt_test": [
+  {
+   "id": "06Dmm_6Qrnk",
+   "title": "God's Truth - Now, more than ever! (Night 16)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 4871
+  },
+  {
+   "id": "4Es8SrciqV0",
+   "title": "Gospel Message (3/22/26)",
+   "type": "gospel",
+   "date": "2026-03-22",
+   "speakers": null,
+   "base_split": "test",
+   "words": 5268
+  },
+  {
+   "id": "4k4BIF1ChAk",
+   "title": "Teaching Message (11/23/25)",
+   "type": "ministry",
+   "date": "2025-11-23",
+   "speakers": "Ethan Manus and Andy Dennison",
+   "base_split": "train",
+   "words": 8166
+  },
+  {
+   "id": "6cwPCE3WaHg",
+   "title": "7/12/00 James K. Vallance - Purpose of Local Assembly",
+   "type": "throwback",
+   "date": "2000-07-12",
+   "speakers": null,
+   "base_split": "train",
+   "words": 7006
+  },
+  {
+   "id": "8FsySktMDfc",
+   "title": "Bimonthly Bible Reading 1 Peter 2 (11/15/23)",
+   "type": "ministry",
+   "date": "2023-11-15",
+   "speakers": null,
+   "base_split": "train",
+   "words": 15028
+  },
+  {
+   "id": "8U3ZpjegTNY",
+   "title": "Bimonthly Bible Reading 1 Peter 1 (11/15/23)",
+   "type": "ministry",
+   "date": "2023-11-15",
+   "speakers": null,
+   "base_split": "train",
+   "words": 14484
+  },
+  {
+   "id": "9n2KX_uAhOc",
+   "title": "Harold Paisley - The Village of Bethany",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 3341
+  },
+  {
+   "id": "CLCydgMucvs",
+   "title": "Teaching Message (3/15/26)",
+   "type": "ministry",
+   "date": "2026-03-15",
+   "speakers": "Taylor Fouts and Nathaniel Turner",
+   "base_split": "train",
+   "words": 10666
+  },
+  {
+   "id": "FOVTvZednUQ",
+   "title": "Teaching Message (3/22/26)",
+   "type": "ministry",
+   "date": "2026-03-22",
+   "speakers": null,
+   "base_split": "test",
+   "words": 10061
+  },
+  {
+   "id": "FSSuGUxTAHk",
+   "title": "Conference 2022 Part 1 (10/21/22)",
+   "type": "conference",
+   "date": "2022-10-21",
+   "speakers": null,
+   "base_split": "train",
+   "words": 11665
+  },
+  {
+   "id": "Irh5TzBRxS4",
+   "title": "First Priorities - Oswald Macleod",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 4463
+  },
+  {
+   "id": "JN3p_iDk70w",
+   "title": "God's Truth - Now, more than ever! (Night 9)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 5245
+  },
+  {
+   "id": "NejAdqvhDyc",
+   "title": "Teaching Message (8/15/21)",
+   "type": "ministry",
+   "date": "2021-08-15",
+   "speakers": null,
+   "base_split": "train",
+   "words": 9904
+  },
+  {
+   "id": "NgrZC7CqF6U",
+   "title": "Gospel Message (5/9/21)",
+   "type": "gospel",
+   "date": "2021-05-09",
+   "speakers": null,
+   "base_split": "train",
+   "words": 6008
+  },
+  {
+   "id": "T0O0XGTffVs",
+   "title": "Teaching Message (7/31/22)",
+   "type": "ministry",
+   "date": "2022-07-31",
+   "speakers": null,
+   "base_split": "train",
+   "words": 9397
+  },
+  {
+   "id": "TyhK2MR0vBo",
+   "title": "Teaching Message (12/7/25)",
+   "type": "ministry",
+   "date": "2025-12-07",
+   "speakers": "Erik Dennison and Jim Clark Jr",
+   "base_split": "train",
+   "words": 8963
+  },
+  {
+   "id": "a3kFjxZx2nk",
+   "title": "Conference 2022 Part 2 (10/22/22)",
+   "type": "conference",
+   "date": "2022-10-22",
+   "speakers": null,
+   "base_split": "train",
+   "words": 18007
+  },
+  {
+   "id": "bYmE_CrQZFo",
+   "title": "Gospel Message (7/11/21)",
+   "type": "gospel",
+   "date": "2021-07-11",
+   "speakers": null,
+   "base_split": "train",
+   "words": 5152
+  },
+  {
+   "id": "d6OBu1rfQJA",
+   "title": "Teaching Message (2/22/26)",
+   "type": "ministry",
+   "date": "2026-02-22",
+   "speakers": "Peter Shutt & Doug Mason",
+   "base_split": "train",
+   "words": 10626
+  },
+  {
+   "id": "d_5Zldtr80U",
+   "title": "Gospel Message (1/15/22)",
+   "type": "gospel",
+   "date": "2022-01-15",
+   "speakers": null,
+   "base_split": "train",
+   "words": 10338
+  },
+  {
+   "id": "eJq4w2TRnkk",
+   "title": "Conference 2022 Sunday School (10/23/22)",
+   "type": "conference",
+   "date": "2022-10-23",
+   "speakers": null,
+   "base_split": "train",
+   "words": 5069
+  },
+  {
+   "id": "jr2UxRxhaUQ",
+   "title": "Teaching Message (11/7/21)",
+   "type": "ministry",
+   "date": "2021-11-07",
+   "speakers": null,
+   "base_split": "train",
+   "words": 7641
+  },
+  {
+   "id": "kSPd_tZuuSw",
+   "title": "Teaching Message (6/5/22)",
+   "type": "ministry",
+   "date": "2022-06-05",
+   "speakers": null,
+   "base_split": "train",
+   "words": 10902
+  },
+  {
+   "id": "vRT5RswIHu8",
+   "title": "Gospel Message (3/29/26)",
+   "type": "gospel",
+   "date": "2026-03-29",
+   "speakers": null,
+   "base_split": "test",
+   "words": 8123
+  },
+  {
+   "id": "xxdfwXJuhd0",
+   "title": "Gospel Message (6/19/22)",
+   "type": "gospel",
+   "date": "2022-06-19",
+   "speakers": null,
+   "base_split": "train",
+   "words": 6801
+  },
+  {
+   "id": "yOzWGOTvTaA",
+   "title": "Teaching Message (3/29/26)",
+   "type": "ministry",
+   "date": "2026-03-29",
+   "speakers": null,
+   "base_split": "test",
+   "words": 10451
+  }
+ ],
+ "mt_dev": [
+  {
+   "id": "2GGmatglTao",
+   "title": "God's Truth - Now, more than ever! (Night 23)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 4619
+  },
+  {
+   "id": "7RKQg5nJK1A",
+   "title": "Teaching Message (4/17/22)",
+   "type": "ministry",
+   "date": "2022-04-17",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 11262
+  },
+  {
+   "id": "8zsrY3l72Gc",
+   "title": "Conference 2022 Breaking of Bread (10/23/22)",
+   "type": "conference",
+   "date": "2022-10-23",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 5941
+  },
+  {
+   "id": "DQI4lEbEVug",
+   "title": "God's Truth - Now, more than ever! (Night 22)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 5294
+  },
+  {
+   "id": "Woj7TBw_sVE",
+   "title": "God's Truth - Now, more than ever! (Night 19)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 4931
+  },
+  {
+   "id": "XKQoA8Gp0oU",
+   "title": "Gospel Message (9/18/22)",
+   "type": "gospel",
+   "date": "2022-09-18",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 3360
+  },
+  {
+   "id": "ckPt0li2VoE",
+   "title": "Gospel - Dale Vitale & Albert Hull",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 9873
+  },
+  {
+   "id": "jEOnpwqz5XU",
+   "title": "Foundations of Assembly Testimony #6 - Dispensations in the Acts",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 6057
+  },
+  {
+   "id": "js_p1n9x0Vo",
+   "title": "Gospel Message (5/1/22)",
+   "type": "gospel",
+   "date": "2022-05-01",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 6197
+  },
+  {
+   "id": "nz9k29D36fo",
+   "title": "Teaching Message (6/27/21)",
+   "type": "ministry",
+   "date": "2021-06-27",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 6588
+  },
+  {
+   "id": "ruImeKoOR8Y",
+   "title": "Walter Gustafson - Humbling Yourselves",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "dev",
+   "words": 3683
+  },
+  {
+   "id": "sj0erIz3WKw",
+   "title": "Teaching Message (1/17/21)",
+   "type": "ministry",
+   "date": "2021-01-17",
+   "speakers": null,
+   "base_split": "dev",
+   "words": 5275
+  }
+ ],
+ "disjoint": true
+}
