@@ -73,7 +73,7 @@ cuda = [
 
 # MLX / Apple Silicon. arm64 only.
 mlx = [
-    "torch==2.13.0",
+    "torch==2.13.0; sys_platform == 'darwin'",   # Mac pin only; Linux uses the cuda/cpu extra torch
     "silero-vad==6.2.1",
     "onnxruntime>=1.20",
     "ctranslate2>=4.7.1",
@@ -343,3 +343,40 @@ external_package_executable_path = "stark-translate.exe"
 # Custom WiX fragment adds Start Menu shortcut, NVIDIA detection custom action,
 # ARP metadata. See packaging/windows/wix-fragment.wxi.
 template_extra_includes = ["packaging/windows/wix-fragment.wxi"]
+
+# ---------------------------------------------------------------------------
+# uv lock (docs/packaging/linux-docker.md, "Install from the lock")
+# ---------------------------------------------------------------------------
+# One universal uv.lock covers Linux x86_64 (cuda, cpu) and macOS arm64 (mlx).
+# The hardware extras pin different torch builds, so uv must resolve them apart.
+[tool.uv]
+conflicts = [
+    [{ extra = "cuda" }, { extra = "cpu" }, { extra = "mlx" }],
+    [{ extra = "cuda" }, { extra = "lite-build" }],
+    [{ extra = "cpu" }, { extra = "lite-build" }],
+    [{ extra = "mlx" }, { extra = "lite-build" }],
+]
+# The lock covers CPython 3.11 to 3.13. Several pins (torchaudio 2.10, mlx) have
+# no wheels for 3.14 and later, so the lock leaves those versions out.
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64' and python_full_version < '3.14'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64' and python_full_version < '3.14'",
+]
+
+# torch for Linux comes from the PyTorch wheel indexes. cu128 wheels run on any
+# driver that supports CUDA 12.8 or newer (driver 596 on the WSL box supports 13.x).
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", extra = "cuda", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux'" },
+]
