@@ -10,6 +10,10 @@ NVIDIA Nemotron models, pinned community MLX or Core ML ports of allowed models,
 (SpeechAnalyzer, Translation, Foundation Models). No Chinese-origin models. A default still changes only after the
 screen passes and a human reviews ([research board](evaluation/research_20261208/STATUS.md)).
 
+Update (Willem, 2026-12-16): Cohere Transcribe 2.0 and IBM Granite Speech 4.1 may also be screened. No human
+evaluation remains: a default changes when the declared screen passes the Eval v2 gate, including the Gemini
+hydrogen and neon judges ([push plan](evaluation/push_20261216/PLAN.md)). Gemma 4 MTP on CUDA stays out of scope.
+
 ## Closed arms — never re-run or combined
 
 | Arm(s) | Knob / env | Verdict | Evidence |
