@@ -122,6 +122,23 @@ def file_sha256(path: Path | None) -> str | None:
     return h.hexdigest()
 
 
+def check_eval_leak(rows: list[dict]) -> None:
+    """Stop when a row names a test sermon or repeats a test segment.
+
+    Uses ``evals.decontam`` (registry ``evals/registry/sermon_splits.json``).
+    Set ``STARK_SKIP_EVAL_LEAK_CHECK=1`` to skip, for example in a unit test.
+    """
+    if os.environ.get("STARK_SKIP_EVAL_LEAK_CHECK") == "1":
+        return
+    root = str(Path(__file__).resolve().parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from evals.decontam import assert_no_eval_leak_rows
+
+    report = assert_no_eval_leak_rows(rows, "training rows")
+    log.info("eval leak check passed: %d rows, 0 test-split leaks", report.rows)
+
+
 def collect_training_rows(args: argparse.Namespace) -> list[dict]:
     rows: list[dict] = []
     if args.train_data:
@@ -141,6 +158,7 @@ def collect_training_rows(args: argparse.Namespace) -> list[dict]:
         log.info("loaded %d rows from --glossary-pairs %s", len(g), args.glossary_pairs)
     if not rows:
         raise SystemExit("no training data; provide --train-data and/or --verse-pairs / --sermon-pairs")
+    check_eval_leak(rows)
 
     rng = random.Random(args.seed)
     rng.shuffle(rows)

@@ -1,0 +1,6795 @@
+{
+ "schema": 1,
+ "generated": "2026-12-16",
+ "cutoff": "2026-03-14",
+ "seed": 20261216,
+ "rules": [
+  "Every sermon id appears once, in test, dev or train.",
+  "test: frozen. Fresh-eval ids and post-cutoff sermons that no training file contains.",
+  "dev: before the cutoff, with a transcript, in no MT corpus, stratified by type. Whisper W12-W17 saw the dev audio; STT dev scores are clean only for a model retrained without dev and test.",
+  "A training builder must exclude test and dev ids (evals.decontam)."
+ ],
+ "counts": {
+  "train": 337,
+  "dev": 14,
+  "test": 4
+ },
+ "counts_by_type": {
+  "test": {
+   "gospel": 2,
+   "ministry": 2
+  },
+  "dev": {
+   "conference": 2,
+   "gospel": 3,
+   "ministry": 3,
+   "gospel_2020": 3,
+   "throwback": 3
+  },
+  "train": {
+   "conference": 6,
+   "ministry": 117,
+   "gospel": 122,
+   "gospel_2020": 21,
+   "throwback": 71
+  }
+ },
+ "speaker_overlap": {
+  "sermons_per_split": {
+   "train": 337,
+   "dev": 14,
+   "test": 4
+  },
+  "sermons_with_known_speakers": {
+   "train": 34,
+   "dev": 1
+  },
+  "test_speakers": [],
+  "dev_speakers": [
+   "marcus cain",
+   "stephen grant"
+  ],
+  "test_train_overlap": [],
+  "dev_train_overlap": [],
+  "note": "Speakers come only from the 39-entry manifest; unknown for the rest. Speaker-disjointness is reported, not enforced."
+ },
+ "source_files": {
+  "manifest_d_drive": {
+   "path": "/mnt/d/Data/stt-data/sorted/manifest_d_drive.json",
+   "bytes": 25871,
+   "sha256": "bca5fd0a6d51808fab0056bca3ff7132811f36d3814ceb29516a5c1e3cca6633"
+  },
+  "playlist_catalog": {
+   "path": "/mnt/d/Data/stt-data/stark_data/playlist_catalog.json",
+   "bytes": 91027,
+   "sha256": "a7ff6b6b21269f619098eca7edc103fbb4a713db64290ff9b7a4f9c9fa7fb413"
+  },
+  "deepgram_transcripts_listing": {
+   "path": "/mnt/d/Data/stt-data/deepgram_transcripts",
+   "bytes": 328,
+   "sha256": "f48be413d0ba8cd13fadcedb716890cae7f3874dde5f9683bb3e1f977026e293"
+  },
+  "eval_fresh_metadata": {
+   "path": "/mnt/e/code/stark-translate/stark_data/eval_fresh_dataset/train/metadata.jsonl",
+   "bytes": 379323,
+   "sha256": "5d51fc0ddc72a13a6d7cc48a16d215c0ea8514a11bfbb8d709650da82cb17efb"
+  },
+  "eval_fresh_transcript_4Es8SrciqV0": {
+   "path": "/mnt/e/code/stark-translate/stark_data/eval_fresh_transcripts/Gospel Message (3⧸22⧸26)_4Es8SrciqV0.deepgram.json",
+   "bytes": 833790,
+   "sha256": "f0a85152de66b394ef2a10207f3d9eb96f4bfe4f374fd1dd4225aa47bd7d4ee8"
+  },
+  "eval_fresh_transcript_vRT5RswIHu8": {
+   "path": "/mnt/e/code/stark-translate/stark_data/eval_fresh_transcripts/Gospel Message (3⧸29⧸26)_vRT5RswIHu8.deepgram.json",
+   "bytes": 1267787,
+   "sha256": "b723528fa254c14be916b80f18953a629fab3eeac36448e94731a81a22351bde"
+  },
+  "eval_fresh_transcript_FOVTvZednUQ": {
+   "path": "/mnt/e/code/stark-translate/stark_data/eval_fresh_transcripts/Teaching_Message_(3_22_26)_FOVTvZednUQ.deepgram.json",
+   "bytes": 1558017,
+   "sha256": "6b06fdbba8de0ce1cfcaab81c959f0a22d8eeb8f26573032af667f76a9e0412f"
+  },
+  "eval_fresh_transcript_yOzWGOTvTaA": {
+   "path": "/mnt/e/code/stark-translate/stark_data/eval_fresh_transcripts/Teaching Message (3⧸29⧸26)_yOzWGOTvTaA.deepgram.json",
+   "bytes": 1617283,
+   "sha256": "18558a23e7e22a07f7b3f03e65bd9e38b27a352633a01ba6500d88a5fa8fcf87"
+  }
+ },
+ "corpus_files": {
+  "whisper_sttdata_198k": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_sttdata/train/metadata.jsonl",
+   "bytes": 27278563,
+   "sha256": "da0d4336c9f3c8398345c1d480af4e0b08d8b49e704a87fa211c04bd65c4a564"
+  },
+  "whisper_sttdata_top17k": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_sttdata_top17k/train/metadata.jsonl",
+   "bytes": 2399763,
+   "sha256": "612be49cfe45614c814f15f93cf32ea22529e862e06ebc058e13adf5d4a4ccac"
+  },
+  "whisper_w14_combined": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_w14_combined/train/metadata.jsonl",
+   "bytes": 5566087,
+   "sha256": "9a0ba4fc73011b18ff1fe69f0ed2cf195e12a501b35ae9f0e63a3b3177ecea7b"
+  },
+  "whisper_w15_hard": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_w15_hard/train/metadata.jsonl",
+   "bytes": 300638,
+   "sha256": "3c96e6bc9121bc10fe2a5be9c9b568ef5666032080ba143264bd0077ed2b2f4e"
+  },
+  "whisper_w15b_hard": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_w15b_hard/train/metadata.jsonl",
+   "bytes": 1076629,
+   "sha256": "304090f0d0a40b694992705f1135f3ee0126f73b1f8fa0021fc53680eeacc40f"
+  },
+  "whisper_w16_mixed": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_w16_mixed/train/metadata.jsonl",
+   "bytes": 1268722,
+   "sha256": "3b64d8e3f2a46fb78954955e88c4b7e0542fc8958fdad8c1f5461b5526a83c61"
+  },
+  "whisper_w17_mixed": {
+   "kind": "whisper",
+   "path": "/mnt/d/Data/stt-data/whisper_dataset_w17_mixed/train/metadata.jsonl",
+   "bytes": 941944,
+   "sha256": "a3245e5d8008ef8b71da1fb3a6b573bbe8b7ace5ee8caace1601ef9e32c65da7"
+  },
+  "whisper_deepgram_train": {
+   "kind": "whisper",
+   "path": "/mnt/e/code/stark-translate/stark_data/whisper_dataset_deepgram/train/metadata.jsonl",
+   "bytes": 2171233,
+   "sha256": "51e3a2322f127e43346cfafb5d37f3d9627c761d79a90658968f73579a8643b4"
+  },
+  "whisper_deepgram_eval": {
+   "kind": "whisper",
+   "path": "/mnt/e/code/stark-translate/stark_data/whisper_dataset_deepgram/eval/metadata.jsonl",
+   "bytes": 31034,
+   "sha256": "569f0d3f6d04ef1d3d28b307b6aace74726cb7d01e01b79193ca6d3d581f2e07"
+  },
+  "mt_deepl_sermon_pairs_5000": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/deepl_sermon_pairs_5000.jsonl",
+   "bytes": 622578,
+   "sha256": "0e7a3d28457a4b31c2d49a330523f90bd3fb876918314d73f7b52b0d608ecdd7"
+  },
+  "mt_deepl_sermon_pairs_10000": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/deepl_sermon_pairs_10000.jsonl",
+   "bytes": 2277921,
+   "sha256": "374a0118f1d4679dcba7ffbbe3e37d9dc57e956aa4984b99217b49c9935580f1"
+  },
+  "mt_deepl_sermon_pairs_full": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/deepl_sermon_pairs_full.jsonl",
+   "bytes": 4969345,
+   "sha256": "d1d5aae0ba2da3cd3304a69daedd69578a7ca89b678944171f481085192d43c3"
+  },
+  "mt_deepl_sermon_pairs_kiwi85": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/deepl_sermon_pairs_kiwi85.jsonl",
+   "bytes": 871158,
+   "sha256": "f9bd6e9b148d649548ab8be17c454a624174b1ea2b8c0568d89c4660ac18c223"
+  },
+  "mt_hybrid_sermon_pairs": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/hybrid_sermon_pairs.jsonl",
+   "bytes": 142366,
+   "sha256": "9ea6a4d6a64a8701af4c019039ac73932a08a8993e8ccd92c37dbffc971aa8e1"
+  },
+  "mt_hybrid_sermon_pairs_1800": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/hybrid_sermon_pairs_1800.jsonl",
+   "bytes": 212561,
+   "sha256": "608004d63d18146c7ad93c0a617dd012fbaf1487355658c7c0e54b54b5a69f21"
+  },
+  "mt_hybrid_sermon_pairs_5000": {
+   "kind": "mt_sermon",
+   "path": "/mnt/e/code/stark-translate/bible_data/synthetic/hybrid_sermon_pairs_5000.jsonl",
+   "bytes": 1144208,
+   "sha256": "4c01a6e30df418c90572f863649498f719ff4f6c48711f899b4348a5fa9ea1d3"
+  },
+  "mt_v1_mixed": {
+   "kind": "mt",
+   "path": "/mnt/e/code/stark-translate/bible_data/v1_corpus/mixed.jsonl",
+   "bytes": 3169768,
+   "sha256": "40e40ae24993fd3962728b3b1a344430679601f47d682b655e36dc5efd03b8bb"
+  },
+  "mt_v1_mixed_v1.1": {
+   "kind": "mt",
+   "path": "/mnt/e/code/stark-translate/bible_data/v1_corpus/mixed_v1.1.jsonl",
+   "bytes": 5979187,
+   "sha256": "f151e667cfabddd118849f195ba32bf324fa8800fdc22303cb52dba0379f52ad"
+  },
+  "mt_hymn_pairs_pd": {
+   "kind": "mt",
+   "path": "/mnt/e/code/stark-wt/eval-splits/bible_data/hymns/hymn_pairs_pd.jsonl",
+   "bytes": 21235,
+   "sha256": "a7ef9ac0ce31bb2767ea7dc3fb0a6dda03d1757bdccb9dbf2504b34d41178fa1"
+  },
+  "verse_pairs_train_v2": {
+   "kind": "verse",
+   "path": "/mnt/e/code/stark-translate/bible_data/aligned/verse_pairs_train_v2.jsonl",
+   "bytes": 87074123,
+   "sha256": "134551b35b3b6f06996acf1f6282e7a88814294de2549d1e8185aef9006a5945"
+  },
+  "verse_pairs_train_v1": {
+   "kind": "verse",
+   "path": "/mnt/e/code/stark-translate/bible_data/aligned/verse_pairs_train.jsonl",
+   "bytes": 82858033,
+   "sha256": "17d7d6fdcad45d85891c118988c601dba7c2d35d0ce8f57e317b48653820dd45"
+  },
+  "pref_v1.1_triples": {
+   "kind": "pref",
+   "path": "/mnt/e/code/stark-translate/preference/v1.1_triples.jsonl",
+   "bytes": 972761,
+   "sha256": "213d9f02c5b93f9adc350380abfd7f9bf452fc9496ee007d6530bccb53f3be07"
+  },
+  "pref_v1.1_candidates": {
+   "kind": "pref",
+   "path": "/mnt/e/code/stark-translate/preference/v1.1_candidates.jsonl",
+   "bytes": 1800603,
+   "sha256": "9a35ffcfea835c46285d67606d89c34d31cc1cee3c530df8af9ca787b380b341"
+  },
+  "pref_sources_2k": {
+   "kind": "pref",
+   "path": "/mnt/e/code/stark-translate/preference/sources_2k.jsonl",
+   "bytes": 561472,
+   "sha256": "91726d7519db50c0e73295b4bfee376c83cf1d4cd836857338bbc35766c22494"
+  }
+ },
+ "sermons": [
+  {
+   "id": "-3Wr7w_0xMg",
+   "split": "train",
+   "title": "John Grant: Man's Triumph, Sin's Defeat (Part 2)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "-IupsNWU3ZY",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 17)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "-L_b2JvAOlo",
+   "split": "train",
+   "title": "Teaching Message (6/20/21)",
+   "date": "2021-06-20",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "-Sq9BGcJmw4",
+   "split": "train",
+   "title": "Gospel Message (2/21/21)",
+   "date": "2021-02-21",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "-iOEpdbFtrI",
+   "split": "train",
+   "title": "Conference 2022 Part 5 (10/23/22)",
+   "date": "2022-10-23",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "-pU5FNjfRoA",
+   "split": "train",
+   "title": "Gospel Message (6/5/22)",
+   "date": "2022-06-05",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard"
+   ],
+   "flags": []
+  },
+  {
+   "id": "00ddpQ2GbZI",
+   "split": "train",
+   "title": "Gospel Message (1/10/21)",
+   "date": "2021-01-10",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "06Dmm_6Qrnk",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 16)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "0fpjRwx0AF4",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 5)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "0naAL3jLxgw",
+   "split": "train",
+   "title": "Albert Hull - Bringing in Sheaves, Selves, and Sons to Glory",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "1JMBi1KPaJM",
+   "split": "train",
+   "title": "Gospel Message (3/14/21)",
+   "date": "2021-03-14",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "1NArtpVvjUM",
+   "split": "train",
+   "title": "Gospel Message (10/16/22)",
+   "date": "2022-10-16",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "1UpvVT03dUs",
+   "split": "train",
+   "title": "Teaching Message (9/14/22)",
+   "date": "2022-09-14",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "2GGmatglTao",
+   "split": "dev",
+   "title": "God's Truth - Now, more than ever! (Night 23)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "2Hdv7YB6B70",
+   "split": "train",
+   "title": "Gospel Message (9/4/22)",
+   "date": "2022-09-04",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "2WEOX3-2IwA",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #5 - Owning the Lordship of Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "37X1fgCx0gA",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 24)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "3F99op5ynIk",
+   "split": "train",
+   "title": "Teaching Message (12/4/22)",
+   "date": "2022-12-04",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "3ZYOpHcJ7_I",
+   "split": "dev",
+   "title": "8 Conference 2025 - Sunday Gospel 10/19/25",
+   "date": "2025-10-19",
+   "type": "conference",
+   "speakers": "Marcus Cain & Stephen Grant",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "4-8ngvHBjsA",
+   "split": "train",
+   "title": "Gospel Message (9 14 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "42j0eVpfXF0",
+   "split": "train",
+   "title": "Gospel Message (7 27 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "4BRYYQ8Bbis",
+   "split": "train",
+   "title": "Gospel Message (7/18/21)",
+   "date": "2021-07-18",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "4Es8SrciqV0",
+   "split": "test",
+   "title": "Gospel Message (3/22/26)",
+   "date": "2026-03-22",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": []
+  },
+  {
+   "id": "4FF56CVasmo",
+   "split": "train",
+   "title": "Gospel Message (12/18/22)",
+   "date": "2022-12-18",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "4Js06QAzuqA",
+   "split": "train",
+   "title": "Gospel Message (1/29/22)",
+   "date": "2022-01-29",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "4O3al2mwquU",
+   "split": "train",
+   "title": "Gospel Message (11/21/21)",
+   "date": "2021-11-21",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "4RjUIwnzJdk",
+   "split": "train",
+   "title": "Teaching Message (1/2/22)",
+   "date": "2022-01-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "4k4BIF1ChAk",
+   "split": "train",
+   "title": "Teaching Message (11/23/25)",
+   "date": "2025-11-23",
+   "type": "ministry",
+   "speakers": "Ethan Manus and Andy Dennison",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "50Cu1HHYebs",
+   "split": "train",
+   "title": "Gospel Message (4/11/21)",
+   "date": "2021-04-11",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "52jZ0DGR7R8",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #3 - Spread of the Gospel & Assembly Planting",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5D2rOMvkwrk",
+   "split": "train",
+   "title": "Gospel Message (12/14/25)",
+   "date": "2025-12-14",
+   "type": "gospel",
+   "speakers": "Gabe Dennison and Andy Dennison",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5WYCQHEpl3Y",
+   "split": "train",
+   "title": "Gospel Message (4/24/22)",
+   "date": "2022-04-24",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5aKdCD7QCVk",
+   "split": "train",
+   "title": "Tom Bentley - Hand of the Lord",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5ktcTNkipqg",
+   "split": "train",
+   "title": "Bible Reading - Future Events Part 1",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5oIGh9ikQCM",
+   "split": "train",
+   "title": "Gospel Message (1/16/22)",
+   "date": "2022-01-16",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "5yTOo2fDXa4",
+   "split": "train",
+   "title": "Teaching Message (2/27/22)",
+   "date": "2022-02-27",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "60VjuyVWV_4",
+   "split": "train",
+   "title": "Teaching Message (1/15/22)",
+   "date": "2022-01-15",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "6K_SDfHSI9Y",
+   "split": "train",
+   "title": "Gospel Message (1/8/22)",
+   "date": "2022-01-08",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "6bLkHGsSrgA",
+   "split": "train",
+   "title": "Teaching Message (8/21/22)",
+   "date": "2022-08-21",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "6cwPCE3WaHg",
+   "split": "train",
+   "title": "7/12/00 James K. Vallance - Purpose of Local Assembly",
+   "date": "2000-07-12",
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "6xsP84mQ1Lg",
+   "split": "train",
+   "title": "Gospel Message (4/17/22)",
+   "date": "2022-04-17",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "71MX5J_jY1s",
+   "split": "train",
+   "title": "Teaching Message (1/11/26)",
+   "date": "2026-01-11",
+   "type": "ministry",
+   "speakers": "David Vallance",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "7DjWT7IvUrA",
+   "split": "train",
+   "title": "Gospel Message (8 3 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "7KAXTvN3zXQ",
+   "split": "train",
+   "title": "Teaching Message (12/28/25)",
+   "date": "2025-12-28",
+   "type": "ministry",
+   "speakers": "Erik Tack & Dan Shutt",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "7RKQg5nJK1A",
+   "split": "dev",
+   "title": "Teaching Message (4/17/22)",
+   "date": "2022-04-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "7W6NfmAFWG4",
+   "split": "train",
+   "title": "John Slabaugh - Conformed or Transformed",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "7tC0fHVpwUQ",
+   "split": "train",
+   "title": "Gospel - W. Gustafson & N. Crawford",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "8FsySktMDfc",
+   "split": "train",
+   "title": "Bimonthly Bible Reading 1 Peter 2 (11/15/23)",
+   "date": "2023-11-15",
+   "type": "ministry",
+   "speakers": null,
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "8U3ZpjegTNY",
+   "split": "train",
+   "title": "Bimonthly Bible Reading 1 Peter 1 (11/15/23)",
+   "date": "2023-11-15",
+   "type": "ministry",
+   "speakers": null,
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "8pw83TJqv38",
+   "split": "train",
+   "title": "Teaching Message (2/7/21)",
+   "date": "2021-02-07",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "8x-6wb3dG14",
+   "split": "train",
+   "title": "Gospel Message (11/13/22)",
+   "date": "2022-11-13",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "8zsrY3l72Gc",
+   "split": "dev",
+   "title": "Conference 2022 Breaking of Bread (10/23/22)",
+   "date": "2022-10-23",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "91i-p0i5g4Y",
+   "split": "train",
+   "title": "Teaching Message (7/18/21)",
+   "date": "2021-07-18",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "95kdYu9w5ho",
+   "split": "train",
+   "title": "Gospel Message (2/22/26)",
+   "date": "2026-02-22",
+   "type": "gospel",
+   "speakers": "Joe Henkel & Nathaniel Turner",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "9QVB3nFobMY",
+   "split": "train",
+   "title": "Teaching Message (3/6/22)",
+   "date": "2022-03-06",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "9n2KX_uAhOc",
+   "split": "train",
+   "title": "Harold Paisley - The Village of Bethany",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "A5o-TepLcH4",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 11)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ARVPkvriJog",
+   "split": "train",
+   "title": "Teaching Message (10/16/22)",
+   "date": "2022-10-16",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "An8hYj-t1AU",
+   "split": "train",
+   "title": "Teaching Message (10/9/22)",
+   "date": "2022-10-09",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "AogppIHMR8A",
+   "split": "train",
+   "title": "Gospel Message (9/5/21)",
+   "date": "2021-09-05",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "AzQ8ztqWmpA",
+   "split": "train",
+   "title": "Teaching Message (8/3/22)",
+   "date": "2022-08-03",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "BOsp1-7lSLQ",
+   "split": "train",
+   "title": "Teaching Message (2/28/21)",
+   "date": "2021-02-28",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "BVjghxvOKgw",
+   "split": "train",
+   "title": "Teaching Message (5/8/22)",
+   "date": "2022-05-08",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "BXgX-g3wkxw",
+   "split": "train",
+   "title": "Teaching Message (2/6/22)",
+   "date": "2022-02-06",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "BlnYHyCdBow",
+   "split": "train",
+   "title": "How God Saved Me - Alexander Joyce and John Lyall",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "BpIELcuh8O0",
+   "split": "train",
+   "title": "Gospel Message (2/8/26)",
+   "date": "2026-02-08",
+   "type": "gospel",
+   "speakers": "Sam Cain & David Vallance",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "BwHclS9RgxU",
+   "split": "train",
+   "title": "Teaching Message (4/10/22)",
+   "date": "2022-04-10",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "C0lvT34SI9Q",
+   "split": "train",
+   "title": "Teaching Message (5/29/22)",
+   "date": "2022-05-29",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "C2isv-mwtoo",
+   "split": "train",
+   "title": "Gospel Message (2/14/21)",
+   "date": "2021-02-14",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "CLCydgMucvs",
+   "split": "train",
+   "title": "Teaching Message (3/15/26)",
+   "date": "2026-03-15",
+   "type": "ministry",
+   "speakers": "Taylor Fouts and Nathaniel Turner",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": [
+    "post_cutoff_seen_in_training"
+   ]
+  },
+  {
+   "id": "DGsTiw81ZY4",
+   "split": "train",
+   "title": "Peter Orasuk - The Crowd's Denial",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "DHz6qHc1NRM",
+   "split": "train",
+   "title": "John Grant - The Cross and The Pentateuch (Part 2)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "DOOx1tFK0Ic",
+   "split": "train",
+   "title": "Gospel Message (12/19/21)",
+   "date": "2021-12-19",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "DQI4lEbEVug",
+   "split": "dev",
+   "title": "God's Truth - Now, more than ever! (Night 22)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "Dh-8SLl2J2Q",
+   "split": "train",
+   "title": "Gospel Message (6/12/22)",
+   "date": "2022-06-12",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "DhgMUcP202U",
+   "split": "train",
+   "title": "Teaching Message (8/7/22)",
+   "date": "2022-08-07",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Dr6mRxnxzio",
+   "split": "train",
+   "title": "Teaching Message (7/25/21)",
+   "date": "2021-07-25",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Dt6ZKsavMRc",
+   "split": "train",
+   "title": "Gospel Message (2/1/26)",
+   "date": "2026-02-01",
+   "type": "gospel",
+   "speakers": ". To see a schedule of our streaming events and view them as they go live please visit https://starkroadgospelhall",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train"
+   ],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "DzWiU40Astw",
+   "split": "train",
+   "title": "Bible Reading: Fruits of the Spirit - Love",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "E8bqmj_0dck",
+   "split": "train",
+   "title": "Gospel Message (8/22/21)",
+   "date": "2021-08-22",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "EJA0PW5M6uE",
+   "split": "train",
+   "title": "Gospel Message (6 15 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ElGrjV3cQIQ",
+   "split": "train",
+   "title": "Gospel Message (6 1 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Em2KxkSATBI",
+   "split": "train",
+   "title": "Bible Reading - The Rapture",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "F1-ZLv-pMMg",
+   "split": "train",
+   "title": "Gospel Message (3/15/26)",
+   "date": "2026-03-15",
+   "type": "gospel",
+   "speakers": "David A and Mark Fouts",
+   "accent": "general",
+   "seen_in": [
+    "whisper_deepgram_eval",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": [
+    "post_cutoff_seen_in_training"
+   ]
+  },
+  {
+   "id": "F3pHFHlS7bI",
+   "split": "train",
+   "title": "Teaching Message (12/5/21)",
+   "date": "2021-12-05",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "FEn-2Yqyww8",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 10)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "FOVTvZednUQ",
+   "split": "test",
+   "title": "Teaching Message (3/22/26)",
+   "date": "2026-03-22",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": []
+  },
+  {
+   "id": "FSSuGUxTAHk",
+   "split": "train",
+   "title": "Conference 2022 Part 1 (10/21/22)",
+   "date": "2022-10-21",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Fny-p6rIbn8",
+   "split": "train",
+   "title": "Teaching Message (4/3/22)",
+   "date": "2022-04-03",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "G1aMhJpPgEM",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 4)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "G3N_MlpBiIs",
+   "split": "train",
+   "title": "Norman Crawford - The Infinite Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "GIwpDvJBAHs",
+   "split": "train",
+   "title": "Gospel Message (12/28/25)",
+   "date": "2025-12-28",
+   "type": "gospel",
+   "speakers": "Austin Joyce & Peter Shutt",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "GZUz74koDdY",
+   "split": "train",
+   "title": "Teaching Message (7/4/21)",
+   "date": "2021-07-04",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "GzRDhKeFIyc",
+   "split": "train",
+   "title": "Gospel Message (9/4/22)",
+   "date": "2022-09-04",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "H1HcLfmt3_c",
+   "split": "train",
+   "title": "Teaching Message (5/30/21)",
+   "date": "2021-05-30",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "H5OaRoLw31I",
+   "split": "train",
+   "title": "Bible Reading -The Birth and Boyhood of The Lord Jesus Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "HLdrealPBz8",
+   "split": "train",
+   "title": "Gospel Message (7 13 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "HSclhbkxJK8",
+   "split": "train",
+   "title": "John Grant: The Cross & The Pentateuch (Part 1)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "HgTDyqqdKtw",
+   "split": "train",
+   "title": "Gospel Message (2/20/22)",
+   "date": "2022-02-20",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Hjbjsa0AHRE",
+   "split": "train",
+   "title": "Teaching Message (5/16/21)",
+   "date": "2021-05-16",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "HqbBmcjRhbo",
+   "split": "train",
+   "title": "Teaching Message (10/2/22)",
+   "date": "2022-10-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "I6dy6o_ewDk",
+   "split": "train",
+   "title": "Gospel Message (10/12/25)",
+   "date": "2025-10-12",
+   "type": "gospel",
+   "speakers": "Josiah Pratt and Jim Clark Sr",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "IGGKvZR0XSc",
+   "split": "train",
+   "title": "Teaching Message (3/21/21)",
+   "date": "2021-03-21",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "IJQyaQEjvGA",
+   "split": "train",
+   "title": "Gospel Message (4/4/21)",
+   "date": "2021-04-04",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "IQrMBS-Ey2o",
+   "split": "train",
+   "title": "Teaching Message (11/28/21)",
+   "date": "2021-11-28",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "IbwAfkLMO-s",
+   "split": "train",
+   "title": "Teaching Message (11/16/25)",
+   "date": "2025-11-16",
+   "type": "ministry",
+   "speakers": "Drew Yaekle and Nathan Pratt",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Ic5EgBMP4-c",
+   "split": "train",
+   "title": "Teaching Message (7/11/21)",
+   "date": "2021-07-11",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "IcUXduSee48",
+   "split": "train",
+   "title": "3 musts of John 3 - Peter Orasuk",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "IgNFFrtS_io",
+   "split": "train",
+   "title": "Teaching Message (5/9/21)",
+   "date": "2021-05-09",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Irh5TzBRxS4",
+   "split": "train",
+   "title": "First Priorities - Oswald Macleod",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "JAtQ3oH-y4s",
+   "split": "train",
+   "title": "Teaching Message (10/3/21)",
+   "date": "2021-10-03",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "JIQzHrU9g00",
+   "split": "train",
+   "title": "Gospel Message (8/15/21)",
+   "date": "2021-08-15",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "JLG-iRzZnZc",
+   "split": "train",
+   "title": "Gospel Message (8/28/22)",
+   "date": "2022-08-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "JN3p_iDk70w",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 9)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "JPUQNLaIc9o",
+   "split": "train",
+   "title": "Jim Smith - Isaiah 40",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "L7IqX7Da6ZQ",
+   "split": "train",
+   "title": "Teaching Message (1/16/22)",
+   "date": "2022-01-16",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "LAKeMswahPA",
+   "split": "train",
+   "title": "Teaching Message (3/8/26)",
+   "date": "2026-03-08",
+   "type": "ministry",
+   "speakers": "Jim Clark Jr",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "LDFblhWCVGY",
+   "split": "train",
+   "title": "Peter Orasuk - Testimony/Gospel/Ministry",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "LTvbrBfB2pA",
+   "split": "train",
+   "title": "Teaching Message (12/26/21)",
+   "date": "2021-12-26",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "LW68oFTaeyU",
+   "split": "train",
+   "title": "Teaching Message (11/14/21)",
+   "date": "2021-11-14",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "LbTdrXsqNQM",
+   "split": "train",
+   "title": "Gospel Message (2/27/22)",
+   "date": "2022-02-27",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Lc3fjHPcZZw",
+   "split": "train",
+   "title": "Teaching Message (5/15/22)",
+   "date": "2022-05-15",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "LrnZTDF6PeY",
+   "split": "train",
+   "title": "Gospel Message (6 15 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "LyYEojr2adA",
+   "split": "train",
+   "title": "Gospel Message (6 29 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "M2_vTxDMhHk",
+   "split": "train",
+   "title": "Gospel Message (12/5/21)",
+   "date": "2021-12-05",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "MHB1q7edChE",
+   "split": "train",
+   "title": "Teaching Message (12/19/21)",
+   "date": "2021-12-19",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "MIcRa7mY5Dg",
+   "split": "train",
+   "title": "Gospel Message (11/28/21)",
+   "date": "2021-11-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "M_mx3ffC4cI",
+   "split": "train",
+   "title": "Teaching Message (9/18/22)",
+   "date": "2022-09-18",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "M_rpDknu9Yk",
+   "split": "train",
+   "title": "Teaching Message (11/21/21)",
+   "date": "2021-11-21",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "MdSYDymA0Y8",
+   "split": "train",
+   "title": "Teaching Message (2/14/21)",
+   "date": "2021-02-14",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "MqPi8a70k9I",
+   "split": "train",
+   "title": "Gospel Message (3/7/21)",
+   "date": "2021-03-07",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": []
+  },
+  {
+   "id": "My8vewfcA28",
+   "split": "train",
+   "title": "Gospel Message (1/9/22)",
+   "date": "2022-01-09",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "N94cCvMFTFw",
+   "split": "train",
+   "title": "Gospel Message (1/2/22)",
+   "date": "2022-01-02",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "N9bxsStXApI",
+   "split": "train",
+   "title": "Teaching Message (8/1/21)",
+   "date": "2021-08-01",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NF1gl8jl-sw",
+   "split": "train",
+   "title": "Teaching Message (9/12/21)",
+   "date": "2021-09-12",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NFNSZC-lEJo",
+   "split": "train",
+   "title": "Gospel Message (8/14/22)",
+   "date": "2022-08-14",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NVVGwwy9k3o",
+   "split": "train",
+   "title": "Gospel Message (7/17/22)",
+   "date": "2022-07-17",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NYzNHRWnOPI",
+   "split": "train",
+   "title": "Gospel Message (11/20/22)",
+   "date": "2022-11-20",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NejAdqvhDyc",
+   "split": "train",
+   "title": "Teaching Message (8/15/21)",
+   "date": "2021-08-15",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NffpqT16J7w",
+   "split": "train",
+   "title": "Teaching Message (9/11/22)",
+   "date": "2022-09-11",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NgrZC7CqF6U",
+   "split": "train",
+   "title": "Gospel Message (5/9/21)",
+   "date": "2021-05-09",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "NjQ1VdNqF9Q",
+   "split": "train",
+   "title": "Teaching Message (12/1/21)",
+   "date": "2021-12-01",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "ORpARvVEgVA",
+   "split": "train",
+   "title": "Teaching Message (3/7/21)",
+   "date": "2021-03-07",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "OYlxl-zJD3Y",
+   "split": "train",
+   "title": "Teaching Message (2/15/26)",
+   "date": "2026-02-15",
+   "type": "ministry",
+   "speakers": "Adam Joyce",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Oj5SyBnVwkA",
+   "split": "train",
+   "title": "Teaching Message (3/28/21)",
+   "date": "2021-03-28",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "OjZ3tbO64-E",
+   "split": "train",
+   "title": "Robert McIlwane - Psalm 23",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "PN5PUVx_SOU",
+   "split": "train",
+   "title": "Gospel Message (1/22/22)",
+   "date": "2022-01-22",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "PSUnOPnYegU",
+   "split": "train",
+   "title": "Teaching Message (10/24/21)",
+   "date": "2021-10-24",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "PkGQyh37jmk",
+   "split": "train",
+   "title": "Teaching Message (3/13/22)",
+   "date": "2022-03-13",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Pks-KAHaOCI",
+   "split": "train",
+   "title": "Teaching Message (1/9/22)",
+   "date": "2022-01-09",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "PpjfGVXNZ-U",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 3)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QJtSmOfw7sc",
+   "split": "train",
+   "title": "Bible Reading - The Judgement Seat of Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QPkgnIdNIsI",
+   "split": "train",
+   "title": "Gospel Message (6/27/21)",
+   "date": "2021-06-27",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QTD9rl_Lqkk",
+   "split": "train",
+   "title": "Teaching Message (10/17/21)",
+   "date": "2021-10-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QVwHf8B0Xw0",
+   "split": "train",
+   "title": "Gospel Message & Baptism (12/7/25)",
+   "date": "2025-12-07",
+   "type": "gospel",
+   "speakers": "Joey Baker and Jeff Joyce",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QZhNkUF-E3Q",
+   "split": "train",
+   "title": "Gospel Message (12/11/22)",
+   "date": "2022-12-11",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QkK5r0ox5ac",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 7)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "QoclJfeQZ5Y",
+   "split": "train",
+   "title": "Gospel Message (1/3/21)",
+   "date": "2021-01-03",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "R5E2b0KTKZw",
+   "split": "train",
+   "title": "Gospel Message (2/7/21)",
+   "date": "2021-02-07",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": []
+  },
+  {
+   "id": "RyM-bwfZCBY",
+   "split": "train",
+   "title": "Gospel Message (9 7 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "S4YKF__zh_8",
+   "split": "train",
+   "title": "Teaching Message (1/10/21)",
+   "date": "2021-01-10",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "S6xuuPs4jxo",
+   "split": "train",
+   "title": "Gospel Message (8 17 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "SIu2YkzwV1o",
+   "split": "train",
+   "title": "Teaching Message (4/11/21)",
+   "date": "2021-04-11",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "SUx3DwEgkcI",
+   "split": "train",
+   "title": "Gospel Message (4/25/21)",
+   "date": "2021-04-25",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Se5UlY97cfw",
+   "split": "train",
+   "title": "Teaching Message (9/4/22)",
+   "date": "2022-09-04",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "SyRcqXcGLRY",
+   "split": "train",
+   "title": "SRGH 75th Anniversary - D. Shutt, J. K. Vallance, & N. Crawford",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "SyqOvnvWVpc",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 2)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "T0O0XGTffVs",
+   "split": "train",
+   "title": "Teaching Message (7/31/22)",
+   "date": "2022-07-31",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "T3x0kdsUTkY",
+   "split": "train",
+   "title": "Gospel Message (7/25/21)",
+   "date": "2021-07-25",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "TSRGJIL9eJ4",
+   "split": "train",
+   "title": "Gospel Message (8/29/21)",
+   "date": "2021-08-29",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Te5BwRseqnA",
+   "split": "train",
+   "title": "Gospel - Albert Hull & Harold Paisley",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "TyhK2MR0vBo",
+   "split": "train",
+   "title": "Teaching Message (12/7/25)",
+   "date": "2025-12-07",
+   "type": "ministry",
+   "speakers": "Erik Dennison and Jim Clark Jr",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "TzmO_FlNCN8",
+   "split": "train",
+   "title": "Teaching Message (5/1/22)",
+   "date": "2022-05-01",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "U-NluiJjVwE",
+   "split": "train",
+   "title": "Teaching Message (1/18/26)",
+   "date": "2026-01-18",
+   "type": "ministry",
+   "speakers": "Josiah Pratt & Scott Yaekle",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "UAOsBb9ld-s",
+   "split": "train",
+   "title": "Gospel Message (10/30/22)",
+   "date": "2022-10-30",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "UF0QFnoWZJ4",
+   "split": "train",
+   "title": "Gospel Message (3/1/26)",
+   "date": "2026-03-01",
+   "type": "gospel",
+   "speakers": "Mike Rhatigan and Joel Joyce",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "UTTOYygx_fg",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 14)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Ut0dpjslVbg",
+   "split": "train",
+   "title": "Gospel Message (11/23/25)",
+   "date": "2025-11-23",
+   "type": "gospel",
+   "speakers": "David Turnbull and TomTurnbull",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Uty0f5ueqNE",
+   "split": "train",
+   "title": "Teaching Message (2/20/22)",
+   "date": "2022-02-20",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "V0GJPDM02-E",
+   "split": "train",
+   "title": "Gospel Message (1/24/21)",
+   "date": "2021-01-24",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "VgFte9RH7sg",
+   "split": "train",
+   "title": "Albert Hull - John the Baptist",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "VkW-gPNmDkE",
+   "split": "train",
+   "title": "Gospel Message (5/2/21)",
+   "date": "2021-05-02",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "VzEY8xwAxSE",
+   "split": "train",
+   "title": "Gospel Message (9/12/21)",
+   "date": "2021-09-12",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "W_EZGdX4VJ8",
+   "split": "train",
+   "title": "Paul Kember & Norman Crawford - Gospel",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Wfgesp83S0A",
+   "split": "train",
+   "title": "Gospel Message (1/23/22)",
+   "date": "2022-01-23",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "WgTTSu3aIgk",
+   "split": "train",
+   "title": "Gospel Message (1/30/22)",
+   "date": "2022-01-30",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Woj7TBw_sVE",
+   "split": "dev",
+   "title": "God's Truth - Now, more than ever! (Night 19)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "X5Ld-ZfZaVU",
+   "split": "train",
+   "title": "Gospel Message (7/24/22)",
+   "date": "2022-07-24",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "XG27RW4uy4I",
+   "split": "train",
+   "title": "Bimonthly Bible Reading 1 Peter 3:8-3:22 (1/17/26)",
+   "date": "2026-01-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "XKQoA8Gp0oU",
+   "split": "dev",
+   "title": "Gospel Message (9/18/22)",
+   "date": "2022-09-18",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "XTgyNLNkmqA",
+   "split": "train",
+   "title": "Teaching Message (6/12/22)",
+   "date": "2022-06-12",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "Xdl8e8aMTdw",
+   "split": "train",
+   "title": "Teaching Message (1/23/22)",
+   "date": "2022-01-23",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "YWjyUBFe7KM",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #4 - Footsteps of the Flock",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "YxzuwQ7NQcg",
+   "split": "train",
+   "title": "Gospel Message (4/3/22)",
+   "date": "2022-04-03",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZDEZF1Umcso",
+   "split": "train",
+   "title": "Neal Thomson - Two Men of Faith",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZF5Br3m0QvM",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 2)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZGE_zMpgHEc",
+   "split": "train",
+   "title": "Walter Gustafson - See Ye Fall Not Out by the Way",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZH9ZFzASscM",
+   "split": "train",
+   "title": "Gospel Message (5/29/22)",
+   "date": "2022-05-29",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZLnGGFa62EQ",
+   "split": "train",
+   "title": "Gospel Message (7/4/21)",
+   "date": "2021-07-04",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZTEhK1TbTzk",
+   "split": "train",
+   "title": "Teaching Message (8/14/22)",
+   "date": "2022-08-14",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ZanQQXjWo4c",
+   "split": "train",
+   "title": "Gospel Message (12/12/21)",
+   "date": "2021-12-12",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "_SVdI3lWhvo",
+   "split": "train",
+   "title": "Norman Crawford - 4 Major Truths of the Gospel",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "_XxH6_Velyk",
+   "split": "train",
+   "title": "Teaching Message (11/27/22)",
+   "date": "2022-11-27",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "_avzbnqXMFU",
+   "split": "dev",
+   "title": "Gospel Message (3/6/22)",
+   "date": "2022-03-06",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "_eAVMxPVey0",
+   "split": "train",
+   "title": "Conference 1996 - F. Turniquindici, J. Stubbs, J. Dickson, J. Smith",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "_jALpEW2s6Y",
+   "split": "train",
+   "title": "Teaching Message (6/13/21)",
+   "date": "2021-06-13",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "a2xkhkwM1wE",
+   "split": "train",
+   "title": "Teaching Message (2/13/22)",
+   "date": "2022-02-13",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "a3kFjxZx2nk",
+   "split": "train",
+   "title": "Conference 2022 Part 2 (10/22/22)",
+   "date": "2022-10-22",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "a4PNPaBQ0RE",
+   "split": "train",
+   "title": "J.K. Vallance - God is Faithful",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "aMPALPB1i0E",
+   "split": "train",
+   "title": "Twins and Triplets Part 1 - David Gilliland",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "acLlFvExXz4",
+   "split": "train",
+   "title": "Teaching Message (11/23/21)",
+   "date": "2021-11-23",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "b4RQzoRDMng",
+   "split": "train",
+   "title": "Gospel Message (6 8 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "bGGLnQ_QUVs",
+   "split": "train",
+   "title": "Teaching Message (8/28/22)",
+   "date": "2022-08-28",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "bYmE_CrQZFo",
+   "split": "train",
+   "title": "Gospel Message (7/11/21)",
+   "date": "2021-07-11",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "bfrvf5_nko0",
+   "split": "train",
+   "title": "Teaching Message (9/26/21)",
+   "date": "2021-09-26",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "bltHTq8b98E",
+   "split": "train",
+   "title": "Teaching Message (1/30/22)",
+   "date": "2022-01-30",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "bp9YSt1Ighg",
+   "split": "train",
+   "title": "Gospel Message (7 6 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "bv6gdRyrPDU",
+   "split": "train",
+   "title": "Conference 2022 Part 3 (10/22/22)",
+   "date": "2022-10-22",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "c8vL0FbMQyg",
+   "split": "train",
+   "title": "Gospel Message (5/30/21)",
+   "date": "2021-05-30",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "cCtnWnI6FVY",
+   "split": "train",
+   "title": "Gospel Message (8 31 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "cEGT7YEjhXY",
+   "split": "train",
+   "title": "Walter Gustafson - The Greatness of Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "cVRQherUAVw",
+   "split": "train",
+   "title": "Teaching Message (3/27/22)",
+   "date": "2022-03-27",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ck7YzI0bZjs",
+   "split": "train",
+   "title": "Gospel Message (8/1/21)",
+   "date": "2021-08-01",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ckPt0li2VoE",
+   "split": "dev",
+   "title": "Gospel - Dale Vitale & Albert Hull",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "clvs7vXd7bA",
+   "split": "train",
+   "title": "Gospel Message (5/23/21)",
+   "date": "2021-05-23",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "cyjD79Sz9MU",
+   "split": "train",
+   "title": "Christmas Program 1997",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "cypEqvMzMxE",
+   "split": "train",
+   "title": "Gospel Message (2/6/22)",
+   "date": "2022-02-06",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "d4orEy294Qo",
+   "split": "train",
+   "title": "Gospel Message (4/18/21)",
+   "date": "2021-04-18",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "d6OBu1rfQJA",
+   "split": "train",
+   "title": "Teaching Message (2/22/26)",
+   "date": "2026-02-22",
+   "type": "ministry",
+   "speakers": "Peter Shutt & Doug Mason",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "dMF9w5pNq8E",
+   "split": "train",
+   "title": "Teaching Message (11/13/22)",
+   "date": "2022-11-13",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "d_5Zldtr80U",
+   "split": "train",
+   "title": "Gospel Message (1/15/22)",
+   "date": "2022-01-15",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "dk8TwropSZ4",
+   "split": "train",
+   "title": "Twins and Triplets Part 4 - David Gilliland",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "e1efd-6NQeY",
+   "split": "train",
+   "title": "Teaching Message (1/25/26)",
+   "date": "2026-01-25",
+   "type": "ministry",
+   "speakers": "David A & Joe Dennison Jr",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "e4I6XFXlN0o",
+   "split": "train",
+   "title": "Teaching Message (12/12/21)",
+   "date": "2021-12-12",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "eGOH7by5U3Y",
+   "split": "train",
+   "title": "Gospel Message (6/2/21)",
+   "date": "2021-06-02",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "eJq4w2TRnkk",
+   "split": "train",
+   "title": "Conference 2022 Sunday School (10/23/22)",
+   "date": "2022-10-23",
+   "type": "conference",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "eRIxoI1KKsc",
+   "split": "train",
+   "title": "Gospel Message (7/31/22)",
+   "date": "2022-07-31",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ef3LJYi0zEY",
+   "split": "train",
+   "title": "Bible Reading - Future Events part 2",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "exiReGSQG9w",
+   "split": "train",
+   "title": "Teaching Message (7/10/22)",
+   "date": "2022-07-10",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ey7SBqw5DZc",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 15)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "f-4wYcS7XAc",
+   "split": "train",
+   "title": "Gospel Message (5/22/22)",
+   "date": "2022-05-22",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "fDGJ_XsYu2Y",
+   "split": "train",
+   "title": "Teaching Message (11/6/22)",
+   "date": "2022-11-06",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "fIOqab2dEBY",
+   "split": "train",
+   "title": "Bible Reading: Fruits of the Spirit - Joy & Peace",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "fOFIzVxz3vI",
+   "split": "train",
+   "title": "Gospel Message (6/20/21)",
+   "date": "2021-06-20",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "fsZavEnauLc",
+   "split": "train",
+   "title": "Gospel Message (3/13/22)",
+   "date": "2022-03-13",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "fv7ZNPkT7aw",
+   "split": "train",
+   "title": "Bible Reading - How to Study the Bible",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "g2OMs6nSS4c",
+   "split": "train",
+   "title": "Teaching Message (1/4/26)",
+   "date": "2026-01-04",
+   "type": "ministry",
+   "speakers": "Mike Smith and Tom Turnbull",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gCnT4zdEAUU",
+   "split": "train",
+   "title": "Gospel Message (3/27/22)",
+   "date": "2022-03-27",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gOLVrAoLTcg",
+   "split": "train",
+   "title": "The Near return of our Lord - Harold Paisley",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gmyIZE2pfO0",
+   "split": "train",
+   "title": "Gospel Message (7/3/22)",
+   "date": "2022-07-03",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gsbiiVJ4_Bs",
+   "split": "train",
+   "title": "4 Conference 2025 - Saturday Gospel 10/18/25",
+   "date": "2025-10-18",
+   "type": "conference",
+   "speakers": "David Petterson & Ian Jackson",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gvzxwP8zzfQ",
+   "split": "train",
+   "title": "Gospel Message (7/10/22)",
+   "date": "2022-07-10",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "gxNOgGQqEP4",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 18)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "hEghWYQYU3E",
+   "split": "train",
+   "title": "Gospel Message (5/16/21)",
+   "date": "2021-05-16",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "hHdJKxt4WnA",
+   "split": "train",
+   "title": "Teaching Message (10/10/21)",
+   "date": "2021-10-10",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "hOf1EOrHqq0",
+   "split": "train",
+   "title": "Gospel Message (3/28/21)",
+   "date": "2021-03-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "hmoo0Ur2xMI",
+   "split": "train",
+   "title": "Teaching Message (5/22/22)",
+   "date": "2022-05-22",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "i-CGXyBP44Q",
+   "split": "train",
+   "title": "Gospel Message (9/19/21)",
+   "date": "2021-09-19",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "i0skGFPZsOA",
+   "split": "train",
+   "title": "Bimonthly Bible Reading 1 Peter 2:13 - 3:17 (1/17/26)",
+   "date": "2026-01-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "i4sltB-SpPE",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 1)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "iHi_XXH9IIg",
+   "split": "train",
+   "title": "Teaching Message (2/8/26)",
+   "date": "2026-02-08",
+   "type": "ministry",
+   "speakers": "Drew Yaekle & Jeff Joyce",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "icLQdqAbVFM",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #1 - Introduction",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "iiEemN_2H98",
+   "split": "train",
+   "title": "Bible Reading: Fruits of the Spirit - Faith Temperance Meekness",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "jBt5JGJeSww",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 4)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "jEOnpwqz5XU",
+   "split": "dev",
+   "title": "Foundations of Assembly Testimony #6 - Dispensations in the Acts",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "jWkJhjCLDkg",
+   "split": "train",
+   "title": "Elton Decker's Testimony",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "no_transcript"
+   ]
+  },
+  {
+   "id": "jr2UxRxhaUQ",
+   "split": "train",
+   "title": "Teaching Message (11/7/21)",
+   "date": "2021-11-07",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "js_p1n9x0Vo",
+   "split": "dev",
+   "title": "Gospel Message (5/1/22)",
+   "date": "2022-05-01",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "k7bKnneHFV4",
+   "split": "train",
+   "title": "Gospel Message (12/4/22)",
+   "date": "2022-12-04",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "kJYb9dgp5_c",
+   "split": "train",
+   "title": "Gospel Message (5/8/22)",
+   "date": "2022-05-08",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "kSPd_tZuuSw",
+   "split": "train",
+   "title": "Teaching Message (6/5/22)",
+   "date": "2022-06-05",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "kTIwkbi-oiM",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 3)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "lPBwq1atgoU",
+   "split": "train",
+   "title": "Peter Orasuk - A Great Supper (Gospel)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ltr82FfYyH0",
+   "split": "train",
+   "title": "Teaching Message (6/22/22)",
+   "date": "2022-06-22",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "lvdqYQuQ_sY",
+   "split": "train",
+   "title": "Gospel Message (3/20/22)",
+   "date": "2022-03-20",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "lz7IsQ--Z4I",
+   "split": "train",
+   "title": "Bible Reading - Prophecies About The Lord Jesus Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "mEz8DNDbKMk",
+   "split": "train",
+   "title": "Gospel Message (4/10/22)",
+   "date": "2022-04-10",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "mhmT-c3WrNk",
+   "split": "train",
+   "title": "Gospel Message (10/16/25)",
+   "date": "2025-10-16",
+   "type": "gospel",
+   "speakers": "Dan Shutt",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nA1KGpxbVUo",
+   "split": "train",
+   "title": "Walter Gustafson  - 4 Wonders of God's Word",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nDJyU3F3p18",
+   "split": "train",
+   "title": "Gospel Message (2/13/22)",
+   "date": "2022-02-13",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nXTipPAfSeI",
+   "split": "train",
+   "title": "Gospel Message (5/15/22)",
+   "date": "2022-05-15",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nXfQMpYl0-k",
+   "split": "train",
+   "title": "Gospel Message (11/30/25)",
+   "date": "2025-11-30",
+   "type": "gospel",
+   "speakers": "Jim Clark Jr",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ndL7mEbSmZ8",
+   "split": "train",
+   "title": "Gospel Message (9/26/21)",
+   "date": "2021-09-26",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nrIkSJrVHHE",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #2 - Birth of the Church",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "nz9k29D36fo",
+   "split": "dev",
+   "title": "Teaching Message (6/27/21)",
+   "date": "2021-06-27",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "o0ACA9SiqgE",
+   "split": "train",
+   "title": "Teaching Message (6/26/22)",
+   "date": "2022-06-26",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oHZYlBobN00",
+   "split": "train",
+   "title": "Teaching Message (4/4/21)",
+   "date": "2021-04-04",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oLx6u2DRUqY",
+   "split": "train",
+   "title": "Gospel Message (3/21/21)",
+   "date": "2021-03-21",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oZP5Haqab8s",
+   "split": "train",
+   "title": "Jim Smith – The Eternal Sonship of Christ",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oZzo-9ynKFk",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 6)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oixT2JvP-hA",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 7)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ojq1P89yFT0",
+   "split": "train",
+   "title": "Teaching Message (6/2/21)",
+   "date": "2021-06-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "olUjmjEOsuA",
+   "split": "train",
+   "title": "Teaching Message (2/21/21)",
+   "date": "2021-02-21",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "oufT3k0oxEA",
+   "split": "train",
+   "title": "Gospel Message (9/21/25)",
+   "date": "2025-09-21",
+   "type": "gospel",
+   "speakers": "Joe Henkel & Adam Joyce",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "p1Uy6tH8kk8",
+   "split": "train",
+   "title": "Gospel Message (8/21/22)",
+   "date": "2022-08-21",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "p7o8fu7AWzQ",
+   "split": "train",
+   "title": "Teaching Message (9/25/22)",
+   "date": "2022-09-25",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "pBZDdEsHTU4",
+   "split": "train",
+   "title": "Teaching Message (6/2/22)",
+   "date": "2022-06-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "peP2gafvfGI",
+   "split": "train",
+   "title": "Teaching Message (7/3/22)",
+   "date": "2022-07-03",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "po-9e2UyCEE",
+   "split": "train",
+   "title": "Gospel Message (11/27/22)",
+   "date": "2022-11-27",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qCSFa5hPW1I",
+   "split": "train",
+   "title": "Albert Hull - What Legacy Are We Leaving Behind?",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qMHleSayDAs",
+   "split": "train",
+   "title": "Teaching Message (5/31/22)",
+   "date": "2022-05-31",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qPOUZcpUTc0",
+   "split": "train",
+   "title": "Tom Bentley   Spiritual Determination",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qslcl8NmH34",
+   "split": "train",
+   "title": "Conference 1995 - Paul Kember/Norman Crawford/Daniel Ussher",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qwQs9gAtp18",
+   "split": "train",
+   "title": "Teaching Message (8/22/21)",
+   "date": "2021-08-22",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "qyzO5Qk_y1Y",
+   "split": "train",
+   "title": "How God Saved Me - Don Garnham and James K. Vallance",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "rgO4uHw8_rE",
+   "split": "train",
+   "title": "Twins and Triplets Part 3 - David Gilliland",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "rsZ5MkqBJPw",
+   "split": "train",
+   "title": "Gospel Message (3/8/26)",
+   "date": "2026-03-08",
+   "type": "gospel",
+   "speakers": "Mike Smith & Phil Turner",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "ruImeKoOR8Y",
+   "split": "dev",
+   "title": "Walter Gustafson - Humbling Yourselves",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "s0R3UOaBoXo",
+   "split": "train",
+   "title": "Foundations of Assembly Testimony #7 - The Lord as the Beloved One",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "s7ZYcvMdyVw",
+   "split": "train",
+   "title": "Teaching Message (1/3/21)",
+   "date": "2021-01-03",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "s7fW8ilsy4M",
+   "split": "train",
+   "title": "Teaching Message (10/30/22)",
+   "date": "2022-10-30",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": []
+  },
+  {
+   "id": "s9xuJ2xWd3Y",
+   "split": "train",
+   "title": "Teaching Message (5/23/21)",
+   "date": "2021-05-23",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "sU7-mxZtwKk",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 1)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "sWrU2NS0MVs",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 20)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "sj0erIz3WKw",
+   "split": "dev",
+   "title": "Teaching Message (1/17/21)",
+   "date": "2021-01-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k"
+   ],
+   "flags": [
+    "dev_seen_by_whisper"
+   ]
+  },
+  {
+   "id": "sjPPWAPpwTA",
+   "split": "train",
+   "title": "Norman Crawford - Devotion of an Assembly",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "sqXNWk2XYFM",
+   "split": "train",
+   "title": "Gospel Message (2/28/21)",
+   "date": "2021-02-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "tF0J3vnGXfI",
+   "split": "train",
+   "title": "Gospel Message (9/28/25)",
+   "date": "2025-09-28",
+   "type": "gospel",
+   "speakers": "Austin Joyce and John Montean",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "tNvAu2_OKmI",
+   "split": "train",
+   "title": "Gospel Message (11/14/21)",
+   "date": "2021-11-14",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "tSRuPOdrETo",
+   "split": "train",
+   "title": "Twins and Triplets Part 2 - David Gilliland",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "tq86KibjjB8",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 21)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uCf8uJ7uAJU",
+   "split": "train",
+   "title": "Gospel Message (8/7/22)",
+   "date": "2022-08-07",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uNks_q6KXRQ",
+   "split": "train",
+   "title": "Gospel Message (11/6/22)",
+   "date": "2022-11-06",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uO5_hSTd3zI",
+   "split": "train",
+   "title": "Teaching Message (9/19/21)",
+   "date": "2021-09-19",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uchXwQNSwHI",
+   "split": "train",
+   "title": "Testimonies - W. Lavery, I. Hoath Sr., D. Nesbit",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uhrieoU8Jw8",
+   "split": "train",
+   "title": "Gospel Message (7 20 25)",
+   "date": null,
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uizKe84sYRg",
+   "split": "train",
+   "title": "High Priestly Garments - Norman Crawford (part 6)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "uqTUP_rysOA",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 12)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "urigBqkf9mY",
+   "split": "train",
+   "title": "Teaching Message (7/17/22)",
+   "date": "2022-07-17",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "v-zEz5unrtc",
+   "split": "train",
+   "title": "Gospel Message (12/21/25)",
+   "date": "2025-12-21",
+   "type": "gospel",
+   "speakers": "Edward Armstrong and Ryan Turkington",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "v1KCsnda_H8",
+   "split": "train",
+   "title": "Teaching Message (3/20/22)",
+   "date": "2022-03-20",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vDLm6XfYD4c",
+   "split": "train",
+   "title": "Bible Reading: Fruits of the Spirit -  Long Suffering, Kindness, Goodness",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vE6QS-7_ZUg",
+   "split": "train",
+   "title": "Teaching Message (4/24/22)",
+   "date": "2022-04-24",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vRT5RswIHu8",
+   "split": "test",
+   "title": "Gospel Message (3/29/26)",
+   "date": "2026-03-29",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": []
+  },
+  {
+   "id": "vSdFpp4bVvU",
+   "split": "train",
+   "title": "Teaching Message (5/2/21)",
+   "date": "2021-05-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vkMWePHSf80",
+   "split": "train",
+   "title": "Gospel Message (12/26/21)",
+   "date": "2021-12-26",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "voy0VDYtDRY",
+   "split": "train",
+   "title": "Teaching Message (1/8/22)",
+   "date": "2022-01-08",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vpCvP7yTOso",
+   "split": "train",
+   "title": "John Grant: Sins Triumph, Man's Defeat (part 1)",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "vqYXAd9xDBc",
+   "split": "train",
+   "title": "Teaching Message (7/24/22)",
+   "date": "2022-07-24",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "w0-wuGhxPhQ",
+   "split": "train",
+   "title": "Gospel Message (10/5/25)",
+   "date": "2025-10-05",
+   "type": "gospel",
+   "speakers": "Erik Tack and Nathaniel Turner",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "w1Ip777U75E",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 8)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "wUdRqJUNp7w",
+   "split": "train",
+   "title": "Teaching Message (3/1/26)",
+   "date": "2026-03-01",
+   "type": "ministry",
+   "speakers": "Mark Fouts & Tom Turnbull",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "wp8P5XJHXB0",
+   "split": "train",
+   "title": "Teaching Message (8/29/21)",
+   "date": "2021-08-29",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "xVmSjDyW_jw",
+   "split": "train",
+   "title": "Teaching Message (11/30/25)",
+   "date": "2025-11-30",
+   "type": "ministry",
+   "speakers": "Eddie Armstrong and Luke Dennison",
+   "accent": "general",
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "x_gzuxEXl6I",
+   "split": "train",
+   "title": "Gospel Message (6/26/22)",
+   "date": "2022-06-26",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "xslxscSh2dk",
+   "split": "train",
+   "title": "Teaching Message (6/19/22)",
+   "date": "2022-06-19",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "xxdfwXJuhd0",
+   "split": "train",
+   "title": "Gospel Message (6/19/22)",
+   "date": "2022-06-19",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "yE4F7Zmnm6w",
+   "split": "train",
+   "title": "Gospel Message (2/15/26)",
+   "date": "2026-02-15",
+   "type": "gospel",
+   "speakers": "Drew Yaekle & Joe Dennison Jr",
+   "accent": "general",
+   "seen_in": [
+    "mt_deepl_sermon_pairs_10000",
+    "mt_deepl_sermon_pairs_full",
+    "mt_deepl_sermon_pairs_kiwi85",
+    "mt_hybrid_sermon_pairs_5000",
+    "whisper_deepgram_train",
+    "whisper_sttdata_198k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "yOzWGOTvTaA",
+   "split": "test",
+   "title": "Teaching Message (3/29/26)",
+   "date": "2026-03-29",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": []
+  },
+  {
+   "id": "yPRV2Hxcqvw",
+   "split": "train",
+   "title": "Spheres of Biblical Authority - James K. Vallance",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "yehW4rey_ls",
+   "split": "train",
+   "title": "Jim Allen - Zechariah",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "zP4OBtZDm3E",
+   "split": "train",
+   "title": "Gospel - M. Derksen and P. Orasuk",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "zd8rXAlQBo4",
+   "split": "train",
+   "title": "Norman Crawford - Beauties of the Lord Jesus",
+   "date": null,
+   "type": "throwback",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "zeqoZB-_AYg",
+   "split": "train",
+   "title": "God's Truth - Now, more than ever! (Night 13)",
+   "date": null,
+   "type": "gospel_2020",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  },
+  {
+   "id": "zu5zVetzg58",
+   "split": "train",
+   "title": "Teaching Message (9/5/21)",
+   "date": "2021-09-05",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [
+    "whisper_sttdata_198k",
+    "whisper_sttdata_top17k",
+    "whisper_w14_combined",
+    "whisper_w15_hard",
+    "whisper_w15b_hard",
+    "whisper_w16_mixed",
+    "whisper_w17_mixed"
+   ],
+   "flags": []
+  }
+ ]
+}
