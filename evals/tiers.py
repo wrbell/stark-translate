@@ -8,6 +8,7 @@ TIERS: dict[str, dict] = {
         "max_segments": 400,
         "resamples": 1000,
         "require_term_suite": False,
+        "term_subset": "smoke",  # the 150-item smoke subset of the term set
         "require_judge": False,
         "judge_mode": None,
         "judge_n": 0,
@@ -19,6 +20,7 @@ TIERS: dict[str, dict] = {
         "max_segments": None,
         "resamples": 2000,
         "require_term_suite": True,
+        "term_subset": "full",
         "require_judge": False,
         "judge_mode": "pairwise",  # blinded A/B, both orders, hydrogen + neon
         "judge_n": 200,
@@ -30,6 +32,7 @@ TIERS: dict[str, dict] = {
         "max_segments": None,
         "resamples": 10000,
         "require_term_suite": True,
+        "term_subset": "full",
         "require_judge": True,
         "judge_mode": "mqm",  # error spans, hydrogen + neon
         "judge_n": 300,

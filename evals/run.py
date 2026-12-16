@@ -3,12 +3,14 @@
     python -m evals.run --tier smoke --set data.jsonl --system sys.jsonl \
         --control ctl.jsonl --out out_dir [--task mt|stt] [--device cuda]
         [--term-results terms.json] [--judge-verdict judge.json]
+        [--terms-system t_sys.jsonl --terms-control t_ctl.jsonl [--terms-items items.jsonl] [--terms-judge]]
 
 Writes report.json and report.md. The default-gate verdict has three inputs:
   1. no metric is significantly worse than the control (Holm-adjusted p < alpha
      and delta < 0 after direction normalization);
   2. no term class regressed (`--term-results`: {class: {"ci_high": float}} or
-     {class: {"regression": bool}}; ci_high < 0 counts as a regression);
+     {class: {"regression": bool}}; ci_high < 0 counts as a regression). `--terms-system` and
+     `--terms-control` compute this input with `evals.terms` (McNemar per class, Holm);
   3. the judge verdict (`--judge-verdict`: {"verdict": "pass"|"fail"|...}).
 A missing input that the tier requires gives "incomplete", never "pass".
 A judge verdict counts only when it names its judges (`"judges": [...]`) and every
@@ -226,6 +228,10 @@ def main(argv=None):
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--tier-config", help="YAML file that overrides the tier keys")
     ap.add_argument("--term-results")
+    ap.add_argument("--terms-system", help="term-suite outputs of the system (JSONL id, hyp)")
+    ap.add_argument("--terms-control", help="term-suite outputs of the control (JSONL id, hyp)")
+    ap.add_argument("--terms-items", help="term items JSONL (default: $STARK_EVAL_DATA/terms/terms.jsonl)")
+    ap.add_argument("--terms-judge", action="store_true", help="let hydrogen judge unsure term items")
     ap.add_argument("--judge-verdict")
     ap.add_argument("--run-judges", action="store_true", help="call hydrogen and neon (screen: pairwise, release: MQM)")
     ap.add_argument("--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges")
@@ -239,6 +245,20 @@ def main(argv=None):
     if a.judge_n is not None:
         cfg["judge_n"] = a.judge_n
     load = lambda p: json.loads(Path(p).read_text()) if p else None
+    term_results, term_report = load(a.term_results), None
+    if a.terms_system or a.terms_control:
+        if not (a.terms_system and a.terms_control):
+            ap.error("--terms-system and --terms-control go together")
+        from evals import terms
+
+        term_report = terms.run_terms(
+            a.terms_items,
+            a.terms_system,
+            a.terms_control,
+            cfg.get("term_subset", "full"),
+            terms.hydrogen_judge() if a.terms_judge else None,
+        )
+        term_results = term_report["gate"]
     report = run_eval(
         a.task,
         a.tier,
@@ -246,7 +266,7 @@ def main(argv=None):
         schema.load_outputs(a.system),
         schema.load_outputs(a.control),
         a.device,
-        term_results=load(a.term_results),
+        term_results=term_results,
         judge=load(a.judge_verdict),
         tier_cfg=cfg,
         do_judges=a.run_judges,
@@ -254,6 +274,8 @@ def main(argv=None):
     )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    if term_report is not None:
+        report["terms"] = term_report
     (out / "report.json").write_text(json.dumps(report, indent=2))
     (out / "report.md").write_text(render_md(report))
     print(f"gate: {report['gate']['verdict']}  ->  {out}")
