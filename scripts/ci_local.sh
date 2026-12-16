@@ -22,7 +22,7 @@
 set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-cd "$ROOT"
+cd "$ROOT" || exit 2
 
 PY="${PYTHON:-${STARK_DEV_VENV:+$STARK_DEV_VENV/bin/python}}"
 PY="${PY:-python3}"
@@ -45,7 +45,8 @@ mapfile -t CHANGED < <(
 mapfile -t PY_CHANGED < <(printf '%s\n' "${CHANGED[@]}" | grep -E '\.py$' | grep -vE '^(enforcement/|tools/(agents_md_lint|check_docs)\.py$)' || true)
 
 echo "ci_local: base=$MERGE_BASE  changed=${#CHANGED[@]}  python=${#PY_CHANGED[@]}  interpreter=$PY"
-START=$(date +%s)
+uptime_s() { cut -d. -f1 /proc/uptime 2>/dev/null || date +%s; }
+START=$(uptime_s)
 
 if [ "${#PY_CHANGED[@]}" -gt 0 ]; then
     step "ruff"
@@ -78,7 +79,7 @@ for f in "${CHANGED[@]}"; do
                 grep -rlE "(^|[^A-Za-z0-9_])(${dotted//./\\.}|from ${dotted%.*} import ${base})([^A-Za-z0-9_]|$)" tests/ --include='test_*.py' 2>/dev/null || true)
             ;;
         displays/*|operator_app/static/*) for t in tests/test_display*.py tests/test_operator*.py; do [ -f "$t" ] && TESTS["$t"]=1; done ;;
-        docs/*|*.md|AGENTS.md|CLAUDE.md) [ -f tests/test_documentation.py ] && TESTS[tests/test_documentation.py]=1 ;;
+        docs/*|*.md) [ -f tests/test_documentation.py ] && TESTS[tests/test_documentation.py]=1 ;;
     esac
 done
 
@@ -98,7 +99,7 @@ if printf '%s\n' "${CHANGED[@]}" | grep -qE '^docs/backlog\.(json|md)$'; then
     "$PY" tools/render_backlog.py validate && "$PY" tools/render_backlog.py render --check && "$PY" tools/render_backlog.py check-links || mark_fail backlog
 fi
 
-ELAPSED=$(( $(date +%s) - START ))
+ELAPSED=$(( $(uptime_s) - START ))
 echo
 if [ "$fail" = 0 ]; then
     echo "ci_local: PASS in ${ELAPSED}s (base ${MERGE_BASE:0:9}, head $(git rev-parse --short HEAD))"
