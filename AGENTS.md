@@ -15,7 +15,7 @@ phases): [`docs/agents/project-guide.md`](docs/agents/project-guide.md).
 
 ## Commands
 
-Run checks with `stt_env/bin/python -m …` (read-only); `venv` is runtime only.
+Mac: run checks with `stt_env/bin/python -m …` (read-only); `venv` is runtime only.
 
 - Setup (Mac): `venv/bin/stark-translate setup --backend mlx` (all steps: README
   § Quick start)
@@ -30,10 +30,10 @@ Run checks with `stt_env/bin/python -m …` (read-only); `venv` is runtime only.
 - Standards: `python3 tools/agents_md_lint.py`, `python3 tools/check_docs.py`,
   `pre-commit run --files <changed files>`
 
-11 GitHub Actions workflow files in `.github/workflows/`; required checks for
-merge: `lint`, `test (3.11)`, `test (3.12)`, `security`. Lint also runs bandit
-and HTML Tidy on `displays/*.html`. `standards.yml` (inlined from
-`wrbell/standards`) is not a required check.
+Hosted CI (11 GitHub Actions workflow files) is down until further notice.
+The merge gate is `scripts/ci_local.sh` (changed files only, at most 15 min of
+tests); the full suite runs nightly (`scripts/nightly_tests.sh`), never as a gate.
+WSL: `source /mnt/e/code/stark-env.sh`; caches, venvs, worktrees stay on E:.
 
 ## Code style
 
@@ -74,12 +74,14 @@ These apply to every session, attended or not.
   environment: never install into, upgrade or recreate it (`stt_env/bin/python
   -m pip freeze | shasum -a 256` starts `a09be842`).
 - **Models.** Google Gemma 4 (and its official drafters/QAT), NVIDIA Parakeet,
-  OpenAI Whisper, Helsinki-NLP opus-mt, and mlx-community re-quantizations of
-  those. No Chinese-origin models. Revisions are pinned in `models.lock.json`;
+  Nemotron and Riva, OpenAI Whisper, Helsinki-NLP opus-mt, Cohere Transcribe and
+  IBM Granite Speech (screens), and community ports of those. No Chinese-origin
+  models. Revisions are pinned in `models.lock.json`;
   no unpinned live-path downloads.
 - **Defaults never change by a screen alone.** E4B OptiQ finals, 0.5 s silence,
   0.6 s cadence, Parakeet EN / mlx-whisper turbo ES, Marian CT2 previews change
-  only after a declared screen passes its gates and a human reviews. Rejected
+  only after a declared screen passes its Eval v2 gate, which includes the
+  Gemini hydrogen and neon judges (`agy`); no human evaluation. Rejected
   arms are never re-run as confirmations or combined
   ([registry](docs/latency_next_experiments.md)). Output-identical engineering
   changes merge on a paired identity screen.
@@ -96,19 +98,17 @@ These apply to every session, attended or not.
 
 - Use a Conventional Commit subject. Commitlint: header ≤ 100 chars, lower-case
   subject (`feat(mlx): gemma …`, not `Gemma …`).
-- One branch or worktree per task (`git worktree add ../SRTranslate-wt-<task> -b
-  <branch> main`); never work on `main`. Delegated agents do not commit; the
-  orchestrator reviews and commits.
-- Open the pull request as a draft. Wait for CI to pass. List each assumption
+- One branch or worktree per task (WSL: `git worktree add
+  /mnt/e/code/stark-wt/<task> -b <branch> main`); never work on `main`. Delegated
+  agents commit on their own branch; the orchestrator reviews and merges.
+- Run `scripts/ci_local.sh` and paste its result in the body. List each assumption
   and each open tradeoff in the pull request body. A new dependency needs a
   reason in the pull request.
 - Keep each change near 100 lines. Do not edit files outside the task.
-- Specs for delegated work name the interpreter, the test commands, exact file
-  seams, the files that are off-limits, and "do not install packages or load
-  models".
-- Do not force-push, rewrite history, delete a branch, merge, or publish unless
-  Willem asks. When he does: squash-merge with auto-merge and branch deletion;
-  `gh pr update-branch` when BEHIND; after every merge verify the previous PRs'
+- Specs for delegated work name the interpreter, test commands, file seams,
+  off-limits files, and whether installs or model loads are allowed.
+- Willem allows the orchestrator to merge (2026-12-16): after `ci_local.sh`
+  passes, `gh pr merge --squash --admin --delete-branch`; rebase when BEHIND; after every merge verify the previous PRs'
   hunks are still on `main`. Rebuild a branch with `git reset --hard origin/main
   && git cherry-pick <sha>` (never `reset --soft`) and check `git diff --stat
   origin/main` before a force-push. Published tags never move.

@@ -194,6 +194,13 @@ def test_torch_free_pipeline_and_tts_import_in_fresh_process():
 import sys
 for name in ("torch", "torchvision", "torchaudio", "mlx", "mlx_lm", "silero_vad"):
     sys.modules[name] = None
+try:
+    import sounddevice  # noqa: F401
+except OSError:
+    # No PortAudio library or audio host (CI runner, headless WSL). This test
+    # checks the Torch-free import path, not audio, so stand in a bare module.
+    import types
+    sys.modules["sounddevice"] = types.ModuleType("sounddevice")
 import dry_run_ab
 from engines.tts_engine import PiperTTSEngine
 from tools.vad_runtime import NumpyOnnxVAD

@@ -26,8 +26,9 @@ Plan and sources:
 [research board 2026-12-08](evaluation/research_20261208/STATUS.md).
 Items live in [`backlog.json`](./backlog.json). Each step merges on a paired
 identity screen or a declared screen; defaults change only after a screen
-passes and a human reviews.
-The order and priorities are proposals until Willem confirms them.
+passes the Eval v2 gate (automatic metrics plus the hydrogen and neon judges).
+The month plan that executes this push on WSL, evals first, is
+[push 2026-12-16](evaluation/push_20261216/PLAN.md).
 
 ```mermaid
 flowchart LR
