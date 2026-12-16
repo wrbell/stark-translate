@@ -70,6 +70,14 @@ def pipeline(monkeypatch):
     monkeypatch.setattr(d, "mlx_b_model", None)
     monkeypatch.setattr(d.settings.translation, "final_aware_partials", False)
     monkeypatch.setattr(d, "ws_clients", set())
+    monkeypatch.setattr(d, "_fanout", None)  # one fanout per event loop
+    sending_broadcast = d.broadcast
+
+    async def broadcast_and_drain(data):
+        await sending_broadcast(data)
+        await asyncio.sleep(0.005)  # per-client writer tasks send after broadcast returns
+
+    monkeypatch.setattr(d, "broadcast", broadcast_and_drain)
     assert not d._preview_ordering_enabled()
     return d
 
