@@ -58,9 +58,12 @@ class CaptionLog:
                 self.preview = None
         elif classify(message) == PREVIEW and message.get("type") == "translation":
             self.preview = dict(message)
-        elif message.get("type") == "utterance_discarded":
-            if self.preview is not None and _utterance(self.preview) == message.get("utterance_id"):
-                self.preview = None
+        elif (
+            message.get("type") == "utterance_discarded"
+            and self.preview is not None
+            and _utterance(self.preview) == message.get("utterance_id")
+        ):
+            self.preview = None
         return self.seq
 
     def snapshot(self, last_seq: int = 0, session_id: str | None = None) -> dict:
