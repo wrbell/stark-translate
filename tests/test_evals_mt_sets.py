@@ -256,3 +256,19 @@ def test_spanish_overlap_detects_shift():
     a = "Y dijo Dios sea la luz y fue la luz sobre la tierra"
     assert b.spanish_overlap(a, a) == 1.0
     assert b.spanish_overlap(a, "Guardad pues mis mandamientos y ejecutadlos Yo Jehová") < 0.12
+
+
+def test_gemma_trainer_guards_the_mt_splits(monkeypatch):
+    """MT training must stop on the MT test and dev sermons, not only the STT test split."""
+    import training.train_gemma4 as tg
+
+    seen = {}
+
+    def fake(rows, label="rows", *, splits=("test",), **kw):
+        seen["splits"] = tuple(splits)
+        return dc.LeakReport(rows=len(rows)) if hasattr(dc, "LeakReport") else None
+
+    monkeypatch.delenv("STARK_SKIP_EVAL_LEAK_CHECK", raising=False)
+    monkeypatch.setattr(dc, "assert_no_eval_leak_rows", fake)
+    tg.check_eval_leak([{"en": "a", "es": "b"}])
+    assert {"test", "mt_test", "mt_dev"} <= set(seen["splits"])

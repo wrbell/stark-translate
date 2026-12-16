@@ -123,7 +123,7 @@ def file_sha256(path: Path | None) -> str | None:
 
 
 def check_eval_leak(rows: list[dict]) -> None:
-    """Stop when a row names a test sermon or repeats a test segment.
+    """Stop when a row names a test or MT eval sermon, or repeats one of its segments.
 
     Uses ``evals.decontam`` (registry ``evals/registry/sermon_splits.json``).
     Set ``STARK_SKIP_EVAL_LEAK_CHECK=1`` to skip, for example in a unit test.
@@ -133,10 +133,10 @@ def check_eval_leak(rows: list[dict]) -> None:
     root = str(Path(__file__).resolve().parent.parent)
     if root not in sys.path:
         sys.path.insert(0, root)
-    from evals.decontam import assert_no_eval_leak_rows
+    from evals import decontam
 
-    report = assert_no_eval_leak_rows(rows, "training rows")
-    log.info("eval leak check passed: %d rows, 0 test-split leaks", report.rows)
+    report = decontam.assert_no_eval_leak_rows(rows, "training rows", splits=decontam.MT_TRAIN_GUARD_SPLITS)
+    log.info("eval leak check passed: %d rows, 0 leaks in %s", report.rows, decontam.MT_TRAIN_GUARD_SPLITS)
 
 
 def collect_training_rows(args: argparse.Namespace) -> list[dict]:

@@ -254,6 +254,8 @@ class EvalLeakError(RuntimeError):
 
 MT_REGISTRY = sp.REGISTRY_DIR / "mt_splits.json"
 MT_SPLITS = ("mt_test", "mt_dev")
+# MT trainers guard the STT test split and both MT splits (MT screens run on mt_dev).
+MT_TRAIN_GUARD_SPLITS = ("test", "mt_test", "mt_dev")
 
 
 def load_mt_ids(path: Path | None = None) -> dict[str, set[str]]:
