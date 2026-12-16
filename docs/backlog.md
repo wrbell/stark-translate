@@ -441,7 +441,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Depends on:** none
 - **Sources:** `docs/evaluation/research_20261208/D-robustness.md`
 - **Acceptance:** Display drop/reconnect and slow-client fault tests pass; no caption change on replay.
-- **Notes:** Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and bounded per-client queues (tools/ws_fanout.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.
+- **Notes:** Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and an awaited broadcast with a per-client send timeout (slow client closed, then resyncs; tools/caption_log.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.
 - **Next action:** Run the attended browser check: load a display, toggle the network offline and online, and confirm the last caption stays, the marker shows, and no caption repeats or is lost.
 
 ### `issue-137-active-learning` — Active learning — low-confidence to operator correction (#137)

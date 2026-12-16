@@ -1166,7 +1166,7 @@
         "docs/evaluation/research_20261208/D-robustness.md"
       ],
       "acceptance": "Display drop/reconnect and slow-client fault tests pass; no caption change on replay.",
-      "notes": "Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and bounded per-client queues (tools/ws_fanout.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.",
+      "notes": "Server pings (20 s, 60 s timeout), a monotonic seq on every event, snapshot on resync, and an awaited broadcast with a per-client send timeout (slow client closed, then resyncs; tools/caption_log.py) are on the branch with unit tests. Displays use StarkDisplayConnection.link (backoff, resync, dedupe, offline marker, wake lock). The operator caption widget keeps its own 3 s retry client and does not send resync.",
       "next_action": "Run the attended browser check: load a display, toggle the network offline and online, and confirm the last caption stays, the marker shows, and no caption repeats or is lost."
     },
     {

@@ -29,7 +29,7 @@ The operator control plane is a separate FastAPI app on port 9000 (`run_operator
 ## Connection
 
 Displays resolve the WebSocket host from the page location (same LAN host, port 8765 unless
-`?port=` is given) and reconnect automatically (see Keepalive, resync and queues). On connect the server sends `lang_config`; a new
+`?port=` is given) and reconnect automatically (see Keepalive, resync and slow clients). On connect the server sends `lang_config`; a new
 `session_id` in that message resets the caption history so chunk ids from a previous session
 cannot collide with the new one.
 
@@ -67,7 +67,7 @@ separate opt-in scheduling policy.
 The "spanish_*" field names are historical: in `--lang es` sessions `english` carries the Spanish
 source and `spanish_a` the English target; use `lang_config` labels for UI.
 
-## Keepalive, resync and queues
+## Keepalive, resync and slow clients
 
 **Keepalive.** The caption server sends a websocket ping every 20 s and closes a client that does
 not answer within 60 s (`WS_PING_INTERVAL_S`, `WS_PING_TIMEOUT_S` in `dry_run_ab.py`). The long
@@ -79,7 +79,7 @@ and restarts when `session_id` changes. `event_id` stays an opaque string for te
 for ordering and for duplicate checks. Old displays ignore `seq`.
 
 **Snapshot and resync.** The server keeps the last 64 finals and the live preview in
-`tools/ws_fanout.py` (`CaptionLog`), also while no display is connected. A display sends
+`tools/caption_log.py` (`CaptionLog`), also while no display is connected. A display sends
 `{"type": "resync", "last_event_id": N}` after each open, where `N` is the last `seq` it showed
 (`0` when none). The server answers with one `snapshot` to that client only:
 
@@ -92,12 +92,13 @@ A display unfolds `events` through its normal handler and drops any event with `
 equal to the last one shown. A bad or missing `last_event_id` counts as `0`. A client that never
 sends `resync` gets the same live captions as before and no snapshot.
 
-**Send queues.** Each client has its own queue (64 events) and writer task, so one slow client never
-delays another. When a queue is full, the server drops the oldest preview (`translation` partial or
-`translation_stream`), then the oldest `rolling_stats`. It never drops a final or a control event.
-A new preview is dropped when the queue holds only finals. If a final or control event does not fit,
-or one send takes longer than 5 s, the server closes that client (code 1013); the display
-reconnects and resyncs.
+**Slow clients.** `broadcast()` stays awaited: it sends to every client with `asyncio.gather`, in
+the same order as before. Each send has a timeout (`SEND_TIMEOUT_S`, 2 s). A client that times
+out or fails is counted as a send failure, removed from `ws_clients`, and closed with code 1013
+in a background task. The display reconnects and sends `resync`, so it gets the finals it
+missed from the snapshot. A healthy client is never delayed by more than the timeout. Queued
+per-client delivery is the rejected `async_captions` arm
+([`docs/latency_next_experiments.md`](../latency_next_experiments.md)); do not add it to the default path.
 
 **Display behaviour.** On close, a display keeps its last caption, shows a small offline marker,
 and reconnects after an exponential delay (1 s doubling to 15 s, with jitter). Pages for audience

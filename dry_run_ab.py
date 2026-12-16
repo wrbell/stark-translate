@@ -83,6 +83,7 @@ import websockets
 
 from settings import settings
 from stark_translate.profiles import apply_profile, resolve_profile
+from tools.caption_log import CaptionLog
 from tools.capture_handoff import CaptureHandoff, CaptureTransportSummary
 from tools.final_queue_pressure import FinalQueuePressure
 from tools.isolated_audio import AudioCaptureError
@@ -107,7 +108,6 @@ from tools.pipeline_timing import (
 from tools.preview_candidates import RollingPreview, TranslationCandidate, common_prefix_words
 from tools.replay_client_barrier import ReplayClientBarrier, validate_replay_client_wait
 from tools.source_coverage import SourceCoverage
-from tools.ws_fanout import CaptionLog, Fanout
 
 RUNTIME_PROFILE = resolve_profile(settings.profile)
 _managed_llama_server = None
@@ -171,7 +171,8 @@ _broadcast_sequence = 0
 WS_PING_INTERVAL_S = 20.0
 WS_PING_TIMEOUT_S = 60.0
 _caption_log = CaptionLog()
-_fanout: Fanout | None = None
+SEND_TIMEOUT_S = 2.0
+_close_tasks: set = set()
 _speaker_pending: dict[int, tuple[float, float, str | None]] = {}
 _warmup_future = None
 _translation_active = threading.Event()
@@ -4071,27 +4072,29 @@ def _write_display_record(record):
 async def ws_handler(websocket, path=None):
     """Handle new WebSocket connections."""
     global _ws_total_connections
-    lang_config = {
-        "type": "lang_config",
-        "session_id": SESSION_ID,
-        "source_lang": SOURCE_LANG,
-        "target_lang": TARGET_LANG,
-        "source_label": "Español" if SOURCE_LANG == "es" else "English",
-        "target_label": "English" if SOURCE_LANG == "es" else "Español",
-    }
     if not _latency.async_captions:
         ws_clients.add(websocket)
-        # Queue lang_config first; later broadcasts follow it in order.
-        _get_fanout().add(websocket)
-        _get_fanout().send_to(websocket, lang_config)
     _ws_total_connections += 1
     logger.info("ws_connect clients=%d total_connections=%d", len(ws_clients), _ws_total_connections)
     print(f"  Browser connected ({len(ws_clients)} client(s))")
+    # Send language config so displays can swap their labels
+    try:
+        await websocket.send(
+            json.dumps(
+                {
+                    "type": "lang_config",
+                    "session_id": SESSION_ID,
+                    "source_lang": SOURCE_LANG,
+                    "target_lang": TARGET_LANG,
+                    "source_label": "Español" if SOURCE_LANG == "es" else "English",
+                    "target_label": "English" if SOURCE_LANG == "es" else "Español",
+                }
+            )
+        )
+    except websockets.ConnectionClosed:
+        ws_clients.discard(websocket)
+        return
     if _latency.async_captions:
-        try:
-            await websocket.send(json.dumps(lang_config))
-        except websockets.ConnectionClosed:
-            return
         ws_clients.add(websocket)
     try:
         async for raw in websocket:
@@ -4114,8 +4117,6 @@ async def ws_handler(websocket, path=None):
     finally:
         global _ws_total_disconnections
         ws_clients.discard(websocket)
-        if _fanout is not None:
-            await _fanout.remove(websocket)
         if _caption_delivery is not None:
             await _caption_delivery.remove(websocket)
         _ws_total_disconnections += 1
@@ -4124,15 +4125,28 @@ async def ws_handler(websocket, path=None):
         print(f"  Browser disconnected ({len(ws_clients)} client(s))")
 
 
+def _close_slow_client(client):
+    """Close a dropped client in the background; it reconnects and resyncs."""
+
+    async def close():
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(client.close(code=1013, reason="slow client"), SEND_TIMEOUT_S)
+
+    task = asyncio.create_task(close())
+    _close_tasks.add(task)
+    task.add_done_callback(_close_tasks.discard)
+
+
 async def _send_snapshot(websocket, last_event_id):
     """Answer a display's resync with the finals it missed and the live preview."""
     last = last_event_id if isinstance(last_event_id, int) and not isinstance(last_event_id, bool) else 0
     snapshot = _caption_log.snapshot(max(last, 0), SESSION_ID)
-    if _latency.async_captions:
-        with contextlib.suppress(websockets.ConnectionClosed):
-            await websocket.send(json.dumps(snapshot))
-    else:
-        _get_fanout().send_to(websocket, snapshot)
+    # Direct send in both delivery modes. Snapshot is built and written with no
+    # await between, so it stays ordered ahead of later broadcasts.
+    try:
+        await asyncio.wait_for(websocket.send(json.dumps(snapshot)), SEND_TIMEOUT_S)
+    except (TimeoutError, websockets.ConnectionClosed):
+        pass
 
 
 def _caption_before_send(client, data, started, queue_ms):
@@ -4240,23 +4254,36 @@ async def broadcast(data):
         for client in list(ws_clients):
             _caption_delivery.publish(client, data)
         return
-    # Per-client bounded queues: one slow phone never delays the others.
-    fanout = _get_fanout()
-    for client in list(ws_clients):
-        fanout.add(client)  # no-op for clients that ws_handler already added
-    fanout.publish(data)
+    msg = json.dumps(data)
+    dead = set()
+    clients = list(ws_clients)
+    if data.get("type") == "translation":
+        for client in clients:
+            _caption_before_send(client, data, time.perf_counter(), 0.0)
 
+    async def send(client):
+        # An awaited broadcast can be scheduled before discard but only start
+        # sending afterwards. Already-started sends need the consumer tombstone.
+        if _caption_message_allowed(data):
+            # Healthy clients are unaffected. A stalled client (phone asleep,
+            # Wi-Fi lost) would hold gather() until TCP gives up, so cap each
+            # send. 2 s is longer than a normal LAN send and short enough that
+            # the next caption is not late for everyone else.
+            await asyncio.wait_for(client.send(msg), SEND_TIMEOUT_S)
 
-def _get_fanout() -> Fanout:
-    global _fanout
-    if _fanout is None:
-        _fanout = Fanout(
-            before_send=_caption_before_send,
-            allow_message=_caption_message_allowed,
-            on_close=_caption_failed,
-            on_drop=lambda client, kind: _latency_event(f"ws_queue_dropped_{kind}"),
-        )
-    return _fanout
+    results = await asyncio.gather(*[send(client) for client in clients], return_exceptions=True)
+    for client, result in zip(clients, results):
+        if isinstance(result, Exception):
+            global _ws_send_failures
+            _ws_send_failures += 1
+            logger.warning("ws_send_failure: %s", result)
+            print(f"  [ws] Send failed: {result}")
+            dead.add(client)
+            _close_slow_client(client)
+    ws_clients.difference_update(dead)
+    ok = len(clients) - len(dead)
+    if ok > 0:
+        print(f"  [ws] Sent to {ok} client(s)")
 
 
 def _caption_message_allowed(data):

@@ -137,13 +137,7 @@ def test_final_caption_and_display_ack_share_source_sample_bounds(monkeypatch):
     monkeypatch.setattr(pipeline, "ws_clients", {client})
     monkeypatch.setattr(pipeline, "_chunk_timings", {3: timing})
     monkeypatch.setattr(pipeline, "_render_tracker", tracker)
-    monkeypatch.setattr(pipeline, "_fanout", None)
-
-    async def publish_and_drain():
-        await pipeline.broadcast({"type": "translation", "stage": "complete", "chunk_id": 3})
-        await asyncio.sleep(0.01)  # the per-client writer task sends after broadcast returns
-
-    asyncio.run(publish_and_drain())
+    asyncio.run(pipeline.broadcast({"type": "translation", "stage": "complete", "chunk_id": 3}))
     assert sent[0]["sample_start"] == 100 and sent[0]["sample_end"] == 16100
     import time
 

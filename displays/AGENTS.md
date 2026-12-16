@@ -23,7 +23,7 @@
 `lang_config`, `translation` (`stage: partial|complete`), `translation_start`,
 `translation_stream`, `utterance_discarded`, `speaker_update`, `music_hold`, `rolling_stats`, `text`,
 `snapshot` (reply to a client `resync`; see the reference guide). Every broadcast also has an integer `seq`;
-displays drop events whose `seq` they already showed. A final is never dropped from a client queue.
+displays drop events whose `seq` they already showed. Broadcast stays awaited with a per-client send timeout; a slow client is closed (1013) and resyncs. Queued per-client delivery is the rejected `async_captions` arm.
 Every broadcast has `session_id` and an opaque, session-scoped `event_id`; finals also carry
 provenance (`session_kind` live/replay/synthetic, `audio_source`, input hash) and schema 2 sample
 metadata.

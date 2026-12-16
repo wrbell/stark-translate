@@ -68,13 +68,7 @@ def test_empty_translation_preserves_previous_preview_then_accepts_next(monkeypa
     def records():
         return [json.loads(line) for line in path.read_text().splitlines()]
 
-    monkeypatch.setattr(pipeline, "_fanout", None)  # one fanout per event loop
-
     async def preview():
-        await _preview()
-        await asyncio.sleep(0.01)  # the per-client writer task sends after broadcast returns
-
-    async def _preview():
         await pipeline.process_partial(
             np.full(16000, 0.1, dtype=np.float32),
             7,

@@ -1,10 +1,10 @@
-"""Snapshot, resync and bounded per-client queues for the caption websocket."""
+"""Snapshot, resync and the awaited broadcast with a per-client send timeout."""
 
 import asyncio
 import json
 from unittest.mock import AsyncMock
 
-from tools.ws_fanout import CaptionLog, Fanout
+from tools.caption_log import CaptionLog
 
 
 def final(n, session="s"):
@@ -90,91 +90,64 @@ def test_client_ahead_of_log_gets_reset_snapshot():
     assert snapshot["reset"] is True and len(snapshot["events"]) == 1
 
 
-def test_slow_client_does_not_delay_fast_client():
+def setup_pipeline(monkeypatch, clients, timeout=0.1):
+    import dry_run_ab as d
+
+    monkeypatch.setattr(d, "SESSION_ID", "s")
+    monkeypatch.setattr(d, "_health", None)
+    monkeypatch.setattr(d, "_caption_log", CaptionLog())
+    monkeypatch.setattr(d, "ws_clients", set(clients))
+    monkeypatch.setattr(d, "SEND_TIMEOUT_S", timeout)
+    return d
+
+
+def test_slow_client_is_dropped_and_fast_client_still_gets_the_message(monkeypatch):
+    slow, fast = FakeClient(blocked=True), FakeClient()
+    d = setup_pipeline(monkeypatch, [slow, fast])
+
     async def run():
-        fanout = Fanout(maxsize=8, send_timeout=30)
-        slow, fast = FakeClient(blocked=True), FakeClient()
-        fanout.add(slow)
-        fanout.add(fast)
-        for n in range(1, 4):
-            fanout.publish(final(n))
+        started = asyncio.get_running_loop().time()
+        await d.broadcast(final(1))
+        assert asyncio.get_running_loop().time() - started < 1.0
         await settle()
-        assert [m["chunk_id"] for m in fast.sent] == [1, 2, 3]
-        assert slow.sent == []
-        await fanout.aclose()
-
-    asyncio.run(run())
-
-
-def test_full_queue_drops_oldest_preview_never_a_final():
-    async def run():
-        drops = []
-        fanout = Fanout(maxsize=4, send_timeout=30, on_drop=lambda c, k: drops.append(k))
-        client = FakeClient(blocked=True)
-        fanout.add(client)
-        fanout.publish(final(0))  # taken by the writer, which then blocks
-        await settle()
-        for message in (preview(1), final(2), preview(3), final(4)):
-            fanout.publish(message)  # queue now full
-        fanout.publish(final(5))  # evicts preview 1
-        fanout.publish(final(6))  # evicts preview 3
-        assert drops == ["preview", "preview"]
-        client.gate.set()
-        await settle()
-        assert [m["chunk_id"] for m in client.sent] == [0, 2, 4, 5, 6]
-        assert all(m["stage"] == "complete" for m in client.sent)
-        await fanout.aclose()
-
-    asyncio.run(run())
-
-
-def test_preview_is_dropped_when_queue_holds_only_finals():
-    async def run():
-        fanout = Fanout(maxsize=2, send_timeout=30)
-        client = FakeClient(blocked=True)
-        fanout.add(client)
-        fanout.publish(final(0))
-        await settle()
-        fanout.publish(final(1))
-        fanout.publish(final(2))
-        fanout.publish(preview(3))  # no preview to evict: new preview is dropped
-        client.gate.set()
-        await settle()
-        assert [m["chunk_id"] for m in client.sent] == [0, 1, 2]
-        await fanout.aclose()
-
-    asyncio.run(run())
-
-
-def test_final_overflow_closes_only_the_slow_client():
-    async def run():
-        closed = []
-        fanout = Fanout(maxsize=2, send_timeout=30, on_close=lambda c, e: closed.append(c))
-        slow, fast = FakeClient(blocked=True), FakeClient()
-        fanout.add(slow)
-        fanout.add(fast)
-        for n in range(1, 6):
-            fanout.publish(final(n))
-            await settle()
-        assert closed == [slow]
+        assert [m["chunk_id"] for m in fast.sent] == [1]
+        assert d.ws_clients == {fast}
         slow.close.assert_awaited()
         assert slow.close.await_args.kwargs["code"] == 1013
         fast.close.assert_not_awaited()
-        assert [m["chunk_id"] for m in fast.sent] == [1, 2, 3, 4, 5]
-        await fanout.aclose()
 
     asyncio.run(run())
 
 
-def test_send_timeout_closes_a_stuck_client():
+def test_dropped_client_gets_no_partial_state_and_resyncs_to_missed_finals(monkeypatch):
+    slow = FakeClient(blocked=True)
+    d = setup_pipeline(monkeypatch, [slow])
+
     async def run():
-        closed = []
-        fanout = Fanout(send_timeout=0.05, on_close=lambda c, e: closed.append(c))
-        stuck = FakeClient(blocked=True)
-        fanout.add(stuck)
-        fanout.publish(final(1))
-        await asyncio.sleep(0.2)
-        assert closed == [stuck]
+        await d.broadcast(final(1))
+        await d.broadcast(final(2))  # slow is gone: nothing is sent to it
+        assert slow.sent == []
+        back = FakeClient()  # the display reconnects
+        await d._send_snapshot(back, 0)
+        assert [e["chunk_id"] for e in back.sent[0]["events"]] == [1, 2]
+        again = FakeClient()
+        await d._send_snapshot(again, back.sent[0]["events"][0]["seq"])
+        assert [e["chunk_id"] for e in again.sent[0]["events"]] == [2]
+
+    asyncio.run(run())
+
+
+def test_healthy_clients_receive_messages_in_publish_order(monkeypatch):
+    clients = [FakeClient(), FakeClient()]
+    d = setup_pipeline(monkeypatch, clients)
+
+    async def run():
+        for n in range(1, 6):
+            await d.broadcast(final(n))
+            await d.broadcast(preview(n + 10))
+        for client in clients:
+            assert [m["chunk_id"] for m in client.sent] == [1, 11, 2, 12, 3, 13, 4, 14, 5, 15]
+            assert [m["seq"] for m in client.sent] == list(range(1, 11))
 
     asyncio.run(run())
 
@@ -186,7 +159,6 @@ def test_old_format_client_still_receives_captions_through_the_server(monkeypatc
     async def run():
         monkeypatch.setattr(d, "SESSION_ID", "s")
         monkeypatch.setattr(d, "_health", None)
-        monkeypatch.setattr(d, "_fanout", None)
         monkeypatch.setattr(d, "_caption_log", CaptionLog())
         monkeypatch.setattr(d, "ws_clients", set())
         old = ScriptedClient()
@@ -208,7 +180,6 @@ def test_resync_message_sends_snapshot_to_that_client(monkeypatch):
     async def run():
         monkeypatch.setattr(d, "SESSION_ID", "s")
         monkeypatch.setattr(d, "_health", None)
-        monkeypatch.setattr(d, "_fanout", None)
         monkeypatch.setattr(d, "_caption_log", CaptionLog())
         monkeypatch.setattr(d, "ws_clients", set())
         for n in range(1, 4):
