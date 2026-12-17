@@ -1080,7 +1080,7 @@
         "docs/evaluation/research_20261208/B-refactor.md"
       ],
       "acceptance": "dry_run_ab.py is a thin entry point; llama.cpp selection lives in engines/factory.py; each step merged on a paired identity screen.",
-      "notes": "6,527 lines at 624ea3d. Steps near 100 lines each.",
+      "notes": "6,527 lines at 624ea3d. Steps near 100 lines each. Broadcast counters use SessionState; the identity screen remains pending.",
       "next_action": "Start with a SessionState dataclass (no behaviour change)."
     },
     {

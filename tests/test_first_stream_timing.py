@@ -51,7 +51,7 @@ def test_broadcaster_through_actual_delivery_registers_first_batch_only(monkeypa
     monkeypatch.setattr(pipeline, "_chunk_timings", {1: ChunkTiming(utterance_id=17, speech_end=19)})
     monkeypatch.setattr(pipeline, "_latency", replace(LatencyExperiments(), async_captions=queued))
     monkeypatch.setattr(pipeline, "_caption_delivery", None)
-    monkeypatch.setattr(pipeline, "_broadcast_sequence", 0)
+    monkeypatch.setattr(pipeline, "_session_state", pipeline.SessionState())
     monkeypatch.setattr(pipeline.time, "perf_counter", lambda: 20)
 
     async def run():

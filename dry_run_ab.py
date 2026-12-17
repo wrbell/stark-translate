@@ -128,6 +128,8 @@ if _console_handler is None:
     _console_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S"))
     logger.addHandler(_console_handler)
 
+from pipeline.session_state import SessionState
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -167,7 +169,7 @@ _SESSION_CLOCK_ORIGIN = time.perf_counter()
 _utterance_timings: dict[int, ChunkTiming] = {}
 _chunk_timings: dict[int, ChunkTiming] = {}
 _render_tracker = RenderTracker()
-_broadcast_sequence = 0
+_session_state = SessionState()
 _speaker_pending: dict[int, tuple[float, float, str | None]] = {}
 _warmup_future = None
 _translation_active = threading.Event()
@@ -4030,11 +4032,6 @@ async def process_final(audio_data, finalized_utterance_id=None):
 # ---------------------------------------------------------------------------
 
 
-_ws_total_connections = 0
-_ws_total_disconnections = 0
-_ws_send_failures = 0
-
-
 def _session_provenance():
     source = os.environ.get("STARK_AUDIO_SOURCE", "mic")
     kind = (
@@ -4066,11 +4063,10 @@ def _write_display_record(record):
 
 async def ws_handler(websocket, path=None):
     """Handle new WebSocket connections."""
-    global _ws_total_connections
     if not _latency.async_captions:
         ws_clients.add(websocket)
-    _ws_total_connections += 1
-    logger.info("ws_connect clients=%d total_connections=%d", len(ws_clients), _ws_total_connections)
+    _session_state.ws_total_connections += 1
+    logger.info("ws_connect clients=%d total_connections=%d", len(ws_clients), _session_state.ws_total_connections)
     print(f"  Browser connected ({len(ws_clients)} client(s))")
     # Send language config so displays can swap their labels
     try:
@@ -4107,13 +4103,14 @@ async def ws_handler(websocket, path=None):
     except websockets.ConnectionClosed:
         pass
     finally:
-        global _ws_total_disconnections
         ws_clients.discard(websocket)
         if _caption_delivery is not None:
             await _caption_delivery.remove(websocket)
-        _ws_total_disconnections += 1
+        _session_state.ws_total_disconnections += 1
         _render_tracker.disconnect(websocket)
-        logger.info("ws_disconnect clients=%d total_disconnections=%d", len(ws_clients), _ws_total_disconnections)
+        logger.info(
+            "ws_disconnect clients=%d total_disconnections=%d", len(ws_clients), _session_state.ws_total_disconnections
+        )
         print(f"  Browser disconnected ({len(ws_clients)} client(s))")
 
 
@@ -4176,8 +4173,7 @@ def _caption_before_send(client, data, started, queue_ms):
 
 
 def _caption_failed(client, error):
-    global _ws_send_failures
-    _ws_send_failures += 1
+    _session_state.ws_send_failures += 1
     ws_clients.discard(client)
     _render_tracker.disconnect(client)
     logger.warning("caption_client_failed: %s", error)
@@ -4195,12 +4191,12 @@ async def broadcast(data):
     if not ws_clients:
         print("  [ws] No clients connected, skipping broadcast")
         return
-    global _broadcast_sequence, _caption_delivery
+    global _caption_delivery
     # Add the correlation id to the producer record too, so diagnostics can
     # be joined to acknowledgments. Never add post-send durations to payload.
     if "event_id" not in data:
-        _broadcast_sequence += 1
-        data["event_id"] = f"{SESSION_ID}:{_broadcast_sequence}"
+        _session_state.broadcast_sequence += 1
+        data["event_id"] = f"{SESSION_ID}:{_session_state.broadcast_sequence}"
     cid = data.get("chunk_id")
     timing = _chunk_timings.get(cid) if data.get("stage") != "partial" else None
     if timing is not None:
@@ -4236,8 +4232,7 @@ async def broadcast(data):
     results = await asyncio.gather(*[send(client) for client in clients], return_exceptions=True)
     for client, result in zip(clients, results):
         if isinstance(result, Exception):
-            global _ws_send_failures
-            _ws_send_failures += 1
+            _session_state.ws_send_failures += 1
             logger.warning("ws_send_failure: %s", result)
             print(f"  [ws] Send failed: {result}")
             dead.add(client)
@@ -4768,9 +4763,9 @@ def print_summary():
             "chunks_empty_stt": _chunks_empty_stt,
             "chunks_hallucination": _chunks_hallucination,
             "chunks_dedup": _chunks_dedup,
-            "ws_total_connections": _ws_total_connections,
-            "ws_total_disconnections": _ws_total_disconnections,
-            "ws_send_failures": _ws_send_failures,
+            "ws_total_connections": _session_state.ws_total_connections,
+            "ws_total_disconnections": _session_state.ws_total_disconnections,
+            "ws_send_failures": _session_state.ws_send_failures,
             "latency_experiment_counters": _experiment_snapshot(),
             "latency_experiment_configuration": _latency.as_dict(),
             "latency_trace": _latency_trace.snapshot(),
@@ -4827,7 +4822,7 @@ def print_summary():
 
     # WebSocket stats
     print(
-        f"  WS stats:    connections={_ws_total_connections} disconnections={_ws_total_disconnections} send_failures={_ws_send_failures}"
+        f"  WS stats:    connections={_session_state.ws_total_connections} disconnections={_session_state.ws_total_disconnections} send_failures={_session_state.ws_send_failures}"
     )
 
 

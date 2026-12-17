@@ -261,7 +261,7 @@ See [`current_architecture.md`](./current_architecture.md) and [`mac_implementat
 - **Depends on:** `deps-mlx-group`
 - **Sources:** `docs/evaluation/research_20261208/B-refactor.md`
 - **Acceptance:** dry_run_ab.py is a thin entry point; llama.cpp selection lives in engines/factory.py; each step merged on a paired identity screen.
-- **Notes:** 6,527 lines at 624ea3d. Steps near 100 lines each.
+- **Notes:** 6,527 lines at 624ea3d. Steps near 100 lines each. Broadcast counters use SessionState; the identity screen remains pending.
 - **Next action:** Start with a SessionState dataclass (no behaviour change).
 
 ### `soak-2h-replay` — 2 h replay soak with memory and loop-lag telemetry and fault injection

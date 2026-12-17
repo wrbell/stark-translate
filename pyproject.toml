@@ -133,7 +133,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["stark_translate", "operator_app", "engines", "tools", "features"]
+packages = ["stark_translate", "operator_app", "engines", "tools", "features", "pipeline"]
 exclude = ["/tools/roundtrip_output/**", "/tools/roundtrip_texts/**"]
 
 [tool.hatch.build.targets.wheel.force-include]
@@ -152,6 +152,7 @@ exclude = ["/tools/roundtrip_output/**", "/tools/roundtrip_texts/**"]
 [tool.hatch.build.targets.sdist]
 include = [
     "stark_translate",
+    "pipeline",
     "launchd",
     "docs",
     "LICENSE",
