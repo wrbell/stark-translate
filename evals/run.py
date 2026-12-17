@@ -342,6 +342,11 @@ def main(argv=None):
     ap.add_argument("--term-results")
     ap.add_argument("--terms-system", help="term-suite outputs of the system (JSONL id, hyp)")
     ap.add_argument("--terms-control", help="term-suite outputs of the control (JSONL id, hyp)")
+    ap.add_argument(
+        "--term-subset",
+        choices=("smoke", "full"),
+        help="term items to score; default from the tier (use smoke when only the smoke subset was generated)",
+    )
     ap.add_argument("--terms-items", help="term items JSONL (default: $STARK_EVAL_DATA/terms/terms.jsonl)")
     ap.add_argument("--terms-judge", action="store_true", help="let hydrogen judge unsure term items")
     ap.add_argument("--judge-verdict")
@@ -373,8 +378,9 @@ def main(argv=None):
             a.terms_items,
             a.terms_system,
             a.terms_control,
-            cfg.get("term_subset", "full"),
+            a.term_subset or cfg.get("term_subset", "full"),
             terms.hydrogen_judge() if a.terms_judge else None,
+            exclude_splits=() if a.tier == "release" else ("test",),  # screens never score test items
         )
         term_results = term_report["gate"]
     report = run_eval(
