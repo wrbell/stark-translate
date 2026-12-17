@@ -1,0 +1,115 @@
+"""Tests for evals/gen_mt.py. The engine is a fake: no server and no model."""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from evals import gen_mt, schema
+
+
+class FakeEngine:
+    def __init__(self, fail_on=()):
+        self.calls = []
+        self.fail_on = fail_on
+
+    def translate(self, text, *, source_lang="en", target_lang="es"):
+        self.calls.append((text, source_lang, target_lang))
+        if text in self.fail_on:
+            raise RuntimeError("boom")
+        return SimpleNamespace(text=f"[{target_lang}] {text}", latency_ms=1.0)
+
+
+def _write(path, rows):
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+def _items():
+    return [
+        {"id": "a", "stratum": "x", "src": "Hello", "refs": ["Hola"], "lang_pair": "en-es", "group": "g1"},
+        {
+            "id": "b",
+            "stratum": "x",
+            "src": "Dios es amor",
+            "refs": ["God is love"],
+            "lang_pair": "es-en",
+            "group": "g1",
+        },
+    ]
+
+
+def test_read_items_set_and_terms(tmp_path):
+    _write(tmp_path / "set.jsonl", _items())
+    items = gen_mt.read_items(tmp_path / "set.jsonl")
+    assert [i["lang_pair"] for i in items] == ["en-es", "es-en"]
+    terms = [
+        {"id": "t1", "src": "s1", "dir": "en-es", "split": "dev", "smoke": True},
+        {"id": "t2", "src": "s2", "dir": "en-es", "split": "test", "smoke": True},
+        {"id": "t3", "src": "s3", "dir": "es-en", "split": None, "smoke": False},
+    ]
+    _write(tmp_path / "terms.jsonl", terms)
+    assert [i["id"] for i in gen_mt.read_items(tmp_path / "terms.jsonl")] == ["t1", "t3"]  # test split dropped
+    assert [i["id"] for i in gen_mt.read_items(tmp_path / "terms.jsonl", only_smoke=True)] == ["t1"]
+    assert [i["id"] for i in gen_mt.read_items(tmp_path / "terms.jsonl", lang_pair="es-en")] == ["t3"]
+
+
+def test_read_items_rejects_bad_pair(tmp_path):
+    _write(tmp_path / "bad.jsonl", [{"id": "x", "src": "s", "dir": "fr-en"}])
+    with pytest.raises(ValueError):
+        gen_mt.read_items(tmp_path / "bad.jsonl")
+
+
+def test_generate_writes_schema_output_and_directions(tmp_path):
+    eng = FakeEngine()
+    ticks = iter(x * 0.01 for x in range(100))
+    out = tmp_path / "o.jsonl"
+    st = gen_mt.generate(eng, _as_items(_items()), out, warmup=False, now=lambda: next(ticks))
+    assert eng.calls == [("Hello", "en", "es"), ("Dios es amor", "es", "en")]
+    hyps = schema.load_outputs(out)  # the output is valid for evals.run
+    assert hyps == {"a": "[es] Hello", "b": "[en] Dios es amor"}
+    assert st["n"] == 2 and st["errors"] == 0 and st["latency_ms_p50"] == pytest.approx(10.0)
+
+
+def _as_items(rows):
+    return [{"id": r["id"], "src": r["src"], "lang_pair": r["lang_pair"]} for r in rows]
+
+
+def test_generate_resumes_and_records_errors(tmp_path):
+    out = tmp_path / "o.jsonl"
+    items = _as_items(_items())
+    eng = FakeEngine(fail_on=("Dios es amor",))
+    st = gen_mt.generate(eng, items, out, warmup=False)
+    assert st["errors"] == 1 and st["empty"] == 1
+    eng2 = FakeEngine()
+    st2 = gen_mt.generate(eng2, items, out, warmup=False)
+    assert eng2.calls == []  # both ids already in the file
+    assert st2["n"] == 2
+    assert len(out.read_text().splitlines()) == 2
+
+
+def test_warmup_is_not_written(tmp_path):
+    eng = FakeEngine()
+    gen_mt.generate(eng, _as_items(_items())[:1], tmp_path / "o.jsonl", warmup=True)
+    assert len(eng.calls) == len(gen_mt.WARMUP) + 1
+    assert len((tmp_path / "o.jsonl").read_text().splitlines()) == 1
+
+
+def test_percentile_and_sha_cache(tmp_path):
+    assert gen_mt.percentile([1, 2, 3, 4], 50) == 2.5
+    assert gen_mt.percentile([], 50) is None
+    f = tmp_path / "m.gguf"
+    f.write_bytes(b"abc")
+    cache = tmp_path / "c.json"
+    h = gen_mt.sha256_file(f, cache)
+    assert h == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert json.loads(cache.read_text())  # cached
+    assert gen_mt.sha256_file(f, cache) == h
+
+
+def test_vram_sampler_reports_peak_above_baseline():
+    vals = iter([1000, 1000, 5120, 3000, 3000, 3000, 3000, 3000])
+    with gen_mt.VramSampler(interval=0.001, probe=lambda: next(vals, 3000)) as s:
+        import time
+
+        time.sleep(0.05)
+    assert s.peak_gb == pytest.approx((5120 - 1000) / 1024, abs=1e-3)

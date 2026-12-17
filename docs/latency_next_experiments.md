@@ -75,3 +75,20 @@ runs; truncated traces undercount overlap, and overlap alone is not causation.
 Clip preparation accepts `--prepare --source NAME.wav --clip-key KEY` to write a
 single-entry `manifest_KEY.json`. Keys allow letters, digits, `_`, and `-`.
 The Spanish fixture retains its zero-offset special case.
+
+## Eval v2 re-baseline of the MT artifacts (2026-12-16)
+
+Report: [`evaluation/eval_v2/rebaseline_20261216.md`](evaluation/eval_v2/rebaseline_20261216.md).
+Evidence only. No arm was re-run as a confirmation and no default changes. The 17 existing
+MT artifacts were re-scored on the Eval v2 `dev` sets (MetricX-24 XL, COMET-22, chrF++, term suite,
+pairwise judges). XCOMET-XL and CometKiwi are not available, so no gate is complete.
+
+Ranking changes against the 8-sentence canary (MetricX-24 XL ref, `mt_sermon_en_es` and `mt_scripture`):
+
+- 12B QAT is clearly first (+0.62 MetricX points, judges 0.71 and 0.73) at 1.93 times the control p50.
+- The spike model is second on sermons (+0.39) and the judges prefer it a little; the canary had rejected it.
+- E4B Q4_K_M imatrix and IQ4_XS imatrix are not worse than Q4_K_M; imatrix is a little better.
+  IQ4_XS is not significantly different from Q4_K_M. The old IQ4_XS and imatrix rejections used the canary.
+- v1, v1.1 and v2-cpo rank last among the E4B arms; v2-cpo loses to the control with both judges.
+- The 1.2.0 pin jump is not different in quality (chrF +0.36, judges 0.50), with p50 -4 % and 0.44 GB less VRAM.
+- The term suite is not saturated (weakest arm 85 to 90 %). The ambiguity set separates the arms.
