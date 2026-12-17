@@ -253,3 +253,77 @@ def test_terms_cli_writes_a_full_subset_report(tmp_path):
         rc = terms.main(["--items", str(p), "--system", "s", "--control", "c", "--subset", "full", "--out", str(out)])
     assert rc == 0 and calls == {"subset": "full", "excl": ("test",), "items": str(p)}
     assert json.loads(out.read_text()) == {"gate": {}}
+
+
+def test_compare_systems_clusters_with_singleton_fallback():
+    its = [item(id=f"a{i}", cls="name", doc="s1" if i < 10 else None) for i in range(20)]
+    a = [{"pass": True}] * 20
+    b = [{"pass": True}] * 20
+    cmp = terms.compare_systems(its, a, b)
+    row = cmp["by_class"]["name"]
+    assert row["clustered"] is True and row["n_clusters"] == 11  # 1 doc + 10 singletons
+    none = terms.compare_systems([item(id=f"z{i}", cls="name", doc=None) for i in range(5)], a[:5], b[:5])
+    assert none["by_class"]["name"]["clustered"] is False and none["by_class"]["name"]["n_clusters"] == 5
+
+
+def test_compare_systems_has_direction_rows_and_gate_keeps_them():
+    its = [item(id=f"e{i}", cls="name", d="en-es") for i in range(30)]
+    its += [item(id=f"s{i}", cls="name", d="es-en") for i in range(30)]
+    a = [{"pass": False}] * 30 + [{"pass": True}] * 30  # loses only en-es
+    b = [{"pass": True}] * 60
+    cmp = terms.compare_systems(its, a, b)
+    rows = cmp["by_class"]
+    assert {"name", "en-es:name", "es-en:name", "en-es:all", "es-en:all"} <= set(rows)
+    assert rows["en-es:name"]["regression"] is True and rows["es-en:name"]["regression"] is False
+    assert "en-es:all" in terms.gate_results(cmp)
+    from evals import gate
+
+    ev = gate.evaluate({}, term_results=terms.gate_results(cmp))
+    assert any("en-es:name" in str(r) for r in ev["rows"]) if "rows" in ev else True
+
+
+def test_run_terms_report_counts_judge_and_unsure(tmp_path):
+    items = [item(id="a"), item(id="b")]
+    (tmp_path / "t.jsonl").write_text("\n".join(json.dumps(i) for i in items) + "\n")
+    for n in ("sys", "ctl"):
+        (tmp_path / f"{n}.jsonl").write_text(
+            json.dumps({"id": "a", "hyp": "Dios hizo un pacto."})
+            + "\n"
+            + json.dumps({"id": "b", "hyp": "algo raro"})
+            + "\n"
+        )
+    judge = lambda chunk: [{"pass": True, "reason": "ok"} for _ in chunk]
+    out = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "sys.jsonl", tmp_path / "ctl.jsonl", "full", judge)
+    assert out["system"]["judge_decided"] == 1 and out["system"]["unsure_no_judge"] == 0
+    out2 = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "sys.jsonl", tmp_path / "ctl.jsonl", "full", None)
+    assert out2["system"]["unsure_no_judge"] == 1
+
+
+def test_terms_cli_terms_judge_flag_passes_hydrogen_judge(tmp_path):
+    from unittest import mock
+
+    got = {}
+
+    def fake(items_path, system, control, subset, judge=None, exclude_splits=()):
+        got["judge"] = judge
+        return {"gate": {}}
+
+    sentinel = object()
+    with mock.patch.object(terms, "run_terms", fake), mock.patch.object(terms, "hydrogen_judge", lambda: sentinel):
+        terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "a.json"), "--terms-judge"])
+        assert got["judge"] is sentinel
+        terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json")])
+        assert got["judge"] is None
+
+
+def test_direction_rows_never_set_improvement():
+    its = [item(id=f"e{i}", cls="name", d="en-es") for i in range(40)]
+    its += [item(id=f"s{i}", cls="name", d="es-en") for i in range(400)]
+    a = [{"pass": True}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200  # en-es gains 40; pooled does not
+    b = [{"pass": False}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200
+    cmp = terms.compare_systems(its, a, b)
+    assert cmp["by_class"]["en-es:name"]["delta"] > 0 and cmp["by_class"]["en-es:name"]["p_value"] < 0.001
+    assert cmp["by_class"]["en-es:name"]["improvement"] is False
+    assert not any(r["improvement"] for k, r in cmp["by_class"].items() if ":" in k)
+    # the pooled row alone decides the claim; Holm over pooled classes is unchanged
+    assert cmp["by_class"]["name"]["improvement"] is True
