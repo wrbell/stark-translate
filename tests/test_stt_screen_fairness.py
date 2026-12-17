@@ -63,3 +63,31 @@ def test_script_default_stride_is_one_and_includes_common_voice_dev():
     text = SCRIPT.read_text()
     assert 'STRIDE="${STRIDE:-1}"' in text
     assert "common_voice_dev.jsonl" in text
+
+
+def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, monkeypatch):  # noqa: F811
+    data = tmp_path / "s.jsonl"
+    _write_set(data, [{"id": f"r{i}", "audio": w, "ref": "x", "lang": "en"} for i, w in enumerate(wavs)])
+    monkeypatch.setattr("evals.stt_candidates.get_candidate", lambda name: FakeCandidate())
+
+    order = []
+
+    class Vram:
+        def __init__(self, name, peak):
+            self.name, self.peak, self.result = name, peak, {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            order.append(self.name)
+            self.result = {"max_mib": self.peak}
+
+    made = iter([Vram("outer", 9000), Vram("inner", 5000)])
+    monkeypatch.setattr(run_stt_screen, "VramPeak", lambda: next(made))
+    out = tmp_path / "o"
+    argv = ["--candidate", "f", "--set", str(data), "--out", str(out), "--device", "cpu", "--latency-n", "3"]
+    assert run_stt_screen.main(argv) == 0
+    s = json.loads((out / "f__s.summary.json").read_text())
+    assert s["vram"]["max_mib"] == 9000 and s["latency_b1"]["vram"]["max_mib"] == 5000
+    assert order == ["inner", "outer"]
