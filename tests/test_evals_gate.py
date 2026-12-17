@@ -1,0 +1,167 @@
+"""Eval v2 automatic gate: DESIGN.md 'Automatic default gate' (guardrails, promotion claim)."""
+
+import pytest
+
+from evals import gate, run, terms
+
+CFG = {"require_term_suite": False, "require_judge": False}
+HOLD = {"delta": 0.0, "lower_1s": 0.0, "p_value": 0.9}
+
+
+def res(**metrics):
+    """results dict; each kwarg is the `overall` dict (deltas are improvement-positive)."""
+    return {k.replace("_", "-"): {"overall": {"delta": 0.0, "lower_1s": 0.0, "p_value": 0.9, "p_holm": 0.9} | v}
+            for k, v in metrics.items()}  # fmt: skip
+
+
+def verdict(results=None, terms_=None, judge=None, **kw):
+    return run.gate_verdict(res() if results is None else results, CFG, terms_, judge, **kw)
+
+
+def names(g, ok):
+    return [r["name"] for r in g["guardrails"] if r["pass"] is ok]
+
+
+# ---- guardrails at the margin edge
+@pytest.mark.parametrize(("metric", "edge"), [("metricx_xl_ref", -0.3), ("metricx_xl_qe", -0.3), ("xcomet_xl", -0.01)])
+def test_mt_margin_edge(metric, edge):
+    # metricx is lower-is-better: improvement-positive lower bound -0.3 means candidate-control upper bound +0.3
+    assert verdict(res(**{metric: {"lower_1s": edge}}))["verdict"] != "fail"
+    g = verdict(res(**{metric: {"lower_1s": edge - 1e-4}}))
+    assert g["verdict"] == "fail" and metric.replace("_", "-") in g["reasons"][0]
+
+
+def test_metricx_row_reports_upper_bound_in_design_terms():
+    row = verdict(res(metricx_xl_ref={"lower_1s": -0.25}))["guardrails"][0]
+    assert row["bound"] == pytest.approx(0.25) and row["margin"] == 0.3 and row["pass"] is True
+
+
+@pytest.mark.parametrize("cls", ["doctrine", "ambiguity_set"])
+def test_term_margin_edge(cls):
+    assert verdict(terms_={cls: {"lower_bound_1s": -0.02, "n": 100}})["verdict"] != "fail"
+    g = verdict(terms_={cls: {"lower_bound_1s": -0.0201, "n": 100}})
+    assert g["verdict"] == "fail" and cls in g["reasons"][0]
+
+
+def test_small_term_class_is_flagged_not_hidden():
+    g = verdict(terms_={"name": {"lower_bound_1s": -0.15, "n": 12, "delta": -0.08}})
+    row = next(r for r in g["guardrails"] if "name" in r["name"])
+    assert row["pass"] is False and "n=12" in row["note"]
+
+
+def pw(low):
+    s = {"win_rate": 0.5, "ci_low": low, "ci_high": 0.7}
+    return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise",
+            "report": {"judges": {"hydrogen": s, "neon-high": s | {"ci_low": 0.6}}}}  # fmt: skip
+
+
+def test_pairwise_edge_each_judge_separately(cal_ok):
+    kw = {}
+    assert verdict(judge=pw(0.45), **kw)["verdict"] != "fail"
+    g = verdict(judge=pw(0.449), **kw)
+    assert g["verdict"] == "fail" and "hydrogen" in g["reasons"][0]
+
+
+@pytest.fixture
+def cal_ok(monkeypatch):
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: [])
+
+
+def mqm(upper):
+    return {"verdict": "pass", "judges": ["hydrogen"], "mode": "mqm",
+            "report": {"judges": {"hydrogen": {"delta": {"delta": 0.1, "upper": upper}}}}}  # fmt: skip
+
+
+def test_mqm_edge_only_when_present(cal_ok):
+    assert [r for r in verdict()["guardrails"] if "mqm" in r["name"]] == []
+    g = run.gate_verdict(res(), CFG, None, mqm(0.51))
+    assert any("mqm" in r["name"] and r["pass"] is False for r in g["guardrails"])
+
+
+def test_monitor_edge():
+    mon = lambda d: {"system": {"empty": 0.01 + d}, "control": {"empty": 0.01}}
+    assert verdict(monitors=mon(0.005))["verdict"] != "fail"
+    g = verdict(monitors=mon(0.0051))
+    assert g["verdict"] == "fail" and "empty" in g["reasons"][0]
+
+
+# ---- no Holm on guardrails; no margin means report only
+def test_guardrail_ignores_holm():
+    # p_holm is far from significant, yet the bound is outside the margin: the gate must still fail
+    bad = res(xcomet_xl={"lower_1s": -0.05, "p_holm": 1.0, "p_value": 0.4})
+    assert verdict(bad)["verdict"] == "fail"
+
+
+def test_chrf_bleu_comet22_kiwi_are_report_only():
+    awful = {"delta": -9.0, "lower_1s": -9.0, "p_value": 1e-9, "p_holm": 1e-9}
+    r = res(chrf=awful, bleu=awful, comet22=awful, cometkiwi=awful)
+    g = verdict(r)
+    assert g["verdict"] != "fail" and g["reasons"] == []
+    assert set(g["report_only"]) == {"chrf", "bleu", "comet22", "cometkiwi"}
+    assert all(not any(m in x["name"] for m in g["report_only"]) for x in g["guardrails"])
+
+
+# ---- promotion claim
+def test_verdict_names():
+    assert verdict(res(metricx_xl_ref={"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}))["verdict"] == "pass"
+    assert verdict(res(metricx_xl_ref={"delta": 0.0, "lower_1s": -0.1}))["verdict"] == "no-promotion"
+    assert verdict(res(xcomet_xl={"lower_1s": -0.5}))["verdict"] == "fail"
+    assert run.gate_verdict(res(), {"require_term_suite": True, "require_judge": False})["verdict"] == "incomplete"
+
+
+def test_claim_holm_across_claimed_metrics_only():
+    g = lambda *p: verdict(res(metricx_xl_ref={"delta": 1, "lower_1s": 0.1, "p_value": p[0]},
+                               xcomet_xl={"delta": 0.1, "lower_1s": 0.0, "p_value": p[1]}))["verdict"]  # fmt: skip
+    assert g(0.03, 0.04) == "no-promotion"  # Holm: 0.06, 0.06
+    assert g(0.01, 0.04) == "pass"  # Holm: 0.02, 0.04
+
+
+def test_claim_from_terms_judge_and_latency(cal_ok):
+    assert verdict(terms_={"doctrine": {"lower_bound_1s": 0.01, "improvement": True, "n": 50}})["verdict"] == "pass"
+    assert verdict(judge=pw(0.45) | {"report": {"judges": {"hydrogen": {"win_rate": 0.7, "ci_low": 0.55}}}})["verdict"] == "pass"  # fmt: skip
+    cfg = CFG | {"budgets": {"latency_p95_ms": 900, "peak_mem_mb": 9000}}
+    lat = lambda s: {"system": s, "control": {"latency_p95_ms": 800, "peak_mem_mb": 8000}}
+    ok = run.gate_verdict(res(), cfg, None, None, latency=lat({"latency_p95_ms": 680, "peak_mem_mb": 8000}))
+    assert ok["verdict"] == "pass"  # 15 % lower p95
+    small = run.gate_verdict(res(), cfg, None, None, latency=lat({"latency_p95_ms": 700, "peak_mem_mb": 8000}))
+    assert small["verdict"] == "no-promotion"
+    over = run.gate_verdict(res(), cfg, None, None, latency=lat({"latency_p95_ms": 950, "peak_mem_mb": 8000}))
+    assert over["verdict"] == "fail"
+    assert "latency" in run.gate_verdict(res(), cfg, None, None)["missing_inputs"][0]
+
+
+# ---- inputs of the gate
+def test_compare_gives_one_sided_lower_bound():
+    from evals import stats
+
+    segs = [type("S", (), {"group": f"g{i % 5}", "stratum": "a"})() for i in range(40)]
+    a = [0.1 * (i % 7) for i in range(40)]
+    b = [0.1 * (i % 5) for i in range(40)]
+    out = run.compare("mt", ["xcomet-xl"], segs, {"xcomet-xl": (a, True)}, {"xcomet-xl": (b, True)}, 300)
+    want = stats.paired_bootstrap(a, b, 300, 0, groups=[s.group for s in segs], alpha=0.10).ci_low
+    assert out["xcomet-xl"]["overall"]["lower_1s"] == pytest.approx(want)
+
+
+def test_compare_systems_term_margin_rule():
+    its = lambda n, c: [{"id": f"{c}{i}", "cls": c, "doc": f"d{i % 5}", "ambiguity": c == "amb"} for i in range(n)]
+    items = its(100, "big") + its(10, "small") + its(30, "amb")
+    ok = [{"pass": True}] * 140
+    sys_ = [{"pass": i != 0} for i in range(100)] + [{"pass": i != 0} for i in range(10)] + [{"pass": True}] * 30
+    cmp = terms.compare_systems(items, sys_, ok)
+    big, small = cmp["by_class"]["big"], cmp["by_class"]["small"]
+    assert big["n"] == 100 and small["n"] == 10
+    assert small["lower_bound_1s"] < -0.02 and small["regression"] is True  # one loss in ten
+    assert cmp["by_class"]["amb"]["regression"] is False
+    assert cmp["by_class"]["ambiguity_set"]["n"] == 30
+    assert terms.gate_results(cmp)["small"]["lower_bound_1s"] == small["lower_bound_1s"]
+
+
+def test_failure_flags():
+    f = gate.failure_flags
+    assert f("Hello there my friend", "  ", "en-es")["empty"]
+    assert f("a long source sentence about the covenant of grace in Christ", "Dios", "en-es")["truncated"]
+    assert f("x y", "uno dos tres uno dos tres uno dos tres uno dos tres", "en-es")["repeated"]
+    assert f("The word is near you.", "The word is near you and in the heart.", "en-es")["wrong_language"]
+    assert not any(f("The word is near you.", "La palabra está cerca de ti.", "en-es").values())
+    r = gate.failure_rates(["a b", "c d"], ["", "x y"], ["z", "x y"], ["en-es"] * 2)
+    assert r["system"]["empty"] == 0.5 and r["control"]["empty"] == 0.0 and r["n"] == 2

@@ -117,15 +117,17 @@ def _mt_fixture(n=40):
 
 def test_runner_gate_pass_and_fail():
     segs, good, bad = _mt_fixture()
-    cfg = {**TIERS["smoke"], "mt_metrics": ["m_up", "m_down"], "resamples": 300}
+    cfg = {**TIERS["smoke"], "mt_metrics": ["xcomet-xl", "metricx-xl-ref"], "resamples": 300}
     scorers = {
-        "m_up": FakeScorer("m_up", lambda h: 1.0 if h == "good" else 0.0),
-        "m_down": FakeScorer("m_down", lambda h: 2.0 if h == "bad" else 1.0, hib=False),  # lower is better
+        "xcomet-xl": FakeScorer("xcomet-xl", lambda h: 1.0 if h == "good" else 0.0),
+        "metricx-xl-ref": FakeScorer(
+            "metricx-xl-ref", lambda h: 2.0 if h == "bad" else 1.0, hib=False
+        ),  # lower is better
     }
     ok = run.run_eval("mt", "smoke", segs, good, bad, scorers=scorers, tier_cfg=cfg)
     assert ok["gate"]["verdict"] == "pass"
-    assert ok["metrics"]["m_down"]["overall"]["delta"] > 0  # direction normalized
-    assert set(ok["metrics"]["m_up"]["strata"]) == {"bible", "sermon"}
+    assert ok["metrics"]["metricx-xl-ref"]["overall"]["delta"] > 0  # direction normalized
+    assert set(ok["metrics"]["xcomet-xl"]["strata"]) == {"bible", "sermon"}
     worse = run.run_eval("mt", "smoke", segs, bad, good, scorers=scorers, tier_cfg=cfg)
     assert worse["gate"]["verdict"] == "fail"
     assert "# Eval v2 report" in run.render_md(ok)
@@ -133,8 +135,8 @@ def test_runner_gate_pass_and_fail():
 
 def test_gate_term_judge_and_incomplete(tmp_path):
     segs, good, bad = _mt_fixture(20)
-    scorers = {"m": FakeScorer("m", lambda h: 1.0 if h == "good" else 0.0)}
-    cfg = {**TIERS["release"], "mt_metrics": ["m"], "resamples": 200}
+    scorers = {"xcomet-xl": FakeScorer("xcomet-xl", lambda h: 1.0 if h == "good" else 0.0)}
+    cfg = {**TIERS["release"], "mt_metrics": ["xcomet-xl"], "resamples": 200}
     r = run.run_eval("mt", "release", segs, good, bad, scorers=scorers, tier_cfg=cfg)
     assert r["gate"]["verdict"] == "incomplete" and r["gate"]["missing_inputs"] == ["term_suite", "judge"]
     cal = tmp_path / "calibration.json"
@@ -175,4 +177,4 @@ def test_stt_runner_with_injected_normalizer():
     cfg = {**TIERS["smoke"], "resamples": 200}
     r = run.run_eval("stt", "smoke", segs, sysout, ctl, normalizer=str.lower, tier_cfg=cfg)
     assert r["metrics"]["wer"]["overall"]["delta"] > 0  # lower WER is better, so positive
-    assert r["gate"]["verdict"] == "pass"
+    assert r["gate"]["verdict"] == "no-promotion"  # WER has no DESIGN margin: report-only, not a claim
