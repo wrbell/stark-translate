@@ -261,7 +261,7 @@ screen_one() {
     [ "$DRY" = 1 ] || mkdir -p "$out"
     args=(--tier screen --task mt --device cuda --set "$EVAL_DATA/$dir/dev.jsonl"
           --system "$RUN/gen/$set.jsonl" --control "$RUNS_ROOT/$ctrl/$set.jsonl" --out "$out")
-    [ "$terms" = yes ] && args+=(--terms-system "$RUN/gen/terms_smoke.jsonl" --terms-control "$RUNS_ROOT/$ctrl/terms_smoke.jsonl")
+    [ "$terms" = yes ] && args+=(--terms-system "$RUN/gen/terms_smoke.jsonl" --terms-control "$RUNS_ROOT/$ctrl/terms_smoke.jsonl" --term-subset smoke)
     # JUDGE_ARGS holds several words. No judge alias is named here.
     if [ "$judges" = yes ]; then
         local ja=()

@@ -460,10 +460,14 @@ def load_table(path: Path | None = None) -> dict:
     return json.loads(Path(path or TABLE_PATH).read_text(encoding="utf-8"))
 
 
-def load_items(path: Path | None = None, subset: str = "full") -> list[dict]:
-    """Load term items. `subset` is "full" or "smoke" (the 150-item smoke tier)."""
+def load_items(path: Path | None = None, subset: str = "full", exclude_splits: Sequence[str] = ()) -> list[dict]:
+    """Load term items. `subset` is "full" or "smoke" (the 150-item smoke tier).
+
+    Items whose ``split`` is in `exclude_splits` are left out (screens pass ``("test",)``).
+    """
     p = Path(path) if path else data_dir() / "terms.jsonl"
     items = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+    items = [it for it in items if it.get("split") not in set(exclude_splits)]
     if subset == "smoke":
         items = [it for it in items if it.get("smoke")]
     elif subset != "full":
@@ -487,9 +491,10 @@ def run_terms(
     control_path: str | Path,
     subset: str = "full",
     judge: JudgeFn | None = None,
+    exclude_splits: Sequence[str] = (),
 ) -> dict:
     """Score a system and a control on the term items. Return the gate input and full report."""
-    items = load_items(Path(items_path) if items_path else None, subset)
+    items = load_items(Path(items_path) if items_path else None, subset, exclude_splits)
     rs = score_terms(items, load_hyps(system_path), judge)
     rc = score_terms(items, load_hyps(control_path), judge)
     cmp = compare_systems(items, rs, rc)

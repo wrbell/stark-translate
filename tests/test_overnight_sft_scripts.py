@@ -201,3 +201,47 @@ def test_committed_mix_keeps_pairs_and_records_together():
     for comp in mix["components"]:
         if comp.get("records"):
             assert Path(comp["records"]).parent == Path(comp["path"]).parent, comp["name"]
+
+
+def test_chain_screens_the_smoke_term_subset_it_generates(tmp_path):
+    out = chain("e4b_sft_v3", tmp_path).stdout
+    assert "--smoke-terms" in out
+    for line in out.splitlines():
+        if "--terms-system" in line:
+            assert "--term-subset smoke" in line
+
+
+def test_run_term_subset_flag_overrides_the_tier(monkeypatch, tmp_path):
+    from evals import run, terms
+
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def fake_run_terms(items, system, control, subset, judge, exclude_splits=()):
+        seen["subset"], seen["exclude"] = subset, tuple(exclude_splits)
+        raise Stop
+
+    monkeypatch.setattr(terms, "run_terms", fake_run_terms)
+    for name in ("set", "sys", "ctl", "ts", "tc"):
+        (tmp_path / f"{name}.jsonl").write_text("")
+    args = ["--tier", "screen", "--task", "mt", "--set", str(tmp_path / "set.jsonl")]
+    args += ["--system", str(tmp_path / "sys.jsonl"), "--control", str(tmp_path / "ctl.jsonl")]
+    args += ["--out", str(tmp_path / "out"), "--terms-system", str(tmp_path / "ts.jsonl")]
+    args += ["--terms-control", str(tmp_path / "tc.jsonl"), "--term-subset", "smoke"]
+    with pytest.raises(Stop):
+        run.main(args)
+    assert seen["subset"] == "smoke"
+    assert seen["exclude"] == ("test",)
+
+
+def test_term_items_can_leave_out_the_test_split(tmp_path):
+    from evals import terms
+
+    p = tmp_path / "terms.jsonl"
+    rows = [{"id": "a", "split": "dev", "smoke": True}, {"id": "b", "split": "test", "smoke": True}, {"id": "c"}]
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert [i["id"] for i in terms.load_items(p, "full")] == ["a", "b", "c"]
+    assert [i["id"] for i in terms.load_items(p, "full", exclude_splits=("test",))] == ["a", "c"]
+    assert [i["id"] for i in terms.load_items(p, "smoke", exclude_splits=("test",))] == ["a"]
