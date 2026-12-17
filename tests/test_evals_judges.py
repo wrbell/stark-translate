@@ -295,7 +295,9 @@ def test_check_judges_and_gate_refusal(tmp_path):
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)
     cal.write_calibration(cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major")), path)
-    assert run.gate_verdict({}, cfg, {}, ok, calibration_path=path)["verdict"] == "pass"
+    assert (
+        run.gate_verdict({}, cfg, {}, ok, calibration_path=path)["verdict"] == "no-promotion"
+    )  # guardrails hold, no claim
     failed = {"verdict": "fail", "judges": ["hydrogen"]}
     assert run.gate_verdict({}, cfg, {}, failed, calibration_path=path)["verdict"] == "fail"
     # a verdict that names no judge cannot fill the slot: no hand-written "pass"

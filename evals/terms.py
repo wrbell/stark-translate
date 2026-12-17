@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from evals import stats
+from evals import gate, stats
 
 REGISTRY_DIR = Path(__file__).resolve().parent / "registry"
 TABLE_PATH = REGISTRY_DIR / "term_table.json"
@@ -402,11 +402,16 @@ def consistency(items: Sequence[dict], results: Sequence[dict]) -> dict:
 def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequence[dict], alpha: float = 0.05) -> dict:
     """Paired exact McNemar per class and overall. A is the system, B the control.
 
-    delta = acc(A) - acc(B). `regression` is true when A is worse and the Holm-adjusted p is below alpha.
+    delta = acc(A) - acc(B). `regression` is the DESIGN guardrail: the one-sided 95 % lower bound of the
+    delta (paired bootstrap, clustered by `doc`, no Holm) is below -2 pp. `improvement` is a claim:
+    A is better and the Holm-adjusted McNemar p is below alpha. The ambiguity set is its own row.
     """
     by: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
+    docs: dict[str, list] = defaultdict(list)
     for it, a, b in zip(items, res_a, res_b, strict=True):
-        by[it["cls"]].append((a["pass"], b["pass"]))
+        for key in (it["cls"], *(["ambiguity_set"] if it.get("ambiguity") else [])):
+            by[key].append((a["pass"], b["pass"]))
+            docs[key].append(it.get("doc"))
     classes = sorted(by)
     rows: dict[str, dict] = {}
     for c in classes:
@@ -418,13 +423,16 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
             "acc_system": sum(a_ok) / len(a_ok),
             "acc_control": sum(b_ok) / len(b_ok),
             "delta": (sum(a_ok) - sum(b_ok)) / len(a_ok),
+            "lower_bound_1s": stats.paired_bootstrap(
+                a_ok, b_ok, 2000, 0, groups=docs[c] if all(docs[c]) else None, alpha=2 * alpha
+            ).ci_low,
             **mc,
         }
     if classes:
         adj = stats.holm([rows[c]["p_value"] for c in classes])
         for c, p in zip(classes, adj, strict=True):
             rows[c]["p_holm"] = p
-            rows[c]["regression"] = bool(rows[c]["delta"] < 0 and p < alpha)
+            rows[c]["regression"] = bool(rows[c]["lower_bound_1s"] < -gate.TERM_MARGIN)
             rows[c]["improvement"] = bool(rows[c]["delta"] > 0 and p < alpha)
     a_all = [r["pass"] for r in res_a]
     b_all = [r["pass"] for r in res_b]
@@ -439,8 +447,8 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
 
 def gate_results(compare: dict) -> dict:
     """Shape `compare_systems` output for `evals.run.gate_verdict` (`--term-results`)."""
-    return {c: {"regression": r["regression"], "delta": r["delta"], "p_holm": r["p_holm"]}
-            for c, r in compare["by_class"].items()}  # fmt: skip
+    keys = ("regression", "improvement", "delta", "p_holm", "lower_bound_1s", "n")
+    return {c: {k: r[k] for k in keys} for c, r in compare["by_class"].items()}  # fmt: skip
 
 
 def alarm_canaries(hyps: Sequence[str]) -> dict:

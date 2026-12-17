@@ -3,6 +3,8 @@
     python -m evals.rebaseline score  --root RUNS --control ARM [--device cuda]
     python -m evals.rebaseline report --root RUNS --control ARM --out data.json
     python -m evals.rebaseline judge  --root RUNS --arm A --control B --set sermon_en_es --out j.json
+    python -m evals.rebaseline regate --root RUNS --arm A --control B --set sermon_en_es --out gate.json \
+        [--judge-verdict j.json]   # re-gate from cached scores: no model loads, no judge calls
 
 `RUNS/<arm>/` holds the files of `evals.gen_mt`. Per-segment scores are cached in
 `RUNS/scores/<arm>__<set>.json`, so the control and each model are scored once.
@@ -239,7 +241,7 @@ def pair_table(root, ref, arms, set_name, resamples=RESAMPLES, eval_root=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("score", "report", "judge", "render", "pairs"):
+    for name in ("score", "report", "judge", "regate", "render", "pairs"):
         p = sub.add_parser(name)
         p.add_argument("--root", required=True)
         p.add_argument("--control", required=True)
@@ -250,7 +252,9 @@ def main(argv=None):
             p.add_argument("--ref", required=True)
             p.add_argument("--arms", nargs="+", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
-        if name == "judge":
+        if name == "regate":
+            p.add_argument("--judge-verdict", help="saved judge slot (JSON) to gate with")
+        if name in ("judge", "regate"):
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
             p.add_argument("--judge-n", type=int, default=200)
@@ -278,9 +282,16 @@ def main(argv=None):
             m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co})
             for m in cfg["mt_metrics"]
         }
-        rep = run.run_eval("mt", "screen", segs, so, co, "cpu", scorers=scorers, tier_cfg=cfg, do_judges=True)
+        saved = json.loads(Path(a.judge_verdict).read_text()) if getattr(a, "judge_verdict", None) else None
+        rep = run.run_eval(
+            "mt", "screen", segs, so, co, "cpu", scorers=scorers, tier_cfg=cfg, do_judges=a.cmd == "judge", judge=saved
+        )
         Path(a.out).write_text(json.dumps(rep, indent=1))
-        print(json.dumps(rep["judge"]["report"] if rep.get("judge") else None)[:2000])
+        if a.cmd == "regate":
+            Path(a.out).with_suffix(".md").write_text(run.render_md(rep))
+            print(f"gate: {rep['gate']['verdict']}")
+        else:
+            print(json.dumps(rep["judge"]["report"] if rep.get("judge") else None)[:2000])
     return 0
 
 

@@ -5,12 +5,14 @@
         [--term-results terms.json] [--judge-verdict judge.json]
         [--terms-system t_sys.jsonl --terms-control t_ctl.jsonl [--terms-items items.jsonl] [--terms-judge]]
 
-Writes report.json and report.md. The default-gate verdict has three inputs:
-  1. no metric is significantly worse than the control (Holm-adjusted p < alpha
-     and delta < 0 after direction normalization);
-  2. no term class regressed (`--term-results`: {class: {"ci_high": float}} or
-     {class: {"regression": bool}}; ci_high < 0 counts as a regression). `--terms-system` and
-     `--terms-control` compute this input with `evals.terms` (McNemar per class, Holm);
+Writes report.json and report.md. The default gate follows DESIGN.md "Automatic default gate"
+(`evals/gate.py`): one-sided non-inferiority guardrails (no Holm), then a promotion claim.
+Verdicts: fail, incomplete, no-promotion (guardrails hold, no claim), pass. Inputs:
+  1. MetricX and XCOMET bounds from the paired bootstrap. chrF++, BLEU, COMET-22, CometKiwi
+     and WER are report-only;
+  2. term accuracy per class and the ambiguity set (`--term-results`: {class: {"lower_bound_1s": float,
+     "n": int}}; the old {"regression": bool} form still works). `--terms-system` and
+     `--terms-control` compute this input with `evals.terms`; the guardrail is lower bound >= -2 pp;
   3. the judge verdict (`--judge-verdict`: {"verdict": "pass"|"fail"|...}).
 A missing input that the tier requires gives "incomplete", never "pass".
 A judge verdict counts only when it names its judges (`"judges": [...]`) and every
@@ -30,7 +32,18 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from evals import judge_calibration, judge_common, judge_mqm, judge_pairwise, metrics_mt, metrics_stt, schema, stats
+from evals import (
+    gate,
+    judge_calibration,
+    judge_common,
+    judge_mqm,
+    judge_pairwise,
+    metrics_mt,
+    metrics_stt,
+    schema,
+    stats,
+)
+from evals.gate import TERM_MARGIN
 from evals.tiers import TIERS
 
 ALPHA = 0.05
@@ -61,9 +74,6 @@ def score_all(task, metric_names, pairing, device="cpu", scorers=None, normalize
                     sc.close()  # free a 14 GB XL checkpoint before the next metric loads
             out[name] = (vals, sc.higher_is_better)
     return out
-
-
-TERM_MARGIN = 0.02  # DESIGN guardrail: the lower bound of the term-recall delta must be >= -2 pp
 
 
 def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, seed=0):
@@ -103,6 +113,9 @@ def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, se
             "margin": -margin,
             "regression": bool(lower < -margin),
         }
+    adj = stats.holm([out[c]["p_value"] for c in out])  # Holm for the promotion claim only, never the guardrail
+    for c, p_adj in zip(out, adj, strict=True):
+        out[c]["improvement"] = bool(out[c]["delta"] > 0 and p_adj < ALPHA)
     return out
 
 
@@ -128,6 +141,8 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
             ).as_dict()
             strata[st]["system_mean"] = sum(sv[i] for i in idx) / len(idx)
             strata[st]["control_mean"] = sum(cv[i] for i in idx) / len(idx)
+        # one-sided alpha 0.05 = the 5th percentile = the low end of a 90 % interval (no Holm)
+        overall["lower_1s"] = stats.paired_bootstrap(a, b, resamples, seed, groups=groups, alpha=0.10).ci_low
         overall["system_mean"] = sum(sv) / len(sv)
         overall["control_mean"] = sum(cv) / len(cv)
         overall["higher_is_better"] = hib
@@ -138,24 +153,23 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
     return results
 
 
-def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_path=None):
-    reasons, missing = [], []
-    for m, r in results.items():
-        o = r["overall"]
-        if o["delta"] < 0 and o["p_holm"] < ALPHA:
-            reasons.append(f"{m} significantly worse (delta {o['delta']:.4f}, p_holm {o['p_holm']:.3g})")
-    if term_results is None:
-        if tier_cfg["require_term_suite"]:
-            missing.append("term_suite")
-    else:
-        for cls, t in term_results.items():
-            if t.get("regression") or (t.get("ci_high") is not None and t["ci_high"] < 0):
-                reasons.append(f"term class '{cls}' regressed")
+def gate_verdict(
+    results, tier_cfg, term_results=None, judge=None, calibration_path=None, monitors=None, latency=None, task=None
+):
+    """DESIGN "Automatic default gate": guardrails (`evals.gate`), then a promotion claim.
+
+    fail: a guardrail fails. incomplete: a required input is missing. no-promotion: all guardrails
+    hold but no claim holds. pass: guardrails hold and a claim holds.
+    """
+    reasons, missing, usable = [], [], None
+    if term_results is None and tier_cfg["require_term_suite"]:
+        missing.append("term_suite")
     if judge is None:
         if tier_cfg["require_judge"]:
             missing.append("judge")
     elif str(judge.get("verdict", "")).lower() == "fail":
         reasons.append("judge verdict fail")
+        usable = judge
     elif str(judge.get("verdict", "")).lower() == "incomplete":
         missing.append("judge (incomplete: " + "; ".join(judge.get("report", {}).get("reasons", [])) + ")")
     elif not [j for j in judge.get("judges", []) if j not in ("codex", "claude")]:
@@ -165,8 +179,23 @@ def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_p
         judge.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
     ):
         missing.append("judge (not calibrated: " + "; ".join(problems) + ")")
-    verdict = "fail" if reasons else ("incomplete" if missing else "pass")
-    return {"verdict": verdict, "reasons": reasons, "missing_inputs": missing}
+    else:
+        usable = judge
+    missing += [
+        f"metric {m} (a guardrail the tier scores)" for m in gate.required_metrics(tier_cfg, task) if m not in results
+    ]
+    budgets = tier_cfg.get("budgets")
+    if budgets and latency is None:
+        missing.append("latency and memory (the tier sets budgets; no measurement given)")
+    ev = gate.evaluate(results, term_results, usable, monitors, latency, budgets)
+    reasons += ev["legacy"]
+    for r in ev["guardrails"]:
+        if not r["pass"]:
+            sign = "<=" if r["kind"] == "upper" else ">="
+            reasons.append(f"guardrail '{r['name']}' failed: bound {r['bound']:+.4f}, needs {sign} {r['margin']:+.4f}")
+    claimed = any(c["holds"] for c in ev["claims"])
+    verdict = "fail" if reasons else "incomplete" if missing else "pass" if claimed else "no-promotion"
+    return {"verdict": verdict, "reasons": reasons, "missing_inputs": missing, **ev}
 
 
 def _judge_sample(segs, ps, pc, n):
@@ -286,6 +315,25 @@ def render_md(report):
     g = report["gate"]
     lines += ["", f"## Default gate: {g['verdict']}", ""]
     lines += [f"- {x}" for x in g["reasons"]] + [f"- missing input: {x}" for x in g["missing_inputs"]]
+    lines += [
+        "",
+        "### Guardrails (one-sided 95 %, no Holm)",
+        "",
+        "| guardrail | bound | margin | result |",
+        "|---|---|---|---|",
+    ]
+    for r in g.get("guardrails", []):
+        sign = "<=" if r["kind"] == "upper" else ">="
+        note = f" ({r['note']})" if r.get("note") else ""
+        lines.append(
+            f"| {r['name']} | {r['bound']:+.4f} | {sign} {r['margin']:+.4f} | {'ok' if r['pass'] else 'FAIL'}{note} |"
+        )
+    lines += ["", "### Promotion claims", ""]
+    lines += [
+        f"- {'HOLDS' if c['holds'] else 'no'}: {c['name']} {c['detail'] or ''}".rstrip() for c in g.get("claims", [])
+    ]
+    if g.get("report_only"):
+        lines += ["", "Report-only (no margin in DESIGN, never a fail reason): " + ", ".join(g["report_only"])]
     return "\n".join(lines) + "\n"
 
 
@@ -307,6 +355,7 @@ def run_eval(
     judges=GATE_JUDGES,
     split=None,
     overlap=judge_common.DEFAULT_OVERLAP,
+    latency=None,
 ):
     cfg = tier_cfg or TIERS[tier]
     if cfg.get("max_segments"):
@@ -322,13 +371,19 @@ def run_eval(
     results = compare(task, names, segs, s, c, cfg["resamples"])
     if judge is None and do_judges and task == "mt":
         judge = run_judges(cfg, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
+    monitors = (
+        gate.failure_rates([x.src for x in ps.segments], ps.hyps, pc.hyps, [x.lang_pair for x in ps.segments])
+        if task == "mt"
+        else None
+    )
     return {
         "tier": tier,
         "task": task,
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task),
+        "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),
     }
