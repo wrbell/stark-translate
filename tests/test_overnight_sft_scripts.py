@@ -182,3 +182,22 @@ def test_materialize_rejects_unapproved_rows(tmp_path):
     m = write_mix(tmp_path, [_row("a", "b")], approved=True)
     with pytest.raises(ValueError, match="approval"):
         mm.materialize(m, tmp_path / "out")
+
+
+def test_chain_reads_approval_records_from_the_mix(tmp_path):
+    mix = json.loads((ROOT / "training" / "configs" / "sft_v3_mix.json").read_text())
+    for comp in mix["components"]:
+        if comp["name"] == "sermon_pairs_train_v3":
+            comp["records"] = "/elsewhere/sermon_records.jsonl"
+    path = tmp_path / "mix.json"
+    path.write_text(json.dumps(mix))
+    r = chain("e4b_sft_v3", tmp_path, {"MIX": str(path)})
+    assert r.returncode == 0, r.stderr
+    assert "--approval-records /elsewhere/sermon_records.jsonl" in r.stdout
+
+
+def test_committed_mix_keeps_pairs_and_records_together():
+    mix = json.loads((ROOT / "training" / "configs" / "sft_v3_mix.json").read_text())
+    for comp in mix["components"]:
+        if comp.get("records"):
+            assert Path(comp["records"]).parent == Path(comp["path"]).parent, comp["name"]

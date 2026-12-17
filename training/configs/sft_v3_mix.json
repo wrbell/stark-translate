@@ -19,12 +19,12 @@
  "components": [
   {
    "name": "sermon_pairs_train_v3",
-   "path": "/mnt/e/data/sft_v3/sermon_pairs_train_v3.jsonl",
+   "path": "/mnt/e/data/sft_v3_dev2b/sermon_pairs_train_v3.jsonl",
    "rows": "all",
-   "available": 3997,
-   "sha256": "4e9dbf22fb6932236383c721323276f4c657a84ab02e3b926dea6412db364292",
+   "available": 3932,
+   "sha256": "841a12f087a9dbe9fc23600db5ea39ae990e670248437451fd98a4ceafc6d044",
    "label_source": "llm_judge_approved",
-   "records": "/mnt/e/data/sft_v3/sermon_records.jsonl"
+   "records": "/mnt/e/data/sft_v3_dev2b/sermon_records.jsonl"
   },
   {
    "name": "verse_pairs_train_v3",
