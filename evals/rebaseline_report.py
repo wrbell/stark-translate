@@ -44,8 +44,8 @@ def arm_table(rep):
 def term_table(rep, kind):
     t = rep["terms"][kind]
     lines = [
-        "| arm | accuracy (Wilson 95 % CI) | delta vs control (pp) | McNemar p | unsure left |",
-        "|---|---|---|---|---|",
+        "| arm | accuracy (Wilson 95 % CI) | en-es only | es-en only | delta vs control (pp) | McNemar p | unsure left |",
+        "|---|---|---|---|---|---|---|",
     ]
     for a, v in t.items():
         o = v["report"]["overall"]
@@ -71,6 +71,15 @@ def class_table(rep, kind, arms):
             + " | ".join(f"{100 * bc[c]['acc']:.0f} % (n={bc[c]['n']})" if c in bc else "-" for c in classes)
             + " |"
         )
+    return "\n".join(lines) + "\n"
+
+
+def set_table(rep, kind):
+    t = rep["terms"][kind]
+    lines = ["| arm | term items | ambiguity items |", "|---|---|---|"]
+    for a, v in t.items():
+        bs = v["report"]["by_set"]
+        lines.append(f"| {a} | " + " | ".join(fmt_ci(bs[k]) if k in bs else "-" for k in ("term", "ambiguity")) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -182,6 +191,7 @@ def main(argv=None):
     for kind in [k for k in rep["terms"] if rep["terms"][k]]:
         print(f"## TERMS {kind}\n" + term_table(rep, kind))
         print(f"## TERM CLASSES {kind}\n" + class_table(rep, kind, list(rep["terms"][kind])))
+        print(f"## TERM SETS {kind}\n" + set_table(rep, kind))
         print(f"## TERM DISCRIMINATION {kind}\n{discriminating(rep, kind)}\n")
     if a.judges:
         print("## JUDGES\n" + judge_table(a.judges))
