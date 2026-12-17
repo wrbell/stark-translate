@@ -25,6 +25,12 @@
    "conference": 1,
    "gospel": 2,
    "throwback": 3
+  },
+  "mt_dev_extra": {
+   "gospel": 4,
+   "throwback": 4,
+   "ministry": 4,
+   "gospel_2020": 1
   }
  },
  "excluded_by_corpus": {
@@ -388,5 +394,137 @@
    "words": 5275
   }
  ],
- "disjoint": true
+ "disjoint": true,
+ "mt_dev_extra": [
+  {
+   "id": "50Cu1HHYebs",
+   "title": "Gospel Message (4/11/21)",
+   "type": "gospel",
+   "date": "2021-04-11",
+   "speakers": null,
+   "base_split": "train",
+   "words": 2857,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "Dh-8SLl2J2Q",
+   "title": "Gospel Message (6/12/22)",
+   "type": "gospel",
+   "date": "2022-06-12",
+   "speakers": null,
+   "base_split": "train",
+   "words": 3721,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "IcUXduSee48",
+   "title": "3 musts of John 3 - Peter Orasuk",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 4084,
+   "sft_v3_rows": 5
+  },
+  {
+   "id": "ORpARvVEgVA",
+   "title": "Teaching Message (3/7/21)",
+   "type": "ministry",
+   "date": "2021-03-07",
+   "speakers": null,
+   "base_split": "train",
+   "words": 4182,
+   "sft_v3_rows": 5
+  },
+  {
+   "id": "Oj5SyBnVwkA",
+   "title": "Teaching Message (3/28/21)",
+   "type": "ministry",
+   "date": "2021-03-28",
+   "speakers": null,
+   "base_split": "train",
+   "words": 4663,
+   "sft_v3_rows": 6
+  },
+  {
+   "id": "QZhNkUF-E3Q",
+   "title": "Gospel Message (12/11/22)",
+   "type": "gospel",
+   "date": "2022-12-11",
+   "speakers": null,
+   "base_split": "train",
+   "words": 6063,
+   "sft_v3_rows": 5
+  },
+  {
+   "id": "SIu2YkzwV1o",
+   "title": "Teaching Message (4/11/21)",
+   "type": "ministry",
+   "date": "2021-04-11",
+   "speakers": null,
+   "base_split": "train",
+   "words": 5090,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "UTTOYygx_fg",
+   "title": "God's Truth - Now, more than ever! (Night 14)",
+   "type": "gospel_2020",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 5163,
+   "sft_v3_rows": 5
+  },
+  {
+   "id": "ZGE_zMpgHEc",
+   "title": "Walter Gustafson - See Ye Fall Not Out by the Way",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 4198,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "k7bKnneHFV4",
+   "title": "Gospel Message (12/4/22)",
+   "type": "gospel",
+   "date": "2022-12-04",
+   "speakers": null,
+   "base_split": "train",
+   "words": 5096,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "qCSFa5hPW1I",
+   "title": "Albert Hull - What Legacy Are We Leaving Behind?",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 4876,
+   "sft_v3_rows": 5
+  },
+  {
+   "id": "qyzO5Qk_y1Y",
+   "title": "How God Saved Me - Don Garnham and James K. Vallance",
+   "type": "throwback",
+   "date": null,
+   "speakers": null,
+   "base_split": "train",
+   "words": 2175,
+   "sft_v3_rows": 4
+  },
+  {
+   "id": "vSdFpp4bVvU",
+   "title": "Teaching Message (5/2/21)",
+   "type": "ministry",
+   "date": "2021-05-02",
+   "speakers": null,
+   "base_split": "train",
+   "words": 4241,
+   "sft_v3_rows": 6
+  }
+ ]
 }

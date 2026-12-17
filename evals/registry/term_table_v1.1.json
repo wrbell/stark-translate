@@ -1,0 +1,4082 @@
+{
+ "schema": 1,
+ "generated": "2026-12-16",
+ "source": "bible_data/glossary/tier2_master.json",
+ "models": {
+  "draft": "hydrogen",
+  "review": "neon"
+ },
+ "merge_rule": "accepted and forbidden lists = intersection of draft and review when they differ; glossary default always accepted; class from draft",
+ "agree_rate": 0.982532751091703,
+ "n_terms": 229,
+ "conflicts": [
+  {
+   "term": "substitutionary atonement",
+   "comment": "Removed 'sustitución penal' from es_accepted because it specifically renders the narrower term 'penal substitution' rather than 'substitutionary atonement'; added the standard Spanish synonym 'expiación sustitutiva'.",
+   "cls_draft": "doctrine",
+   "cls_review": "doctrine",
+   "draft": {
+    "es_accepted": [
+     "expiación sustitutoria",
+     "expiación vicaria",
+     "sacrificio sustitutorio",
+     "sustitución penal"
+    ],
+    "es_forbidden": [],
+    "en_accepted": [
+     "substitutionary atonement",
+     "vicarious atonement"
+    ],
+    "en_forbidden": []
+   },
+   "review": {
+    "es_accepted": [
+     "expiación sustitutoria",
+     "expiación sustitutiva",
+     "expiación vicaria",
+     "sacrificio sustitutorio"
+    ],
+    "es_forbidden": [],
+    "en_accepted": [
+     "substitutionary atonement",
+     "vicarious atonement"
+    ],
+    "en_forbidden": []
+   }
+  },
+  {
+   "term": "born again",
+   "comment": "Removed 'nuevo nacimiento' from es_accepted because it is a noun phrase ('new birth') rather than a rendering of 'born again'; added 'nacer de nuevo' (standard RVR60 wording, e.g., John 3:3, 7).",
+   "cls_draft": "doctrine",
+   "cls_review": "doctrine",
+   "draft": {
+    "es_accepted": [
+     "nacido de nuevo",
+     "renacido",
+     "nuevo nacimiento"
+    ],
+    "es_forbidden": [
+     "reencarnado"
+    ],
+    "en_accepted": [
+     "born again",
+     "born anew",
+     "reborn"
+    ],
+    "en_forbidden": [
+     "reincarnated"
+    ]
+   },
+   "review": {
+    "es_accepted": [
+     "nacido de nuevo",
+     "nacer de nuevo",
+     "renacido"
+    ],
+    "es_forbidden": [
+     "reencarnado"
+    ],
+    "en_accepted": [
+     "born again",
+     "born anew",
+     "reborn"
+    ],
+    "en_forbidden": [
+     "reincarnated"
+    ]
+   }
+  },
+  {
+   "term": "communion",
+   "comment": "Added 'Eucharist' to en_forbidden for symmetry with es_forbidden ('eucaristía') and consistency with 'Lord's Supper' and 'breaking of bread' in Brethren assembly usage.",
+   "cls_draft": "sacrament",
+   "cls_review": "sacrament",
+   "draft": {
+    "es_accepted": [
+     "comunión",
+     "Cena del Señor",
+     "Santa Cena",
+     "partimiento del pan"
+    ],
+    "es_forbidden": [
+     "eucaristía",
+     "misa"
+    ],
+    "en_accepted": [
+     "communion",
+     "fellowship"
+    ],
+    "en_forbidden": [
+     "mass"
+    ]
+   },
+   "review": {
+    "es_accepted": [
+     "comunión",
+     "Cena del Señor",
+     "Santa Cena",
+     "partimiento del pan"
+    ],
+    "es_forbidden": [
+     "eucaristía",
+     "misa"
+    ],
+    "en_accepted": [
+     "communion",
+     "fellowship"
+    ],
+    "en_forbidden": [
+     "mass",
+     "Eucharist"
+    ]
+   }
+  },
+  {
+   "term": "scripture",
+   "comment": "Added non-biblical senses of 'escritura' ('deed', 'handwriting', 'writing') to en_forbidden, as machine translation often mistranslates lowercase 'escritura' that way.",
+   "cls_draft": "other",
+   "cls_review": "other",
+   "draft": {
+    "es_accepted": [
+     "escritura",
+     "Sagrada Escritura"
+    ],
+    "es_forbidden": [],
+    "en_accepted": [
+     "scripture"
+    ],
+    "en_forbidden": []
+   },
+   "review": {
+    "es_accepted": [
+     "escritura",
+     "Sagrada Escritura"
+    ],
+    "es_forbidden": [],
+    "en_accepted": [
+     "scripture"
+    ],
+    "en_forbidden": [
+     "deed",
+     "handwriting",
+     "writing"
+    ]
+   }
+  }
+ ],
+ "terms": {
+  "atonement": {
+   "cls": "doctrine",
+   "default_es": "expiación",
+   "es_accepted": [
+    "expiación"
+   ],
+   "es_forbidden": [
+    "penitencia",
+    "expiración"
+   ],
+   "en_accepted": [
+    "atonement",
+    "expiation"
+   ],
+   "en_forbidden": [
+    "penance",
+    "expiration"
+   ],
+   "agreed": true
+  },
+  "propitiation": {
+   "cls": "doctrine",
+   "default_es": "propiciación",
+   "es_accepted": [
+    "propiciación"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "propitiation"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "redemption": {
+   "cls": "doctrine",
+   "default_es": "redención",
+   "es_accepted": [
+    "redención",
+    "rescate"
+   ],
+   "es_forbidden": [
+    "canje",
+    "cobro"
+   ],
+   "en_accepted": [
+    "redemption",
+    "ransom"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "justification": {
+   "cls": "doctrine",
+   "default_es": "justificación",
+   "es_accepted": [
+    "justificación"
+   ],
+   "es_forbidden": [
+    "excusa",
+    "pretexto"
+   ],
+   "en_accepted": [
+    "justification"
+   ],
+   "en_forbidden": [
+    "excuse",
+    "pretext"
+   ],
+   "agreed": true
+  },
+  "sanctification": {
+   "cls": "doctrine",
+   "default_es": "santificación",
+   "es_accepted": [
+    "santificación"
+   ],
+   "es_forbidden": [
+    "canonización",
+    "beatificación"
+   ],
+   "en_accepted": [
+    "sanctification"
+   ],
+   "en_forbidden": [
+    "canonization",
+    "beatification"
+   ],
+   "agreed": true
+  },
+  "salvation": {
+   "cls": "doctrine",
+   "default_es": "salvación",
+   "es_accepted": [
+    "salvación"
+   ],
+   "es_forbidden": [
+    "salud"
+   ],
+   "en_accepted": [
+    "salvation",
+    "deliverance"
+   ],
+   "en_forbidden": [
+    "health"
+   ],
+   "agreed": true
+  },
+  "grace": {
+   "cls": "doctrine",
+   "default_es": "gracia",
+   "es_accepted": [
+    "gracia",
+    "favor inmerecido"
+   ],
+   "es_forbidden": [
+    "chiste",
+    "broma",
+    "elegancia"
+   ],
+   "en_accepted": [
+    "grace",
+    "unmerited favor"
+   ],
+   "en_forbidden": [
+    "joke",
+    "elegance",
+    "charm"
+   ],
+   "agreed": true
+  },
+  "faith": {
+   "cls": "doctrine",
+   "default_es": "fe",
+   "es_accepted": [
+    "fe"
+   ],
+   "es_forbidden": [
+    "credulidad"
+   ],
+   "en_accepted": [
+    "faith",
+    "belief"
+   ],
+   "en_forbidden": [
+    "credulity",
+    "gullibility"
+   ],
+   "agreed": true
+  },
+  "repentance": {
+   "cls": "doctrine",
+   "default_es": "arrepentimiento",
+   "es_accepted": [
+    "arrepentimiento"
+   ],
+   "es_forbidden": [
+    "penitencia",
+    "remordimiento"
+   ],
+   "en_accepted": [
+    "repentance"
+   ],
+   "en_forbidden": [
+    "penance",
+    "remorse"
+   ],
+   "agreed": true
+  },
+  "forgiveness": {
+   "cls": "doctrine",
+   "default_es": "perdón",
+   "es_accepted": [
+    "perdón",
+    "remisión"
+   ],
+   "es_forbidden": [
+    "excusa",
+    "olvido"
+   ],
+   "en_accepted": [
+    "forgiveness",
+    "pardon",
+    "remission"
+   ],
+   "en_forbidden": [
+    "excuse"
+   ],
+   "agreed": true
+  },
+  "reconciliation": {
+   "cls": "doctrine",
+   "default_es": "reconciliación",
+   "es_accepted": [
+    "reconciliación"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "reconciliation"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "regeneration": {
+   "cls": "doctrine",
+   "default_es": "regeneración",
+   "es_accepted": [
+    "regeneración",
+    "nuevo nacimiento"
+   ],
+   "es_forbidden": [
+    "reencarnación"
+   ],
+   "en_accepted": [
+    "regeneration",
+    "new birth"
+   ],
+   "en_forbidden": [
+    "reincarnation"
+   ],
+   "agreed": true
+  },
+  "conversion": {
+   "cls": "doctrine",
+   "default_es": "conversión",
+   "es_accepted": [
+    "conversión"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "conversion"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "election": {
+   "cls": "doctrine",
+   "default_es": "elección",
+   "es_accepted": [
+    "elección",
+    "elección divina",
+    "escogimiento"
+   ],
+   "es_forbidden": [
+    "votación",
+    "comicios"
+   ],
+   "en_accepted": [
+    "election",
+    "choosing"
+   ],
+   "en_forbidden": [
+    "ballot",
+    "voting",
+    "poll"
+   ],
+   "agreed": true
+  },
+  "predestination": {
+   "cls": "doctrine",
+   "default_es": "predestinación",
+   "es_accepted": [
+    "predestinación"
+   ],
+   "es_forbidden": [
+    "fatalismo",
+    "destino"
+   ],
+   "en_accepted": [
+    "predestination"
+   ],
+   "en_forbidden": [
+    "fatalism",
+    "fate"
+   ],
+   "agreed": true
+  },
+  "original sin": {
+   "cls": "doctrine",
+   "default_es": "pecado original",
+   "es_accepted": [
+    "pecado original"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "original sin"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "imputation": {
+   "cls": "doctrine",
+   "default_es": "imputación",
+   "es_accepted": [
+    "imputación",
+    "atribución"
+   ],
+   "es_forbidden": [
+    "acusación",
+    "inculpación"
+   ],
+   "en_accepted": [
+    "imputation",
+    "crediting",
+    "reckoning"
+   ],
+   "en_forbidden": [
+    "indictment",
+    "accusation",
+    "charge"
+   ],
+   "agreed": true
+  },
+  "substitutionary atonement": {
+   "cls": "doctrine",
+   "default_es": "expiación sustitutoria",
+   "es_accepted": [
+    "expiación sustitutoria",
+    "expiación vicaria",
+    "sacrificio sustitutorio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "substitutionary atonement",
+    "vicarious atonement"
+   ],
+   "en_forbidden": [],
+   "agreed": false
+  },
+  "born again": {
+   "cls": "doctrine",
+   "default_es": "nacido de nuevo",
+   "es_accepted": [
+    "nacido de nuevo",
+    "renacido"
+   ],
+   "es_forbidden": [
+    "reencarnado"
+   ],
+   "en_accepted": [
+    "born again",
+    "born anew",
+    "reborn"
+   ],
+   "en_forbidden": [
+    "reincarnated"
+   ],
+   "agreed": false
+  },
+  "new creation": {
+   "cls": "doctrine",
+   "default_es": "nueva creación",
+   "es_accepted": [
+    "nueva creación",
+    "nueva criatura"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "new creation",
+    "new creature"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "righteousness": {
+   "cls": "doctrine",
+   "default_es": "justicia",
+   "es_accepted": [
+    "justicia",
+    "rectitud"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "righteousness",
+    "justice"
+   ],
+   "en_forbidden": [
+    "judiciary"
+   ],
+   "agreed": true
+  },
+  "holiness": {
+   "cls": "doctrine",
+   "default_es": "santidad",
+   "es_accepted": [
+    "santidad"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "holiness",
+    "sanctity"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "sovereignty": {
+   "cls": "doctrine",
+   "default_es": "soberanía",
+   "es_accepted": [
+    "soberanía"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "sovereignty"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "omnipotence": {
+   "cls": "doctrine",
+   "default_es": "omnipotencia",
+   "es_accepted": [
+    "omnipotencia"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "omnipotence",
+    "almightiness"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "omniscience": {
+   "cls": "doctrine",
+   "default_es": "omnisciencia",
+   "es_accepted": [
+    "omnisciencia"
+   ],
+   "es_forbidden": [
+    "omnipotencia",
+    "omnipresencia"
+   ],
+   "en_accepted": [
+    "omniscience"
+   ],
+   "en_forbidden": [
+    "omnipotence",
+    "omnipresence"
+   ],
+   "agreed": true
+  },
+  "trinity": {
+   "cls": "doctrine",
+   "default_es": "trinidad",
+   "es_accepted": [
+    "trinidad"
+   ],
+   "es_forbidden": [
+    "triteísmo"
+   ],
+   "en_accepted": [
+    "trinity"
+   ],
+   "en_forbidden": [
+    "tritheism"
+   ],
+   "agreed": true
+  },
+  "incarnation": {
+   "cls": "doctrine",
+   "default_es": "encarnación",
+   "es_accepted": [
+    "encarnación"
+   ],
+   "es_forbidden": [
+    "reencarnación"
+   ],
+   "en_accepted": [
+    "incarnation"
+   ],
+   "en_forbidden": [
+    "reincarnation"
+   ],
+   "agreed": true
+  },
+  "resurrection": {
+   "cls": "doctrine",
+   "default_es": "resurrección",
+   "es_accepted": [
+    "resurrección"
+   ],
+   "es_forbidden": [
+    "reencarnación",
+    "resucitación"
+   ],
+   "en_accepted": [
+    "resurrection"
+   ],
+   "en_forbidden": [
+    "reincarnation",
+    "resuscitation"
+   ],
+   "agreed": true
+  },
+  "ascension": {
+   "cls": "doctrine",
+   "default_es": "ascensión",
+   "es_accepted": [
+    "ascensión"
+   ],
+   "es_forbidden": [
+    "asunción"
+   ],
+   "en_accepted": [
+    "ascension"
+   ],
+   "en_forbidden": [
+    "assumption"
+   ],
+   "agreed": true
+  },
+  "revelation": {
+   "cls": "doctrine",
+   "default_es": "revelación",
+   "es_accepted": [
+    "revelación"
+   ],
+   "es_forbidden": [
+    "Apocalipsis"
+   ],
+   "en_accepted": [
+    "revelation"
+   ],
+   "en_forbidden": [
+    "Apocalypse"
+   ],
+   "agreed": true
+  },
+  "providence": {
+   "cls": "doctrine",
+   "default_es": "providencia",
+   "es_accepted": [
+    "providencia"
+   ],
+   "es_forbidden": [
+    "suerte",
+    "destino",
+    "azar"
+   ],
+   "en_accepted": [
+    "providence"
+   ],
+   "en_forbidden": [
+    "luck",
+    "fate",
+    "chance"
+   ],
+   "agreed": true
+  },
+  "glory": {
+   "cls": "doctrine",
+   "default_es": "gloria",
+   "es_accepted": [
+    "gloria"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "glory"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "mercy": {
+   "cls": "doctrine",
+   "default_es": "misericordia",
+   "es_accepted": [
+    "misericordia",
+    "compasión",
+    "clemencia"
+   ],
+   "es_forbidden": [
+    "gracia"
+   ],
+   "en_accepted": [
+    "mercy",
+    "compassion",
+    "clemency"
+   ],
+   "en_forbidden": [
+    "grace"
+   ],
+   "agreed": true
+  },
+  "intercession": {
+   "cls": "doctrine",
+   "default_es": "intercesión",
+   "es_accepted": [
+    "intercesión"
+   ],
+   "es_forbidden": [
+    "intersección"
+   ],
+   "en_accepted": [
+    "intercession"
+   ],
+   "en_forbidden": [
+    "intersection"
+   ],
+   "agreed": true
+  },
+  "mediator": {
+   "cls": "doctrine",
+   "default_es": "mediador",
+   "es_accepted": [
+    "mediador"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "mediator"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Savior": {
+   "cls": "name",
+   "default_es": "Salvador",
+   "es_accepted": [
+    "Salvador"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Savior",
+    "Saviour"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Redeemer": {
+   "cls": "name",
+   "default_es": "Redentor",
+   "es_accepted": [
+    "Redentor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Redeemer"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Almighty": {
+   "cls": "name",
+   "default_es": "Todopoderoso",
+   "es_accepted": [
+    "Todopoderoso",
+    "Omnipotente"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Almighty",
+    "Omnipotent"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "the Lamb of God": {
+   "cls": "name",
+   "default_es": "el Cordero de Dios",
+   "es_accepted": [
+    "el Cordero de Dios",
+    "Cordero de Dios"
+   ],
+   "es_forbidden": [
+    "la oveja de Dios",
+    "el carnero de Dios"
+   ],
+   "en_accepted": [
+    "the Lamb of God",
+    "Lamb of God"
+   ],
+   "en_forbidden": [
+    "the sheep of God",
+    "the ram of God"
+   ],
+   "agreed": true
+  },
+  "the Word of God": {
+   "cls": "other",
+   "default_es": "la Palabra de Dios",
+   "es_accepted": [
+    "la Palabra de Dios",
+    "Palabra de Dios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "the Word of God",
+    "Word of God"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "kingdom of God": {
+   "cls": "doctrine",
+   "default_es": "reino de Dios",
+   "es_accepted": [
+    "reino de Dios",
+    "el reino de Dios"
+   ],
+   "es_forbidden": [
+    "reino de los cielos"
+   ],
+   "en_accepted": [
+    "kingdom of God",
+    "the kingdom of God"
+   ],
+   "en_forbidden": [
+    "kingdom of heaven"
+   ],
+   "agreed": true
+  },
+  "kingdom of heaven": {
+   "cls": "doctrine",
+   "default_es": "reino de los cielos",
+   "es_accepted": [
+    "reino de los cielos",
+    "el reino de los cielos"
+   ],
+   "es_forbidden": [
+    "reino de Dios"
+   ],
+   "en_accepted": [
+    "kingdom of heaven",
+    "the kingdom of heaven"
+   ],
+   "en_forbidden": [
+    "kingdom of God"
+   ],
+   "agreed": true
+  },
+  "eternal life": {
+   "cls": "doctrine",
+   "default_es": "vida eterna",
+   "es_accepted": [
+    "vida eterna",
+    "la vida eterna"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "eternal life",
+    "everlasting life"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "everlasting": {
+   "cls": "other",
+   "default_es": "eterno",
+   "es_accepted": [
+    "eterno",
+    "sempiterno",
+    "perpetuo"
+   ],
+   "es_forbidden": [
+    "temporal"
+   ],
+   "en_accepted": [
+    "everlasting",
+    "eternal"
+   ],
+   "en_forbidden": [
+    "temporary"
+   ],
+   "agreed": true
+  },
+  "sin": {
+   "cls": "doctrine",
+   "default_es": "pecado",
+   "es_accepted": [
+    "pecado"
+   ],
+   "es_forbidden": [
+    "crimen",
+    "delito"
+   ],
+   "en_accepted": [
+    "sin"
+   ],
+   "en_forbidden": [
+    "crime"
+   ],
+   "agreed": true
+  },
+  "transgression": {
+   "cls": "doctrine",
+   "default_es": "transgresión",
+   "es_accepted": [
+    "transgresión",
+    "rebelión",
+    "quebrantamiento"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "transgression",
+    "trespass"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "iniquity": {
+   "cls": "doctrine",
+   "default_es": "iniquidad",
+   "es_accepted": [
+    "iniquidad",
+    "maldad",
+    "perversidad"
+   ],
+   "es_forbidden": [
+    "inequidad"
+   ],
+   "en_accepted": [
+    "iniquity",
+    "wickedness"
+   ],
+   "en_forbidden": [
+    "inequity"
+   ],
+   "agreed": true
+  },
+  "wrath": {
+   "cls": "doctrine",
+   "default_es": "ira",
+   "es_accepted": [
+    "ira",
+    "furor",
+    "enojo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "wrath",
+    "anger",
+    "fury"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "the cross": {
+   "cls": "doctrine",
+   "default_es": "la cruz",
+   "es_accepted": [
+    "la cruz",
+    "cruz",
+    "el madero"
+   ],
+   "es_forbidden": [
+    "crucifijo"
+   ],
+   "en_accepted": [
+    "the cross",
+    "cross"
+   ],
+   "en_forbidden": [
+    "crucifix"
+   ],
+   "agreed": true
+  },
+  "crucifixion": {
+   "cls": "doctrine",
+   "default_es": "crucifixión",
+   "es_accepted": [
+    "crucifixión",
+    "la crucifixión"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "crucifixion",
+    "the crucifixion"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "blood of Christ": {
+   "cls": "doctrine",
+   "default_es": "sangre de Cristo",
+   "es_accepted": [
+    "sangre de Cristo",
+    "la sangre de Cristo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "blood of Christ",
+    "the blood of Christ"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "covenant": {
+   "cls": "doctrine",
+   "default_es": "pacto",
+   "es_accepted": [
+    "pacto",
+    "alianza"
+   ],
+   "es_forbidden": [
+    "contrato"
+   ],
+   "en_accepted": [
+    "covenant"
+   ],
+   "en_forbidden": [
+    "contract",
+    "pact"
+   ],
+   "agreed": true
+  },
+  "congregation": {
+   "cls": "other",
+   "default_es": "congregación",
+   "es_accepted": [
+    "congregación",
+    "asamblea",
+    "iglesia"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "congregation",
+    "assembly"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "fellowship": {
+   "cls": "doctrine",
+   "default_es": "comunión",
+   "es_accepted": [
+    "comunión",
+    "compañerismo",
+    "fraternidad"
+   ],
+   "es_forbidden": [
+    "beca"
+   ],
+   "en_accepted": [
+    "fellowship",
+    "communion"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "baptism": {
+   "cls": "sacrament",
+   "default_es": "bautismo",
+   "es_accepted": [
+    "bautismo"
+   ],
+   "es_forbidden": [
+    "bautizo"
+   ],
+   "en_accepted": [
+    "baptism"
+   ],
+   "en_forbidden": [
+    "christening"
+   ],
+   "agreed": true
+  },
+  "communion": {
+   "cls": "sacrament",
+   "default_es": "comunión",
+   "es_accepted": [
+    "comunión",
+    "Cena del Señor",
+    "Santa Cena",
+    "partimiento del pan"
+   ],
+   "es_forbidden": [
+    "eucaristía",
+    "misa"
+   ],
+   "en_accepted": [
+    "communion",
+    "fellowship"
+   ],
+   "en_forbidden": [
+    "mass"
+   ],
+   "agreed": false
+  },
+  "Lord's Supper": {
+   "cls": "sacrament",
+   "default_es": "Cena del Señor",
+   "es_accepted": [
+    "Cena del Señor",
+    "mesa del Señor",
+    "Santa Cena"
+   ],
+   "es_forbidden": [
+    "eucaristía",
+    "misa",
+    "comida del Señor"
+   ],
+   "en_accepted": [
+    "Lord's Supper",
+    "Lord's table"
+   ],
+   "en_forbidden": [
+    "mass",
+    "Eucharist"
+   ],
+   "agreed": true
+  },
+  "breaking of bread": {
+   "cls": "sacrament",
+   "default_es": "partimiento del pan",
+   "es_accepted": [
+    "partimiento del pan",
+    "fracción del pan",
+    "partir el pan"
+   ],
+   "es_forbidden": [
+    "eucaristía",
+    "misa",
+    "romper el pan"
+   ],
+   "en_accepted": [
+    "breaking of bread",
+    "break bread"
+   ],
+   "en_forbidden": [
+    "mass",
+    "Eucharist"
+   ],
+   "agreed": true
+  },
+  "tithe": {
+   "cls": "other",
+   "default_es": "diezmo",
+   "es_accepted": [
+    "diezmo"
+   ],
+   "es_forbidden": [
+    "décima",
+    "impuesto"
+   ],
+   "en_accepted": [
+    "tithe"
+   ],
+   "en_forbidden": [
+    "tax"
+   ],
+   "agreed": true
+  },
+  "offering": {
+   "cls": "other",
+   "default_es": "ofrenda",
+   "es_accepted": [
+    "ofrenda",
+    "colecta"
+   ],
+   "es_forbidden": [
+    "oferta"
+   ],
+   "en_accepted": [
+    "offering",
+    "collection"
+   ],
+   "en_forbidden": [
+    "offer",
+    "deal"
+   ],
+   "agreed": true
+  },
+  "worship": {
+   "cls": "other",
+   "default_es": "adoración",
+   "es_accepted": [
+    "adoración",
+    "culto"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "worship",
+    "adoration"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "praise": {
+   "cls": "other",
+   "default_es": "alabanza",
+   "es_accepted": [
+    "alabanza",
+    "loor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "praise"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "prayer": {
+   "cls": "other",
+   "default_es": "oración",
+   "es_accepted": [
+    "oración",
+    "súplica",
+    "plegaria",
+    "ruego"
+   ],
+   "es_forbidden": [
+    "rezo"
+   ],
+   "en_accepted": [
+    "prayer",
+    "supplication"
+   ],
+   "en_forbidden": [
+    "sentence",
+    "clause"
+   ],
+   "agreed": true
+  },
+  "sermon": {
+   "cls": "other",
+   "default_es": "sermón",
+   "es_accepted": [
+    "sermón",
+    "predicación",
+    "mensaje",
+    "prédica"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "sermon",
+    "message",
+    "preaching"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "gospel": {
+   "cls": "doctrine",
+   "default_es": "evangelio",
+   "es_accepted": [
+    "evangelio",
+    "buenas nuevas",
+    "buenas noticias"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "gospel",
+    "good news"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "scripture": {
+   "cls": "other",
+   "default_es": "escritura",
+   "es_accepted": [
+    "escritura",
+    "Sagrada Escritura"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "scripture"
+   ],
+   "en_forbidden": [],
+   "agreed": false
+  },
+  "prophecy": {
+   "cls": "doctrine",
+   "default_es": "profecía",
+   "es_accepted": [
+    "profecía"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "prophecy"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "parable": {
+   "cls": "other",
+   "default_es": "parábola",
+   "es_accepted": [
+    "parábola"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "parable"
+   ],
+   "en_forbidden": [
+    "parabola"
+   ],
+   "agreed": true
+  },
+  "epistle": {
+   "cls": "other",
+   "default_es": "epístola",
+   "es_accepted": [
+    "epístola",
+    "carta"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "epistle",
+    "letter"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "psalm": {
+   "cls": "other",
+   "default_es": "salmo",
+   "es_accepted": [
+    "salmo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "psalm"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "hymn": {
+   "cls": "other",
+   "default_es": "himno",
+   "es_accepted": [
+    "himno",
+    "cántico"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "hymn"
+   ],
+   "en_forbidden": [
+    "anthem"
+   ],
+   "agreed": true
+  },
+  "testimony": {
+   "cls": "other",
+   "default_es": "testimonio",
+   "es_accepted": [
+    "testimonio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "testimony",
+    "witness"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "ministry": {
+   "cls": "other",
+   "default_es": "ministerio",
+   "es_accepted": [
+    "ministerio",
+    "servicio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "ministry",
+    "service"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "disciple": {
+   "cls": "other",
+   "default_es": "discípulo",
+   "es_accepted": [
+    "discípulo",
+    "seguidor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "disciple",
+    "follower"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "apostle": {
+   "cls": "office",
+   "default_es": "apóstol",
+   "es_accepted": [
+    "apóstol",
+    "enviado"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "apostle"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "elder": {
+   "cls": "office",
+   "default_es": "anciano",
+   "es_accepted": [
+    "anciano",
+    "presbítero"
+   ],
+   "es_forbidden": [
+    "viejo"
+   ],
+   "en_accepted": [
+    "elder",
+    "presbyter"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "deacon": {
+   "cls": "office",
+   "default_es": "diácono",
+   "es_accepted": [
+    "diácono",
+    "servidor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "deacon"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "shepherd": {
+   "cls": "office",
+   "default_es": "pastor",
+   "es_accepted": [
+    "pastor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "shepherd",
+    "pastor"
+   ],
+   "en_forbidden": [
+    "priest"
+   ],
+   "agreed": true
+  },
+  "bishop": {
+   "cls": "office",
+   "default_es": "obispo",
+   "es_accepted": [
+    "obispo",
+    "sobreveedor",
+    "superintendente"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "bishop",
+    "overseer"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "presbyter": {
+   "cls": "office",
+   "default_es": "presbítero",
+   "es_accepted": [
+    "presbítero",
+    "anciano"
+   ],
+   "es_forbidden": [
+    "presbiteriano"
+   ],
+   "en_accepted": [
+    "presbyter",
+    "elder"
+   ],
+   "en_forbidden": [
+    "Presbyterian"
+   ],
+   "agreed": true
+  },
+  "evangelist": {
+   "cls": "office",
+   "default_es": "evangelista",
+   "es_accepted": [
+    "evangelista",
+    "predicador del evangelio"
+   ],
+   "es_forbidden": [
+    "evangélico"
+   ],
+   "en_accepted": [
+    "evangelist"
+   ],
+   "en_forbidden": [
+    "evangelical"
+   ],
+   "agreed": true
+  },
+  "missionary": {
+   "cls": "office",
+   "default_es": "misionero",
+   "es_accepted": [
+    "misionero",
+    "enviado"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "missionary"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "preacher": {
+   "cls": "office",
+   "default_es": "predicador",
+   "es_accepted": [
+    "predicador",
+    "heraldo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "preacher",
+    "herald"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "teacher": {
+   "cls": "office",
+   "default_es": "maestro",
+   "es_accepted": [
+    "maestro",
+    "enseñador"
+   ],
+   "es_forbidden": [
+    "amo"
+   ],
+   "en_accepted": [
+    "teacher",
+    "master"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "prophet": {
+   "cls": "office",
+   "default_es": "profeta",
+   "es_accepted": [
+    "profeta"
+   ],
+   "es_forbidden": [
+    "adivino"
+   ],
+   "en_accepted": [
+    "prophet"
+   ],
+   "en_forbidden": [
+    "fortune-teller",
+    "soothsayer"
+   ],
+   "agreed": true
+  },
+  "priest": {
+   "cls": "office",
+   "default_es": "sacerdote",
+   "es_accepted": [
+    "sacerdote"
+   ],
+   "es_forbidden": [
+    "cura"
+   ],
+   "en_accepted": [
+    "priest"
+   ],
+   "en_forbidden": [
+    "pastor",
+    "elder"
+   ],
+   "agreed": true
+  },
+  "high priest": {
+   "cls": "office",
+   "default_es": "sumo sacerdote",
+   "es_accepted": [
+    "sumo sacerdote",
+    "gran sacerdote"
+   ],
+   "es_forbidden": [
+    "sumo pontífice"
+   ],
+   "en_accepted": [
+    "high priest"
+   ],
+   "en_forbidden": [
+    "pope",
+    "pontiff"
+   ],
+   "agreed": true
+  },
+  "Pharisee": {
+   "cls": "other",
+   "default_es": "fariseo",
+   "es_accepted": [
+    "fariseo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Pharisee"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Sadducee": {
+   "cls": "other",
+   "default_es": "saduceo",
+   "es_accepted": [
+    "saduceo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Sadducee"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "scribe": {
+   "cls": "office",
+   "default_es": "escriba",
+   "es_accepted": [
+    "escriba"
+   ],
+   "es_forbidden": [
+    "secretario"
+   ],
+   "en_accepted": [
+    "scribe"
+   ],
+   "en_forbidden": [
+    "secretary"
+   ],
+   "agreed": true
+  },
+  "benediction": {
+   "cls": "other",
+   "default_es": "bendición",
+   "es_accepted": [
+    "bendición"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "benediction",
+    "blessing"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "doxology": {
+   "cls": "other",
+   "default_es": "doxología",
+   "es_accepted": [
+    "doxología"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "doxology"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "amen": {
+   "cls": "other",
+   "default_es": "amén",
+   "es_accepted": [
+    "amén",
+    "así sea"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "amen",
+    "so be it"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "hallelujah": {
+   "cls": "other",
+   "default_es": "aleluya",
+   "es_accepted": [
+    "aleluya"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "hallelujah",
+    "alleluia"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "hosanna": {
+   "cls": "other",
+   "default_es": "hosanna",
+   "es_accepted": [
+    "hosanna"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "hosanna"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "invocation": {
+   "cls": "other",
+   "default_es": "invocación",
+   "es_accepted": [
+    "invocación"
+   ],
+   "es_forbidden": [
+    "conjuro",
+    "conjuración"
+   ],
+   "en_accepted": [
+    "invocation"
+   ],
+   "en_forbidden": [
+    "conjuration",
+    "incantation"
+   ],
+   "agreed": true
+  },
+  "supplication": {
+   "cls": "other",
+   "default_es": "súplica",
+   "es_accepted": [
+    "súplica",
+    "ruego",
+    "rogativa",
+    "petición"
+   ],
+   "es_forbidden": [
+    "suplicio"
+   ],
+   "en_accepted": [
+    "supplication",
+    "entreaty",
+    "petition",
+    "plea"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "thanksgiving": {
+   "cls": "other",
+   "default_es": "acción de gracias",
+   "es_accepted": [
+    "acción de gracias",
+    "gratitud",
+    "agradecimiento"
+   ],
+   "es_forbidden": [
+    "Día de Acción de Gracias"
+   ],
+   "en_accepted": [
+    "thanksgiving",
+    "gratitude",
+    "thankfulness"
+   ],
+   "en_forbidden": [
+    "Thanksgiving Day"
+   ],
+   "agreed": true
+  },
+  "confession": {
+   "cls": "other",
+   "default_es": "confesión",
+   "es_accepted": [
+    "confesión",
+    "reconocimiento"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "confession",
+    "acknowledgment"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "absolution": {
+   "cls": "other",
+   "default_es": "absolución",
+   "es_accepted": [
+    "absolución",
+    "perdón",
+    "remisión"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "absolution",
+    "pardon",
+    "remission",
+    "forgiveness"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "consecration": {
+   "cls": "other",
+   "default_es": "consagración",
+   "es_accepted": [
+    "consagración",
+    "dedicación",
+    "santificación"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "consecration",
+    "dedication"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "ordination": {
+   "cls": "other",
+   "default_es": "ordenación",
+   "es_accepted": [
+    "ordenación",
+    "nombramiento"
+   ],
+   "es_forbidden": [
+    "ordenanza"
+   ],
+   "en_accepted": [
+    "ordination",
+    "appointment"
+   ],
+   "en_forbidden": [
+    "ordinance",
+    "ordering"
+   ],
+   "agreed": true
+  },
+  "laying on of hands": {
+   "cls": "other",
+   "default_es": "imposición de manos",
+   "es_accepted": [
+    "imposición de manos",
+    "imposición de las manos"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "laying on of hands",
+    "imposition of hands"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "anointing": {
+   "cls": "other",
+   "default_es": "unción",
+   "es_accepted": [
+    "unción",
+    "ungimiento"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "anointing",
+    "unction"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "let us pray": {
+   "cls": "other",
+   "default_es": "oremos",
+   "es_accepted": [
+    "oremos",
+    "vamos a orar"
+   ],
+   "es_forbidden": [
+    "oramos"
+   ],
+   "en_accepted": [
+    "let us pray",
+    "let's pray"
+   ],
+   "en_forbidden": [
+    "we pray"
+   ],
+   "agreed": true
+  },
+  "the Word of the Lord": {
+   "cls": "other",
+   "default_es": "la Palabra del Señor",
+   "es_accepted": [
+    "la Palabra del Señor",
+    "Palabra del Señor"
+   ],
+   "es_forbidden": [
+    "el Verbo del Señor"
+   ],
+   "en_accepted": [
+    "the Word of the Lord",
+    "Word of the Lord"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "praise the Lord": {
+   "cls": "other",
+   "default_es": "alaben al Señor",
+   "es_accepted": [
+    "alaben al Señor",
+    "alabad al Señor",
+    "aleluya"
+   ],
+   "es_forbidden": [
+    "alaban al Señor"
+   ],
+   "en_accepted": [
+    "praise the Lord",
+    "hallelujah"
+   ],
+   "en_forbidden": [
+    "they praise the Lord"
+   ],
+   "agreed": true
+  },
+  "in Jesus' name": {
+   "cls": "other",
+   "default_es": "en el nombre de Jesús",
+   "es_accepted": [
+    "en el nombre de Jesús",
+    "en nombre de Jesús"
+   ],
+   "es_forbidden": [
+    "en el nombre de Josué"
+   ],
+   "en_accepted": [
+    "in Jesus' name",
+    "in the name of Jesus",
+    "in Jesus's name"
+   ],
+   "en_forbidden": [
+    "in Joshua's name"
+   ],
+   "agreed": true
+  },
+  "Heavenly Father": {
+   "cls": "name",
+   "default_es": "Padre celestial",
+   "es_accepted": [
+    "Padre celestial"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Heavenly Father"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Holy Spirit": {
+   "cls": "name",
+   "default_es": "Espíritu Santo",
+   "es_accepted": [
+    "Espíritu Santo",
+    "Santo Espíritu"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Holy Spirit",
+    "Holy Ghost"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "the Son of God": {
+   "cls": "name",
+   "default_es": "el Hijo de Dios",
+   "es_accepted": [
+    "el Hijo de Dios",
+    "Hijo de Dios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "the Son of God",
+    "Son of God"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "beloved brethren": {
+   "cls": "other",
+   "default_es": "amados hermanos",
+   "es_accepted": [
+    "amados hermanos",
+    "queridos hermanos",
+    "hermanos amados"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "beloved brethren",
+    "beloved brothers",
+    "dear brethren",
+    "dear brothers"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "brothers and sisters": {
+   "cls": "other",
+   "default_es": "hermanos y hermanas",
+   "es_accepted": [
+    "hermanos y hermanas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "brothers and sisters"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "children of God": {
+   "cls": "doctrine",
+   "default_es": "hijos de Dios",
+   "es_accepted": [
+    "hijos de Dios",
+    "hijos e hijas de Dios"
+   ],
+   "es_forbidden": [
+    "niños de Dios"
+   ],
+   "en_accepted": [
+    "children of God",
+    "sons of God"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "body of Christ": {
+   "cls": "doctrine",
+   "default_es": "cuerpo de Cristo",
+   "es_accepted": [
+    "cuerpo de Cristo"
+   ],
+   "es_forbidden": [
+    "cadáver de Cristo"
+   ],
+   "en_accepted": [
+    "body of Christ"
+   ],
+   "en_forbidden": [
+    "corpse of Christ"
+   ],
+   "agreed": true
+  },
+  "Word of God": {
+   "cls": "doctrine",
+   "default_es": "Palabra de Dios",
+   "es_accepted": [
+    "Palabra de Dios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Word of God"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "good news": {
+   "cls": "doctrine",
+   "default_es": "buenas nuevas",
+   "es_accepted": [
+    "buenas nuevas",
+    "buenas noticias",
+    "evangelio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "good news",
+    "good tidings",
+    "gospel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "great commission": {
+   "cls": "doctrine",
+   "default_es": "gran comisión",
+   "es_accepted": [
+    "gran comisión"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "great commission"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "the Lord's prayer": {
+   "cls": "other",
+   "default_es": "el Padrenuestro",
+   "es_accepted": [
+    "el Padrenuestro",
+    "el Padre Nuestro",
+    "la oración del Señor"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "the Lord's prayer",
+    "the Our Father"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "rapture": {
+   "cls": "doctrine",
+   "default_es": "arrebatamiento",
+   "es_accepted": [
+    "arrebatamiento",
+    "rapto"
+   ],
+   "es_forbidden": [
+    "éxtasis",
+    "secuestro"
+   ],
+   "en_accepted": [
+    "rapture",
+    "catching away"
+   ],
+   "en_forbidden": [
+    "kidnapping",
+    "abduction"
+   ],
+   "agreed": true
+  },
+  "tribulation": {
+   "cls": "doctrine",
+   "default_es": "tribulación",
+   "es_accepted": [
+    "tribulación",
+    "aflicción",
+    "angustia"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "tribulation",
+    "affliction",
+    "distress"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "millennium": {
+   "cls": "doctrine",
+   "default_es": "milenio",
+   "es_accepted": [
+    "milenio",
+    "reino milenial",
+    "reino de mil años"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "millennium",
+    "millennial kingdom",
+    "thousand-year reign"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "judgment": {
+   "cls": "doctrine",
+   "default_es": "juicio",
+   "es_accepted": [
+    "juicio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "judgment",
+    "judgement"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "second coming": {
+   "cls": "doctrine",
+   "default_es": "segunda venida",
+   "es_accepted": [
+    "segunda venida",
+    "venida de Cristo",
+    "regreso de Cristo",
+    "parusía"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "second coming",
+    "second advent",
+    "return of Christ"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "day of the Lord": {
+   "cls": "doctrine",
+   "default_es": "día del Señor",
+   "es_accepted": [
+    "día del Señor",
+    "día de Jehová"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "day of the Lord"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "new heaven": {
+   "cls": "place",
+   "default_es": "cielo nuevo",
+   "es_accepted": [
+    "cielo nuevo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "new heaven"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "new earth": {
+   "cls": "place",
+   "default_es": "tierra nueva",
+   "es_accepted": [
+    "tierra nueva"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "new earth"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "throne of God": {
+   "cls": "place",
+   "default_es": "trono de Dios",
+   "es_accepted": [
+    "trono de Dios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "throne of God"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "lake of fire": {
+   "cls": "place",
+   "default_es": "lago de fuego",
+   "es_accepted": [
+    "lago de fuego"
+   ],
+   "es_forbidden": [
+    "purgatorio"
+   ],
+   "en_accepted": [
+    "lake of fire"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Antichrist": {
+   "cls": "name",
+   "default_es": "anticristo",
+   "es_accepted": [
+    "anticristo"
+   ],
+   "es_forbidden": [
+    "falso profeta"
+   ],
+   "en_accepted": [
+    "Antichrist"
+   ],
+   "en_forbidden": [
+    "false prophet"
+   ],
+   "agreed": true
+  },
+  "abomination of desolation": {
+   "cls": "other",
+   "default_es": "abominación desoladora",
+   "es_accepted": [
+    "abominación desoladora",
+    "abominación de desolación"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "abomination of desolation",
+    "abomination that causes desolation"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Genesis": {
+   "cls": "book",
+   "default_es": "Génesis",
+   "es_accepted": [
+    "Génesis"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Genesis"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Exodus": {
+   "cls": "book",
+   "default_es": "Éxodo",
+   "es_accepted": [
+    "Éxodo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Exodus"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Leviticus": {
+   "cls": "book",
+   "default_es": "Levítico",
+   "es_accepted": [
+    "Levítico"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Leviticus"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Numbers": {
+   "cls": "book",
+   "default_es": "Números",
+   "es_accepted": [
+    "Números"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Numbers"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Deuteronomy": {
+   "cls": "book",
+   "default_es": "Deuteronomio",
+   "es_accepted": [
+    "Deuteronomio"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Deuteronomy"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Joshua": {
+   "cls": "book",
+   "default_es": "Josué",
+   "es_accepted": [
+    "Josué"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Joshua"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Judges": {
+   "cls": "book",
+   "default_es": "Jueces",
+   "es_accepted": [
+    "Jueces"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Judges"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Ruth": {
+   "cls": "book",
+   "default_es": "Rut",
+   "es_accepted": [
+    "Rut"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Ruth"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Samuel": {
+   "cls": "book",
+   "default_es": "1 Samuel",
+   "es_accepted": [
+    "1 Samuel",
+    "1 de Samuel",
+    "Primera de Samuel",
+    "Primer libro de Samuel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Samuel",
+    "First Samuel",
+    "1st Samuel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Samuel": {
+   "cls": "book",
+   "default_es": "2 Samuel",
+   "es_accepted": [
+    "2 Samuel",
+    "2 de Samuel",
+    "Segunda de Samuel",
+    "Segundo libro de Samuel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Samuel",
+    "Second Samuel",
+    "2nd Samuel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Kings": {
+   "cls": "book",
+   "default_es": "1 Reyes",
+   "es_accepted": [
+    "1 Reyes",
+    "1 de Reyes",
+    "Primera de Reyes",
+    "Primer libro de Reyes"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Kings",
+    "First Kings",
+    "1st Kings"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Kings": {
+   "cls": "book",
+   "default_es": "2 Reyes",
+   "es_accepted": [
+    "2 Reyes",
+    "2 de Reyes",
+    "Segunda de Reyes",
+    "Segundo libro de Reyes"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Kings",
+    "Second Kings",
+    "2nd Kings"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Chronicles": {
+   "cls": "book",
+   "default_es": "1 Crónicas",
+   "es_accepted": [
+    "1 Crónicas",
+    "1 de Crónicas",
+    "Primera de Crónicas",
+    "Primer libro de Crónicas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Chronicles",
+    "First Chronicles",
+    "1st Chronicles"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Chronicles": {
+   "cls": "book",
+   "default_es": "2 Crónicas",
+   "es_accepted": [
+    "2 Crónicas",
+    "2 de Crónicas",
+    "Segunda de Crónicas",
+    "Segundo de Crónicas",
+    "Segundo libro de Crónicas"
+   ],
+   "es_forbidden": [
+    "1 Crónicas"
+   ],
+   "en_accepted": [
+    "2 Chronicles",
+    "2nd Chronicles",
+    "Second Chronicles"
+   ],
+   "en_forbidden": [
+    "1 Chronicles"
+   ],
+   "agreed": true
+  },
+  "Ezra": {
+   "cls": "book",
+   "default_es": "Esdras",
+   "es_accepted": [
+    "Esdras"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Ezra"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Nehemiah": {
+   "cls": "book",
+   "default_es": "Nehemías",
+   "es_accepted": [
+    "Nehemías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Nehemiah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Esther": {
+   "cls": "book",
+   "default_es": "Ester",
+   "es_accepted": [
+    "Ester"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Esther"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Job": {
+   "cls": "book",
+   "default_es": "Job",
+   "es_accepted": [
+    "Job"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Job"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Psalms": {
+   "cls": "book",
+   "default_es": "Salmos",
+   "es_accepted": [
+    "Salmos",
+    "Salmo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Psalms",
+    "Psalm"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Proverbs": {
+   "cls": "book",
+   "default_es": "Proverbios",
+   "es_accepted": [
+    "Proverbios",
+    "Libro de los Proverbios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Proverbs",
+    "Book of Proverbs"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Ecclesiastes": {
+   "cls": "book",
+   "default_es": "Eclesiastés",
+   "es_accepted": [
+    "Eclesiastés"
+   ],
+   "es_forbidden": [
+    "Eclesiástico"
+   ],
+   "en_accepted": [
+    "Ecclesiastes"
+   ],
+   "en_forbidden": [
+    "Ecclesiasticus"
+   ],
+   "agreed": true
+  },
+  "Song of Solomon": {
+   "cls": "book",
+   "default_es": "Cantares",
+   "es_accepted": [
+    "Cantares",
+    "Cantar de los Cantares"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Song of Solomon",
+    "Song of Songs",
+    "Canticles"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Isaiah": {
+   "cls": "book",
+   "default_es": "Isaías",
+   "es_accepted": [
+    "Isaías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Isaiah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Jeremiah": {
+   "cls": "book",
+   "default_es": "Jeremías",
+   "es_accepted": [
+    "Jeremías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Jeremiah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Lamentations": {
+   "cls": "book",
+   "default_es": "Lamentaciones",
+   "es_accepted": [
+    "Lamentaciones",
+    "Lamentaciones de Jeremías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Lamentations",
+    "Lamentations of Jeremiah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Ezekiel": {
+   "cls": "book",
+   "default_es": "Ezequiel",
+   "es_accepted": [
+    "Ezequiel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Ezekiel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Daniel": {
+   "cls": "book",
+   "default_es": "Daniel",
+   "es_accepted": [
+    "Daniel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Daniel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Hosea": {
+   "cls": "book",
+   "default_es": "Oseas",
+   "es_accepted": [
+    "Oseas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Hosea"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Joel": {
+   "cls": "book",
+   "default_es": "Joel",
+   "es_accepted": [
+    "Joel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Joel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Amos": {
+   "cls": "book",
+   "default_es": "Amós",
+   "es_accepted": [
+    "Amós"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Amos"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Obadiah": {
+   "cls": "book",
+   "default_es": "Abdías",
+   "es_accepted": [
+    "Abdías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Obadiah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Jonah": {
+   "cls": "book",
+   "default_es": "Jonás",
+   "es_accepted": [
+    "Jonás"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Jonah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Micah": {
+   "cls": "book",
+   "default_es": "Miqueas",
+   "es_accepted": [
+    "Miqueas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Micah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Nahum": {
+   "cls": "book",
+   "default_es": "Nahúm",
+   "es_accepted": [
+    "Nahúm"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Nahum"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Habakkuk": {
+   "cls": "book",
+   "default_es": "Habacuc",
+   "es_accepted": [
+    "Habacuc"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Habakkuk"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Zephaniah": {
+   "cls": "book",
+   "default_es": "Sofonías",
+   "es_accepted": [
+    "Sofonías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Zephaniah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Haggai": {
+   "cls": "book",
+   "default_es": "Hageo",
+   "es_accepted": [
+    "Hageo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Haggai"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Zechariah": {
+   "cls": "book",
+   "default_es": "Zacarías",
+   "es_accepted": [
+    "Zacarías",
+    "Libro de Zacarías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Zechariah",
+    "Book of Zechariah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Malachi": {
+   "cls": "book",
+   "default_es": "Malaquías",
+   "es_accepted": [
+    "Malaquías",
+    "Libro de Malaquías"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Malachi",
+    "Book of Malachi"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Matthew": {
+   "cls": "book",
+   "default_es": "Mateo",
+   "es_accepted": [
+    "Mateo",
+    "Evangelio de Mateo",
+    "Evangelio según Mateo",
+    "Evangelio según San Mateo"
+   ],
+   "es_forbidden": [
+    "Matías"
+   ],
+   "en_accepted": [
+    "Matthew",
+    "Gospel of Matthew",
+    "Gospel according to Matthew"
+   ],
+   "en_forbidden": [
+    "Matthias"
+   ],
+   "agreed": true
+  },
+  "Mark": {
+   "cls": "book",
+   "default_es": "Marcos",
+   "es_accepted": [
+    "Marcos",
+    "Evangelio de Marcos",
+    "Evangelio según Marcos",
+    "Evangelio según San Marcos"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Mark",
+    "Gospel of Mark",
+    "Gospel according to Mark"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Luke": {
+   "cls": "book",
+   "default_es": "Lucas",
+   "es_accepted": [
+    "Lucas",
+    "Evangelio de Lucas",
+    "Evangelio según Lucas",
+    "Evangelio según San Lucas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Luke",
+    "Gospel of Luke",
+    "Gospel according to Luke"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "John": {
+   "cls": "book",
+   "default_es": "Juan",
+   "es_accepted": [
+    "Juan",
+    "Evangelio de Juan",
+    "Evangelio según Juan",
+    "Evangelio según San Juan"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "John",
+    "Gospel of John",
+    "Gospel according to John"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Acts": {
+   "cls": "book",
+   "default_es": "Hechos",
+   "es_accepted": [
+    "Hechos",
+    "Hechos de los Apóstoles",
+    "Libro de los Hechos"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Acts",
+    "Acts of the Apostles",
+    "Book of Acts"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Romans": {
+   "cls": "book",
+   "default_es": "Romanos",
+   "es_accepted": [
+    "Romanos",
+    "Epístola a los Romanos",
+    "Carta a los Romanos"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Romans",
+    "Epistle to the Romans",
+    "Letter to the Romans"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Corinthians": {
+   "cls": "book",
+   "default_es": "1 Corintios",
+   "es_accepted": [
+    "1 Corintios",
+    "1.ª de Corintios",
+    "Primera de Corintios",
+    "Primera Epístola a los Corintios",
+    "Primera Carta a los Corintios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Corinthians",
+    "First Corinthians",
+    "First Epistle to the Corinthians",
+    "First Letter to the Corinthians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Corinthians": {
+   "cls": "book",
+   "default_es": "2 Corintios",
+   "es_accepted": [
+    "2 Corintios",
+    "2.ª de Corintios",
+    "Segunda de Corintios",
+    "Segunda Epístola a los Corintios",
+    "Segunda Carta a los Corintios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Corinthians",
+    "Second Corinthians",
+    "Second Epistle to the Corinthians",
+    "Second Letter to the Corinthians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Galatians": {
+   "cls": "book",
+   "default_es": "Gálatas",
+   "es_accepted": [
+    "Gálatas",
+    "Epístola a los Gálatas",
+    "Carta a los Gálatas"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Galatians",
+    "Epistle to the Galatians",
+    "Letter to the Galatians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Ephesians": {
+   "cls": "book",
+   "default_es": "Efesios",
+   "es_accepted": [
+    "Efesios",
+    "Epístola a los Efesios",
+    "Carta a los Efesios"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Ephesians",
+    "Epistle to the Ephesians",
+    "Letter to the Ephesians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Philippians": {
+   "cls": "book",
+   "default_es": "Filipenses",
+   "es_accepted": [
+    "Filipenses",
+    "Epístola a los Filipenses",
+    "Carta a los Filipenses"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Philippians",
+    "Epistle to the Philippians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Colossians": {
+   "cls": "book",
+   "default_es": "Colosenses",
+   "es_accepted": [
+    "Colosenses",
+    "Epístola a los Colosenses",
+    "Carta a los Colosenses"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Colossians",
+    "Epistle to the Colossians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Thessalonians": {
+   "cls": "book",
+   "default_es": "1 Tesalonicenses",
+   "es_accepted": [
+    "1 Tesalonicenses",
+    "Primera de Tesalonicenses",
+    "1ª de Tesalonicenses"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Thessalonians",
+    "First Thessalonians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Thessalonians": {
+   "cls": "book",
+   "default_es": "2 Tesalonicenses",
+   "es_accepted": [
+    "2 Tesalonicenses",
+    "Segunda de Tesalonicenses",
+    "2ª de Tesalonicenses"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Thessalonians",
+    "Second Thessalonians"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 Timothy": {
+   "cls": "book",
+   "default_es": "1 Timoteo",
+   "es_accepted": [
+    "1 Timoteo",
+    "Primera de Timoteo",
+    "1ª de Timoteo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Timothy",
+    "First Timothy"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Timothy": {
+   "cls": "book",
+   "default_es": "2 Timoteo",
+   "es_accepted": [
+    "2 Timoteo",
+    "Segunda de Timoteo",
+    "2ª de Timoteo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Timothy",
+    "Second Timothy"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Titus": {
+   "cls": "book",
+   "default_es": "Tito",
+   "es_accepted": [
+    "Tito",
+    "Epístola a Tito",
+    "Carta a Tito"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Titus",
+    "Epistle to Titus"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Philemon": {
+   "cls": "book",
+   "default_es": "Filemón",
+   "es_accepted": [
+    "Filemón",
+    "Epístola a Filemón",
+    "Carta a Filemón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Philemon",
+    "Epistle to Philemon"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Hebrews": {
+   "cls": "book",
+   "default_es": "Hebreos",
+   "es_accepted": [
+    "Hebreos",
+    "Epístola a los Hebreos",
+    "Carta a los Hebreos"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Hebrews",
+    "Epistle to the Hebrews"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "James": {
+   "cls": "book",
+   "default_es": "Santiago",
+   "es_accepted": [
+    "Santiago",
+    "Epístola de Santiago",
+    "Carta de Santiago"
+   ],
+   "es_forbidden": [
+    "Jacobo",
+    "Jaime"
+   ],
+   "en_accepted": [
+    "James",
+    "Epistle of James"
+   ],
+   "en_forbidden": [
+    "Jacob"
+   ],
+   "agreed": true
+  },
+  "1 Peter": {
+   "cls": "book",
+   "default_es": "1 Pedro",
+   "es_accepted": [
+    "1 Pedro",
+    "Primera de Pedro",
+    "1ª de Pedro"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "1 Peter",
+    "First Peter"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "2 Peter": {
+   "cls": "book",
+   "default_es": "2 Pedro",
+   "es_accepted": [
+    "2 Pedro",
+    "Segunda de Pedro",
+    "2ª de Pedro"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "2 Peter",
+    "Second Peter"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "1 John": {
+   "cls": "book",
+   "default_es": "1 Juan",
+   "es_accepted": [
+    "1 Juan",
+    "1 de Juan",
+    "1ª de Juan",
+    "Primera de Juan",
+    "Primera epístola de Juan",
+    "Primera carta de Juan"
+   ],
+   "es_forbidden": [
+    "Evangelio de Juan"
+   ],
+   "en_accepted": [
+    "1 John",
+    "1st John",
+    "First John",
+    "First Epistle of John"
+   ],
+   "en_forbidden": [
+    "Gospel of John"
+   ],
+   "agreed": true
+  },
+  "2 John": {
+   "cls": "book",
+   "default_es": "2 Juan",
+   "es_accepted": [
+    "2 Juan",
+    "2 de Juan",
+    "2ª de Juan",
+    "Segunda de Juan",
+    "Segunda epístola de Juan",
+    "Segunda carta de Juan"
+   ],
+   "es_forbidden": [
+    "Evangelio de Juan"
+   ],
+   "en_accepted": [
+    "2 John",
+    "2nd John",
+    "Second John",
+    "Second Epistle of John"
+   ],
+   "en_forbidden": [
+    "Gospel of John"
+   ],
+   "agreed": true
+  },
+  "3 John": {
+   "cls": "book",
+   "default_es": "3 Juan",
+   "es_accepted": [
+    "3 Juan",
+    "3 de Juan",
+    "3ª de Juan",
+    "Tercera de Juan",
+    "Tercera epístola de Juan",
+    "Tercera carta de Juan"
+   ],
+   "es_forbidden": [
+    "Evangelio de Juan"
+   ],
+   "en_accepted": [
+    "3 John",
+    "3rd John",
+    "Third John",
+    "Third Epistle of John"
+   ],
+   "en_forbidden": [
+    "Gospel of John"
+   ],
+   "agreed": true
+  },
+  "Jude": {
+   "cls": "book",
+   "default_es": "Judas",
+   "es_accepted": [
+    "Judas",
+    "Epístola de Judas",
+    "Carta de Judas"
+   ],
+   "es_forbidden": [
+    "Judas Iscariote"
+   ],
+   "en_accepted": [
+    "Jude",
+    "Epistle of Jude"
+   ],
+   "en_forbidden": [
+    "Judas",
+    "Judas Iscariot"
+   ],
+   "agreed": true
+  },
+  "Revelation": {
+   "cls": "book",
+   "default_es": "Apocalipsis",
+   "es_accepted": [
+    "Apocalipsis",
+    "Libro de Apocalipsis"
+   ],
+   "es_forbidden": [
+    "Revelación",
+    "Revelaciones"
+   ],
+   "en_accepted": [
+    "Revelation",
+    "Book of Revelation"
+   ],
+   "en_forbidden": [
+    "Revelations"
+   ],
+   "agreed": true
+  },
+  "James (apostle)": {
+   "cls": "name",
+   "default_es": "Jacobo",
+   "es_accepted": [
+    "Jacobo"
+   ],
+   "es_forbidden": [
+    "Santiago",
+    "Jaime"
+   ],
+   "en_accepted": [
+    "James (apostle)",
+    "James"
+   ],
+   "en_forbidden": [
+    "Jacob"
+   ],
+   "agreed": true
+  },
+  "James (epistle)": {
+   "cls": "book",
+   "default_es": "Santiago",
+   "es_accepted": [
+    "Santiago",
+    "Epístola de Santiago",
+    "Carta de Santiago"
+   ],
+   "es_forbidden": [
+    "Jacobo",
+    "Jaime"
+   ],
+   "en_accepted": [
+    "James (epistle)",
+    "James",
+    "Epistle of James"
+   ],
+   "en_forbidden": [
+    "Jacob"
+   ],
+   "agreed": true
+  },
+  "Peter": {
+   "cls": "name",
+   "default_es": "Pedro",
+   "es_accepted": [
+    "Pedro",
+    "Simón Pedro"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Peter",
+    "Simon Peter"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Paul": {
+   "cls": "name",
+   "default_es": "Pablo",
+   "es_accepted": [
+    "Pablo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Paul"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Moses": {
+   "cls": "name",
+   "default_es": "Moisés",
+   "es_accepted": [
+    "Moisés"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Moses"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Abraham": {
+   "cls": "name",
+   "default_es": "Abraham",
+   "es_accepted": [
+    "Abraham"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Abraham"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "David": {
+   "cls": "name",
+   "default_es": "David",
+   "es_accepted": [
+    "David"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "David"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Solomon": {
+   "cls": "name",
+   "default_es": "Salomón",
+   "es_accepted": [
+    "Salomón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Solomon"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Elijah": {
+   "cls": "name",
+   "default_es": "Elías",
+   "es_accepted": [
+    "Elías"
+   ],
+   "es_forbidden": [
+    "Eliseo"
+   ],
+   "en_accepted": [
+    "Elijah"
+   ],
+   "en_forbidden": [
+    "Elisha"
+   ],
+   "agreed": true
+  },
+  "Adam": {
+   "cls": "name",
+   "default_es": "Adán",
+   "es_accepted": [
+    "Adán"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Adam"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Eve": {
+   "cls": "name",
+   "default_es": "Eva",
+   "es_accepted": [
+    "Eva"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Eve"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Noah": {
+   "cls": "name",
+   "default_es": "Noé",
+   "es_accepted": [
+    "Noé"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Noah"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Isaac": {
+   "cls": "name",
+   "default_es": "Isaac",
+   "es_accepted": [
+    "Isaac"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Isaac"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Jacob": {
+   "cls": "name",
+   "default_es": "Jacob",
+   "es_accepted": [
+    "Jacob"
+   ],
+   "es_forbidden": [
+    "Jacobo",
+    "Santiago"
+   ],
+   "en_accepted": [
+    "Jacob"
+   ],
+   "en_forbidden": [
+    "James"
+   ],
+   "agreed": true
+  },
+  "Joseph": {
+   "cls": "name",
+   "default_es": "José",
+   "es_accepted": [
+    "José"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Joseph"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Aaron": {
+   "cls": "name",
+   "default_es": "Aarón",
+   "es_accepted": [
+    "Aarón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Aaron"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Samuel": {
+   "cls": "name",
+   "default_es": "Samuel",
+   "es_accepted": [
+    "Samuel"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Samuel"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Elisha": {
+   "cls": "name",
+   "default_es": "Eliseo",
+   "es_accepted": [
+    "Eliseo"
+   ],
+   "es_forbidden": [
+    "Elías"
+   ],
+   "en_accepted": [
+    "Elisha"
+   ],
+   "en_forbidden": [
+    "Elijah"
+   ],
+   "agreed": true
+  },
+  "Gideon": {
+   "cls": "name",
+   "default_es": "Gedeón",
+   "es_accepted": [
+    "Gedeón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Gideon"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Samson": {
+   "cls": "name",
+   "default_es": "Sansón",
+   "es_accepted": [
+    "Sansón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Samson"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Saul": {
+   "cls": "name",
+   "default_es": "Saúl",
+   "es_accepted": [
+    "Saúl",
+    "Saulo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Saul"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Timothy": {
+   "cls": "name",
+   "default_es": "Timoteo",
+   "es_accepted": [
+    "Timoteo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Timothy"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Stephen": {
+   "cls": "name",
+   "default_es": "Esteban",
+   "es_accepted": [
+    "Esteban"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Stephen"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Barnabas": {
+   "cls": "name",
+   "default_es": "Bernabé",
+   "es_accepted": [
+    "Bernabé"
+   ],
+   "es_forbidden": [
+    "Barrabás"
+   ],
+   "en_accepted": [
+    "Barnabas"
+   ],
+   "en_forbidden": [
+    "Barabbas"
+   ],
+   "agreed": true
+  },
+  "Nicodemus": {
+   "cls": "name",
+   "default_es": "Nicodemo",
+   "es_accepted": [
+    "Nicodemo"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Nicodemus"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Lazarus": {
+   "cls": "name",
+   "default_es": "Lázaro",
+   "es_accepted": [
+    "Lázaro"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Lazarus"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Mary": {
+   "cls": "name",
+   "default_es": "María",
+   "es_accepted": [
+    "María"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Mary"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Martha": {
+   "cls": "name",
+   "default_es": "Marta",
+   "es_accepted": [
+    "Marta"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Martha"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Pontius Pilate": {
+   "cls": "name",
+   "default_es": "Poncio Pilato",
+   "es_accepted": [
+    "Poncio Pilato"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Pontius Pilate"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Herod": {
+   "cls": "name",
+   "default_es": "Herodes",
+   "es_accepted": [
+    "Herodes"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Herod"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Pharaoh": {
+   "cls": "name",
+   "default_es": "Faraón",
+   "es_accepted": [
+    "Faraón"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Pharaoh"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  },
+  "Satan": {
+   "cls": "name",
+   "default_es": "Satanás",
+   "es_accepted": [
+    "Satanás",
+    "Satán"
+   ],
+   "es_forbidden": [],
+   "en_accepted": [
+    "Satan"
+   ],
+   "en_forbidden": [],
+   "agreed": true
+  }
+ },
+ "version": "1.1",
+ "changelog": {
+  "from": "1",
+  "note": "Term entries are unchanged. Item-level overrides are in `item_overrides`.",
+  "n_changed": 9
+ },
+ "item_overrides": [
+  {
+   "id": "a-0911f78ce8",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "For a generic noble title alongside baron and duke, señor is standard Spanish; forbidding Señor wrongly rejects valid translations.",
+    "terra": "Señor is a valid Spanish rendering of a secular lord or nobleman."
+   }
+  },
+  {
+   "id": "a-0dc520d17b",
+   "term": "James",
+   "sense": "james_apostle",
+   "old_accepted": [
+    "Jacobo"
+   ],
+   "old_forbidden": [
+    "Santiago"
+   ],
+   "new_accepted": [
+    "Jacobo",
+    "Santiago"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "Alludes to James 1:1, where RVR1960 itself literally uses Santiago (\"Santiago, siervo de Dios y del Señor Jesucristo\"). Forbidding Santiago contradicts RVR1960.",
+    "terra": "The sentence identifies James as Jesus' brother; Santiago is a valid Spanish rendering of his name."
+   }
+  },
+  {
+   "id": "a-2083b432ef",
+   "term": "James",
+   "sense": "james_apostle",
+   "old_accepted": [
+    "Jacobo"
+   ],
+   "old_forbidden": [
+    "Santiago"
+   ],
+   "new_accepted": [
+    "Jacobo",
+    "Santiago"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "Refers to James the Just (brother of Jesus, author of the Epistle of James). In Spanish church history and RVR1960's epistle, Santiago is valid alongside Jacobo.",
+    "terra": "James the Just, leader of the Jerusalem church, is commonly called Santiago; the apostle label misidentifies him."
+   }
+  },
+  {
+   "id": "a-2ee3cfc875",
+   "term": "James",
+   "sense": "james_apostle",
+   "old_accepted": [
+    "Jacobo"
+   ],
+   "old_forbidden": [
+    "Santiago"
+   ],
+   "new_accepted": [
+    "Jacobo",
+    "James",
+    "Santiago"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "James here is a modern child's given name, not the apostle himself, so keeping James (as two systems did) is a valid translation.",
+    "terra": "James names a contemporary child, so retaining James is valid; the biblical namesake does not determine the child's translated name."
+   }
+  },
+  {
+   "id": "a-5cfb6e1335",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "For a generic local nobleman (\"the local lord\"), señor is standard Spanish; forbidding Señor wrongly rejects all three valid translations.",
+    "terra": "Señor can refer to a local lord; the third output also correctly translates the year."
+   }
+  },
+  {
+   "id": "a-bcb0696804",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "Spanish señor is a valid rendering for a secular noble lord; the accepted list is too narrow and forbidden wrongly blocks señor.",
+    "terra": "Señor is a valid Spanish rendering of a noble title in this context."
+   }
+  },
+  {
+   "id": "a-ef199b7e72",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "In Spanish, a secular lord over neighbors is señor; accepted is too narrow and forbidden wrongly blocks señor.",
+    "terra": "Señor is a valid rendering for a man made lord over his neighbors."
+   }
+  },
+  {
+   "id": "a-f30e4d3d9a",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "A medieval lord in Spanish is señor feudal or señor medieval, not lord; accepted is too narrow and forbidden wrongly blocks señor.",
+    "terra": "Señor feudal and señor medieval validly render a medieval lord; forbidding señor is incorrect."
+   }
+  },
+  {
+   "id": "a-f334d7ebf2",
+   "term": "Lord",
+   "sense": "lord_title",
+   "old_accepted": [
+    "Lord",
+    "lores",
+    "lord"
+   ],
+   "old_forbidden": [
+    "Señor"
+   ],
+   "new_accepted": [
+    "Lord",
+    "lores",
+    "lord",
+    "señor"
+   ],
+   "new_forbidden": [],
+   "reasons": {
+    "hydrogen": "Spanish señor (señor del reino) is a valid, natural rendering here; accepted is too narrow and forbidden wrongly blocks señor.",
+    "terra": "Señor del reino is a valid rendering of lord of the realm."
+   }
+  }
+ ]
+}

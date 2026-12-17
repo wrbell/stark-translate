@@ -20,6 +20,12 @@
       "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/dev.jsonl",
       "sha256": "44fcf4827e9a41f9cec419fcaa615a01508f71b820d8ae221462f209937128e2"
     },
+    "dev_v2": {
+      "built": "2026-12-16",
+      "n": 866,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/dev_v2.jsonl",
+      "sha256": "fe597951368d4a2d10b3c9d442fb8d75f0250753ef751a2c819d54e44dadcc42"
+    },
     "test": {
       "built": "2026-12-16",
       "n": 637,
@@ -109,5 +115,12 @@
     "sha256": "352ad0d966ea1c28363612ed1463f0d0c2380b65b632169c547e894784170216",
     "source": "4 fresh-eval test sermons + 14 E1 dev sermons (mt_splits.json absent on main)",
     "term_table_sha256": "ddfaa9bbe87f7e39379e4bcb7ccfca78c3e592a9b779d34b086ef38ff15b67d1"
+  },
+  "terms_v1.1": {
+    "bytes": 847270,
+    "changed": 9,
+    "n": 2339,
+    "path": "/mnt/e/data/eval_v2/terms/terms_v1.1.jsonl",
+    "sha256": "185600ddc312b639750979900bbf1d90f587fa113f714d2b77b95e430235885f"
   }
 }
