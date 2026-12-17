@@ -189,3 +189,75 @@ def test_dev_file_env_picks_another_dev_file(tmp_path, monkeypatch):
     monkeypatch.setenv("STARK_MT_DEV_FILES", "bogus")
     with pytest.raises(ValueError):
         rebaseline.data_path("sermon_en_es", data)
+
+
+def _judge_slot(ids, **kw):
+    return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise", "ids": ids, "report": {}} | kw
+
+
+def test_judge_verdict_unwraps_full_report_and_checks_ids(tmp_path):
+    segs = [type("S", (), {"id": f"s{i}"}) for i in range(4)]
+    slot = _judge_slot(["s0", "s2"])
+    for name, payload in (("bare", slot), ("full", {"tier": "screen", "judge": slot})):
+        p = tmp_path / f"{name}.json"
+        p.write_text(json.dumps(payload))
+        assert rebaseline.load_judge_verdict(p, segs) == slot
+    for name, payload in (
+        ("other", _judge_slot(["s0", "zz"])),
+        ("noids", {k: v for k, v in slot.items() if k != "ids"}),
+    ):
+        p = tmp_path / f"{name}.json"
+        p.write_text(json.dumps(payload))
+        got = rebaseline.load_judge_verdict(p, segs)
+        assert got["verdict"] == "incomplete" and got["report"]["reasons"]
+    (tmp_path / "null.json").write_text(json.dumps({"judge": None}))
+    assert rebaseline.load_judge_verdict(tmp_path / "null.json", segs)["verdict"] == "incomplete"
+
+
+def test_regate_rejects_judge_from_another_set(tmp_path, monkeypatch):
+    jv = tmp_path / "j.json"
+    jv.write_text(json.dumps({"judge": _judge_slot(["old1", "old2"])}))
+    rep, _ = _regate(tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--judge-verdict", str(jv)])
+    assert rep["gate"]["verdict"] == "incomplete"
+    assert any("judge" in m and "not in the gated set" in m for m in rep["gate"]["missing_inputs"])
+
+
+def test_judge_command_takes_set_file(tmp_path, monkeypatch):
+    from evals import run
+
+    seen = {}
+
+    def fake_judges(cfg, segs, ps, pc, *a, **k):
+        seen["n"] = len(segs)
+        return {"verdict": "pass", "judges": ["hydrogen"], "mode": "pairwise", "report": {}}
+
+    monkeypatch.setattr(run, "run_judges", fake_judges)
+    root, data = _setup(tmp_path, monkeypatch)
+    for arm, base in (("ctl", 0.5), ("sys", 0.6)):
+        _write_scores(root, arm, chrf=[base + i / 100 for i in range(8)])
+    out = tmp_path / "j.json"
+    argv = ["judge", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(out)]
+    assert rebaseline.main([*argv, "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl")]) == 0
+    assert seen["n"] == 8
+
+
+def test_judge_sample_is_fixed_and_run_judges_records_ids(monkeypatch):
+    from evals import judge_pairwise, run, schema
+
+    segs = [schema.Segment(f"s{i}", "plain", "a", ("b",), "en-es", None, f"g{i}") for i in range(10)]
+    ps = schema.Pairing(segs, [f"h{i}" for i in range(10)])
+    pc = schema.Pairing(segs, [f"c{i}" for i in range(10)])
+    pick = lambda: [r[0].id for r in run._judge_sample(segs, ps, pc, 4)]
+    assert pick() == pick() and len(pick()) == 4
+    monkeypatch.setattr(judge_pairwise, "run_pairwise", lambda items, judges, complete=None: {"verdict": "pass"})
+    slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 4}, segs, ps, pc)
+    assert slot["ids"] == pick()
+
+
+def test_screen_tier_requires_judge_for_mt_only():
+    from evals import run, tiers
+
+    cfg = tiers.TIERS["screen"] | {"require_term_suite": False}
+    mt = run.gate_verdict({}, cfg, None, None, task="mt")
+    assert "judge" in mt["missing_inputs"] and mt["verdict"] == "incomplete"
+    assert "judge" not in run.gate_verdict({}, cfg, None, None, task="stt")["missing_inputs"]

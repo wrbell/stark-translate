@@ -165,7 +165,7 @@ def gate_verdict(
     if term_results is None and tier_cfg["require_term_suite"]:
         missing.append("term_suite")
     if judge is None:
-        if tier_cfg["require_judge"]:
+        if tier_cfg["require_judge"] and (task is None or task in tier_cfg.get("judge_tasks", [task])):
             missing.append("judge")
     elif str(judge.get("verdict", "")).lower() == "fail":
         reasons.append("judge verdict fail")
@@ -265,7 +265,10 @@ def run_judges(
             rep = judge_mqm.run_mqm_split(mk(lambda h, c: h), mk(lambda h, c: c), fams, **kw)
         else:
             raise ValueError(f"unknown judge_mode {mode!r}")
-        return {"verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep}
+        return {
+            "verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep,
+            "ids": [r[0].id for r in rows],
+        }  # fmt: skip
     if mode == "pairwise":
         items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
         rep = judge_pairwise.run_pairwise(items, judges, complete=complete)
@@ -276,7 +279,10 @@ def run_judges(
         rep = judge_mqm.run_mqm(mk(lambda h, c: h), mk(lambda h, c: c), judges, complete=complete)
     else:
         raise ValueError(f"unknown judge_mode {mode!r}")
-    return {"verdict": rep["verdict"], "judges": list(judges), "mode": mode, "report": rep}
+    return {
+        "verdict": rep["verdict"], "judges": list(judges), "mode": mode, "report": rep,
+        "ids": [r[0].id for r in rows],
+    }  # fmt: skip
 
 
 def render_md(report):
