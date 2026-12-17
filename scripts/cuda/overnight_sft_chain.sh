@@ -79,7 +79,7 @@ JUDGE_ARGS="${JUDGE_ARGS:-}"
 EPOCHS="${EPOCHS:-2}"; LR="${LR:-2e-4}"; LORA_R="${LORA_R:-8}"; LORA_ALPHA="${LORA_ALPHA:-8}"
 PDBS="${PDBS:-2}"; GRAD_ACCUM="${GRAD_ACCUM:-8}"; MAX_SEQ="${MAX_SEQ:-1024}"
 GGUF="$RUN/model-${QTYPE,,}.gguf"
-MIX="$REPO/training/configs/sft_v3_mix.json"
+MIX="${MIX:-$REPO/training/configs/sft_v3_mix.json}"
 PORT="${PORT:-8093}"
 
 DONE="$RUN/.done"
@@ -225,7 +225,8 @@ s_train() {
     local sermon verse gloss
     if [ "$DRY" = 1 ]; then sermon=SERMON.jsonl; verse=VERSE.jsonl; gloss=GLOSS.jsonl
     else sermon="$(data_json sermon_pairs_train_v3)"; verse="$(data_json verse_pairs_train_v3)"; gloss="$(data_json glossary_pairs_v3)"; fi
-    local records="/mnt/e/data/sft_v3/sermon_records.jsonl"
+    local records  # approval records come from the mix, so they always match the pairs
+    records="$(python3 -I -c 'import json,sys; print(next(c["records"] for c in json.load(open(sys.argv[1]))["components"] if c["name"] == "sermon_pairs_train_v3"))' "$MIX")" || return 1
     run env -C "$REPO" "$TRAIN_PY" training/train_gemma4.py --base "$BASE_DIR" --output "$RUN/adapter" \
         --sermon-pairs "$sermon" --require-approved --approval-records "$records" \
         --verse-pairs "$verse" --glossary-pairs "$gloss" \
