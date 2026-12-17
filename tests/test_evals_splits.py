@@ -158,7 +158,7 @@ def test_committed_sermon_registry_is_consistent():
     assert len(ids) == len(set(ids))
     assert reg.ids("test").isdisjoint(reg.ids("dev"))
     assert set(sp.FRESH_EVAL_IDS) <= reg.ids("test")
-    assert 10 <= len(reg.ids("dev")) <= 16
+    assert 10 <= len(reg.ids("dev")) <= 40  # 14 old + 12 fresh_2026h2
     assert reg.data["counts"]["test"] == len(reg.ids("test"))
     assert all(s["split"] in sp.SPLITS for s in reg.data["sermons"])
     assert all("sha256" in v for v in reg.data["source_files"].values())

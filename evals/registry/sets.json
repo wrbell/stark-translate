@@ -41,6 +41,66 @@
       "sha256": "24580be45eea79072dd5f47cb50b33397a9def6a83867bb1345ce3dcdb8667ac"
     }
   },
+  "stt_en/dev_fresh": {
+    "excluded_unusable": 16,
+    "n": 1695,
+    "path": "/mnt/e/data/eval_v2/stt_en/dev_fresh/dev.jsonl",
+    "release_only": false,
+    "sermons": 12,
+    "sha256": "b72e2f17c845e889a7df6bb52e6861d2f3a2d937c2f93a4ada002a5535d905e8"
+  },
+  "stt_en/test_chunks": {
+    "hours": 2.48,
+    "n": 2706,
+    "path": "/mnt/e/data/eval_v2/stt_en/test/test_chunks.jsonl",
+    "sha256": "4e4ab2c982373f0ee5cf5308a91a6eb6f199e0717b09f34b14067fe75e49af94"
+  },
+  "stt_en/test_fresh": {
+    "excluded_unusable": 16,
+    "n": 1772,
+    "path": "/mnt/e/data/eval_v2/stt_en/test_fresh/test.jsonl",
+    "release_only": true,
+    "sermons": 12,
+    "sha256": "51c5fb7e590d7be34f8f96055e5efa9fd01bfa00c0c7cb364cc6fc2a9d9eb36c"
+  },
+  "stt_en/test_longform": {
+    "n": 4,
+    "path": "/mnt/e/data/eval_v2/stt_en/test/test_longform.jsonl",
+    "sha256": "87d217a20092b55c516ab36e19fa901d74bc539b151c7ee1c8bd228986cc8527"
+  },
+  "stt_es/common_voice_dev": {
+    "hours": 1.72,
+    "n": 1000,
+    "path": "/mnt/e/data/eval_v2/stt_es/common_voice_dev.jsonl",
+    "release_only": false,
+    "sha256": "6fa0b521752f23c620caef09e88fecedfdd324d4e95024d710ca1abc3652efdd"
+  },
+  "stt_es/common_voice_test": {
+    "hours": 1.73,
+    "n": 1000,
+    "path": "/mnt/e/data/eval_v2/stt_es/common_voice_test.jsonl",
+    "release_only": true,
+    "sha256": "ff2c96bbf4c3ca61b3e8346951a799fe58b5b017e49d8492d28e38306142a3c9"
+  },
+  "stt_es/fleurs_dev": {
+    "hours": 1.35,
+    "n": 408,
+    "path": "/mnt/e/data/eval_v2/stt_es/fleurs_dev.jsonl",
+    "release_only": false,
+    "sha256": "b51364303b48a99e074625e571b97b57ae161290d52ee84789a3447d696daba5"
+  },
+  "stt_es/fleurs_test": {
+    "hours": 3.09,
+    "n": 908,
+    "path": "/mnt/e/data/eval_v2/stt_es/fleurs_test.jsonl",
+    "release_only": true,
+    "sha256": "296731724b55bf7ebc2348bd9c7faf44c9446514a90aaa814c80ce388f83cec8"
+  },
+  "stt_smoke": {
+    "n": 8,
+    "path": "/mnt/e/data/eval_v2/stt_smoke/smoke.jsonl",
+    "sha256": "7275272d90b72219e63fff2200df36704f83f51fe2c582e9ec70403d0f852d31"
+  },
   "terms": {
     "bytes": 846544,
     "n": 2339,
