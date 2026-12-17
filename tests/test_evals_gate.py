@@ -23,7 +23,7 @@ def names(g, ok):
 
 
 # ---- guardrails at the margin edge
-@pytest.mark.parametrize(("metric", "edge"), [("metricx_xl_ref", -0.3), ("metricx_xl_qe", -0.3), ("xcomet_xl", -0.01)])
+@pytest.mark.parametrize(("metric", "edge"), [("metricx_xl_ref", -0.3), ("xcomet_xl", -0.01)])
 def test_mt_margin_edge(metric, edge):
     # metricx is lower-is-better: improvement-positive lower bound -0.3 means candidate-control upper bound +0.3
     assert verdict(res(**{metric: {"lower_1s": edge}}))["verdict"] != "fail"
@@ -199,3 +199,43 @@ def test_missing_guardrail_metric_is_incomplete(task, tier, have, missing):
     r = {m: {"overall": {"delta": 0.0, "lower_1s": 0.0, "p_value": 0.9}} for m in have}
     g = run.gate_verdict(r, cfg, None, None, task=task)
     assert g["verdict"] == "incomplete" and any(missing in m for m in g["missing_inputs"])
+
+
+# ---- metric agreement, QE report-only, split-judge claim
+def test_metricx_qe_is_report_only():
+    g = verdict(res(metricx_xl_qe={"delta": -9.0, "lower_1s": -9.0}))
+    assert g["verdict"] != "fail" and "metricx-xl-qe" in g["report_only"]
+    assert not any("qe" in r["name"] for r in g["guardrails"])
+
+
+def test_claim_needs_the_other_of_the_pair_not_negative():
+    win = {"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}
+    # xcomet points the other way (inside its margin): no claim from metricx alone
+    mixed = res(metricx_xl_ref=win, xcomet_xl={"delta": -0.001, "lower_1s": -0.005})
+    assert verdict(mixed)["verdict"] == "no-promotion"
+    both = res(metricx_xl_ref=win, xcomet_xl={"delta": 0.0, "lower_1s": 0.0})
+    assert verdict(both)["verdict"] == "pass"
+    qe_only = res(metricx_xl_qe=win)
+    assert verdict(qe_only)["verdict"] == "no-promotion"
+
+
+def test_required_metrics_name_xcomet_for_mt():
+    cfg = {"mt_metrics": ["chrf", "xcomet-xl", "metricx-xl-ref", "metricx-xl-qe"]}
+    assert gate.required_metrics(cfg, "mt") == ["xcomet-xl", "metricx-xl-ref"]
+    g = run.gate_verdict(res(metricx_xl_ref={}), cfg | CFG, task="mt")
+    assert g["verdict"] == "incomplete" and any("xcomet" in m for m in g["missing_inputs"])
+
+
+def split_judge(neon_low, combined_low=None):
+    s = lambda low: {"win_rate": 0.6, "ci_low": low, "ci_high": 0.8}
+    rep = {"judges": {"hydrogen": {"a": s(0.46)}, "neon-high": {"b": s(neon_low)}}}
+    if combined_low is not None:
+        rep["combined"] = s(combined_low)
+    return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise", "report": rep}
+
+
+def test_one_judge_slice_cannot_promote(cal_ok):
+    assert verdict(judge=split_judge(0.6, 0.48))["verdict"] == "no-promotion"  # combined decides
+    assert verdict(judge=split_judge(0.6, 0.55))["verdict"] == "pass"
+    assert verdict(judge=split_judge(0.6))["verdict"] == "no-promotion"  # no combined: every judge must clear 0.5
+    assert verdict(judge=split_judge(0.6, 0.48))["guardrails"]  # guardrails still check each judge
