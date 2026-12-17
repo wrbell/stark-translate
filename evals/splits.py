@@ -543,6 +543,65 @@ def load_sermon_registry(path: Path | None = None) -> SermonRegistry:
     return SermonRegistry(data=data, by_id=by_id)
 
 
+def add_sermons(
+    entries: Iterable[dict],
+    split: str = "test",
+    tag: str | None = None,
+    path: Path | None = None,
+    move_tagged: bool = False,
+) -> int:
+    """Add new sermons to the registry file. Return how many were added.
+
+    Each entry needs ``id``; ``title``, ``date``, ``type`` are optional. A known
+    id is never moved: a sermon in train, dev or test stays there (so a sermon
+    in training cannot become a test sermon by a late call). Counts are updated.
+    One exception: with ``move_tagged`` a sermon that already carries ``tag`` may move
+    between dev and test (used to cut the fresh sermons into two halves).
+    """
+    if split not in SPLITS:
+        raise ValueError(f"split must be one of {SPLITS}")
+    path = Path(path or SERMON_REGISTRY)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    known = {s["id"]: s for s in data["sermons"]}
+    added = 0
+    for e in entries:
+        vid = e["id"]
+        if vid in known:
+            if (
+                known[vid]["split"] != split
+                and move_tagged
+                and tag in known[vid]["flags"]
+                and known[vid]["split"] != "train"
+            ):
+                known[vid]["split"] = split
+            elif known[vid]["split"] != split:
+                raise ValueError(f"{vid} is already in split {known[vid]['split']}")
+            if tag and tag not in known[vid]["flags"]:
+                known[vid]["flags"].append(tag)
+            continue
+        rec = {
+            "id": vid,
+            "split": split,
+            "title": e.get("title", ""),
+            "date": e.get("date"),
+            "type": e.get("type", "unknown"),
+            "speakers": e.get("speakers"),
+            "accent": e.get("accent"),
+            "seen_in": [],
+            "flags": [tag] if tag else [],
+        }
+        data["sermons"].append(rec)
+        known[vid] = rec
+        added += 1
+    data["sermons"].sort(key=lambda s: s["id"])
+    data["counts"] = dict(collections.Counter(s["split"] for s in data["sermons"]))
+    data["counts_by_type"] = {
+        sp: dict(collections.Counter(s["type"] for s in data["sermons"] if s["split"] == sp)) for sp in SPLITS
+    }
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return added
+
+
 def eval_sermon_ids(registry: SermonRegistry | None = None) -> set[str]:
     """Ids a training builder must exclude (test and dev)."""
     return (registry or load_sermon_registry()).ids("test", "dev")

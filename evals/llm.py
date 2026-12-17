@@ -139,11 +139,23 @@ def strict_schema(schema: Any) -> Any:
     return out
 
 
-def _build_argv(backend: str, model_id: str, prompt: str, schema_path: Path, out_path: Path) -> list[str]:
+def _build_argv(
+    backend: str,
+    model_id: str,
+    prompt: str,
+    schema_path: Path,
+    out_path: Path,
+    add_dirs: Sequence[Path] = (),
+) -> list[str]:
     if backend == "agy":
         # --sandbox blocks writes. --mode plan makes agy write plan files, so it is not used.
-        return [AGY_BIN, "-p", prompt, "--model", model_id, "--output-format", "json",
+        argv = [AGY_BIN, "-p", prompt, "--model", model_id, "--output-format", "json",
                 "--sandbox", "--json-schema", str(schema_path)]  # fmt: skip
+        for d in add_dirs:  # audio folders the model may read
+            argv += ["--add-dir", str(d)]
+        return argv
+    if add_dirs:
+        raise ValueError(f"add_dirs is only supported for agy, not {backend}")
     if backend == "codex":
         argv = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
                 "--output-schema", str(schema_path), "-o", str(out_path)]  # fmt: skip
@@ -199,10 +211,17 @@ def complete_json(
     *,
     timeout: float = 300.0,
     cache: bool = True,
+    add_dirs: Sequence[Path] = (),
+    cache_salt: str = "",
 ) -> dict:
-    """Run one judge call and return the parsed, validated JSON object."""
+    """Run one judge call and return the parsed, validated JSON object.
+
+    `add_dirs` (agy only) lets the model read files, for example audio clips.
+    Give a `cache_salt` that changes with the file content (for example a hash
+    of the audio), because the prompt text alone does not identify the files.
+    """
     backend, model_id = resolve_model(model)
-    key = cache_key(backend, model_id or backend, prompt, schema)
+    key = cache_key(backend, model_id or backend, prompt + (f"\n#salt:{cache_salt}" if cache_salt else ""), schema)
     name = model_id or backend
     if cache and (hit := _cache_get(key)) is not None:
         _log({"model": name, "key": key, "cache_hit": True, "duration": 0, "tokens": 0, "status": "CACHED"})
@@ -217,7 +236,7 @@ def complete_json(
             with tempfile.TemporaryDirectory(prefix="llm_judge_") as cwd:
                 sp, op = Path(cwd, "schema.json"), Path(cwd, "out.json")
                 sp.write_text(json.dumps(strict_schema(schema) if backend == "codex" else schema))
-                argv = _build_argv(backend, model_id, prompt, sp, op)
+                argv = _build_argv(backend, model_id, prompt, sp, op, add_dirs)
                 with _SEM:
                     proc = subprocess.run(  # nosec B603
                         argv, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False,

@@ -11,27 +11,27 @@
  ],
  "counts": {
   "train": 337,
-  "dev": 14,
-  "test": 4
+  "test": 16,
+  "dev": 26
  },
  "counts_by_type": {
   "test": {
-   "gospel": 2,
-   "ministry": 2
+   "ministry": 8,
+   "gospel": 8
   },
   "dev": {
-   "conference": 2,
-   "gospel": 3,
-   "ministry": 3,
    "gospel_2020": 3,
+   "conference": 2,
+   "ministry": 9,
+   "gospel": 9,
    "throwback": 3
   },
   "train": {
-   "conference": 6,
+   "throwback": 71,
+   "gospel_2020": 21,
    "ministry": 117,
    "gospel": 122,
-   "gospel_2020": 21,
-   "throwback": 71
+   "conference": 6
   }
  },
  "speaker_overlap": {
@@ -473,6 +473,19 @@
    "flags": []
   },
   {
+   "id": "1aJijdTR9zI",
+   "split": "test",
+   "title": "Teaching Message (8/23/26)",
+   "date": "2026-08-23",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "2GGmatglTao",
    "split": "dev",
    "title": "God's Truth - Now, more than ever! (Night 23)",
@@ -505,6 +518,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "2SkmGSgqXPA",
+   "split": "test",
+   "title": "Gospel Message (12/6/26)",
+   "date": "2026-12-06",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "2WEOX3-2IwA",
@@ -1131,6 +1157,19 @@
    "flags": []
   },
   {
+   "id": "8NArgUBnerM",
+   "split": "dev",
+   "title": "Gospel Message (4/12/26)",
+   "date": "2026-04-12",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "8U3ZpjegTNY",
    "split": "train",
    "title": "Bimonthly Bible Reading 1 Peter 1 (11/15/23)",
@@ -1264,6 +1303,19 @@
    "flags": []
   },
   {
+   "id": "9by9KWGcCkE",
+   "split": "test",
+   "title": "Teaching Message (11/22/26)",
+   "date": "2026-11-22",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "9n2KX_uAhOc",
    "split": "train",
    "title": "Harold Paisley - The Village of Bethany",
@@ -1281,6 +1333,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "9s0tLLxhKTk",
+   "split": "test",
+   "title": "Teaching Message (6/14/26)",
+   "date": "2026-06-14",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "A5o-TepLcH4",
@@ -1795,6 +1860,19 @@
    "flags": []
   },
   {
+   "id": "EnCnou0qATY",
+   "split": "test",
+   "title": "Gospel Message (10/11/26)",
+   "date": "2026-10-11",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "F1-ZLv-pMMg",
    "split": "train",
    "title": "Gospel Message (3/15/26)",
@@ -1975,6 +2053,32 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "GZvOUjIDuzE",
+   "split": "test",
+   "title": "Gospel Message (8/16/26)",
+   "date": "2026-08-16",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
+   "id": "GdoohkBNFb0",
+   "split": "dev",
+   "title": "Teaching Message (5/27/26)",
+   "date": "2026-05-27",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "GzRDhKeFIyc",
@@ -2284,6 +2388,19 @@
    "flags": []
   },
   {
+   "id": "ImgIqaOs7NQ",
+   "split": "dev",
+   "title": "Teaching Message (11/1/26)",
+   "date": "2026-11-01",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "Irh5TzBRxS4",
    "split": "train",
    "title": "First Priorities - Oswald Macleod",
@@ -2552,6 +2669,19 @@
    "flags": []
   },
   {
+   "id": "M-KyHn5RLbI",
+   "split": "dev",
+   "title": "Teaching Message (8/2/26)",
+   "date": "2026-08-02",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "M2_vTxDMhHk",
    "split": "train",
    "title": "Gospel Message (12/5/21)",
@@ -2568,6 +2698,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "MFVHAUNMvZI",
+   "split": "test",
+   "title": "Teaching Message (10/4/26)",
+   "date": "2026-10-04",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "MHB1q7edChE",
@@ -2844,6 +2987,19 @@
    "flags": []
   },
   {
+   "id": "Nh6Ug_fP3-M",
+   "split": "test",
+   "title": "Gospel Message (5/10/26)",
+   "date": "2026-05-10",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "NjQ1VdNqF9Q",
    "split": "train",
    "title": "Teaching Message (12/1/21)",
@@ -2998,6 +3154,19 @@
    "seen_in": [],
    "flags": [
     "no_transcript"
+   ]
+  },
+  {
+   "id": "PmC06cONisA",
+   "split": "dev",
+   "title": "Gospel Message (5/31/26)",
+   "date": "2026-05-31",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
    ]
   },
   {
@@ -3165,6 +3334,19 @@
     "whisper_sttdata_198k"
    ],
    "flags": []
+  },
+  {
+   "id": "RV2rrau3FaE",
+   "split": "dev",
+   "title": "Teaching Message (7/5/26)",
+   "date": "2026-07-05",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "RyM-bwfZCBY",
@@ -3497,6 +3679,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "USR0RAak1GA",
+   "split": "test",
+   "title": "Teaching Message (7/26/26)",
+   "date": "2026-07-26",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "UTTOYygx_fg",
@@ -3900,6 +4095,32 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "ZIvbrQMEec4",
+   "split": "dev",
+   "title": "Gospel Message (10/28/26)",
+   "date": "2026-10-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
+   "id": "ZKepBY68B_E",
+   "split": "dev",
+   "title": "Gospel Message (7/26/26)",
+   "date": "2026-07-26",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "ZLnGGFa62EQ",
@@ -4498,6 +4719,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "db7517nrQ3I",
+   "split": "test",
+   "title": "Teaching Message (5/10/26)",
+   "date": "2026-05-10",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "dk8TwropSZ4",
@@ -5127,6 +5361,19 @@
    ]
   },
   {
+   "id": "jlMgwwn0aeE",
+   "split": "test",
+   "title": "Gospel Message (11/03/26)",
+   "date": "2026-11-03",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "jr2UxRxhaUQ",
    "split": "train",
    "title": "Teaching Message (11/7/21)",
@@ -5178,6 +5425,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "kJ34uC35dDw",
+   "split": "test",
+   "title": "Gospel Message (6/28/26)",
+   "date": "2026-06-28",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "kJYb9dgp5_c",
@@ -5449,6 +5709,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "nfmDB8UfmbE",
+   "split": "dev",
+   "title": "Gospel Message (9/20/26)",
+   "date": "2026-09-20",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "nrIkSJrVHHE",
@@ -5939,6 +6212,19 @@
    "flags": []
   },
   {
+   "id": "s6dgLPdYMLw",
+   "split": "dev",
+   "title": "Gospel Message (11/06/26)",
+   "date": "2026-11-06",
+   "type": "gospel",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
+  },
+  {
    "id": "s7ZYcvMdyVw",
    "split": "train",
    "title": "Teaching Message (1/3/21)",
@@ -5988,6 +6274,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "sFAfyeKg8YM",
+   "split": "dev",
+   "title": "Teaching Message (9/13/26)",
+   "date": "2026-09-13",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "sU7-mxZtwKk",
@@ -6569,6 +6868,19 @@
     "whisper_w17_mixed"
    ],
    "flags": []
+  },
+  {
+   "id": "wreT3NNKq6U",
+   "split": "dev",
+   "title": "Teaching Message (4/19/26)",
+   "date": "2026-04-19",
+   "type": "ministry",
+   "speakers": null,
+   "accent": null,
+   "seen_in": [],
+   "flags": [
+    "fresh_2026h2"
+   ]
   },
   {
    "id": "xVmSjDyW_jw",
