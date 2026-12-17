@@ -136,3 +136,24 @@ not need LAN exposure for audience captions.
 3. Treat `english` / `spanish_a` as source/target per `lang_config`, not by language.
 4. Keep the page static (no build step); add it to `dry_run_ab.py`'s printed "Local displays" list if operators should see it.
 5. Run HTML5 Tidy (the lint workflow runs it on `displays/*.html`; zero warnings expected) before committing.
+
+## Display evaluation
+
+`python -m evals.judge_display --session <id> --display audience --out <dir>`
+replays logged partial and final captions. Use `--display phone` for the phone page.
+The command captures screenshots at fixed intervals and asks hydrogen and neon-high
+for rubric scores. Both judges need a passing calibration in
+`evals/calibration/calibration.json`. The report includes streaming metrics and
+individual judge reasons. Use `--metrics-dir <dir>` to select the session logs.
+
+Use `--compare <config.json>` for a blinded comparison with both display orders.
+The JSON object can specify `page` (`audience_display.html` or `mobile_display.html`)
+and a `query` object for display URL parameters. The primary uses the selected page
+and its default parameters. Both captures use the same reconstructed event stream.
+The pairwise score is the primary display's mean outcome across the two orders.
+
+The logs do not contain every websocket broadcast. Replay reconstructs partials and
+finals from producer records. It cannot reconstruct token streams, discarded previews,
+or connection interruptions from display ACK records. Screenshot timing and stream
+metrics are estimates of the logged sequence, not display delivery measurements.
+Accelerated replay cannot satisfy caption-delivery gates.
