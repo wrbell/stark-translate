@@ -93,6 +93,26 @@ def load_scores(root, arm, s):
     return {m: (v["values"], v["higher_is_better"]) for m, v in d.items()}
 
 
+def load_merged(roots, arm, s):
+    """Scores of one arm merged over `roots` (later roots win per metric) and {metric: root it came from}."""
+    merged, src = {}, {}
+    for r in roots:
+        f = Path(r) / "scores" / f"{arm}__{s}.json"
+        if f.exists():
+            for m, v in load_scores(r, arm, s).items():
+                merged[m], src[m] = v, str(r)
+    if not merged:
+        raise FileNotFoundError(f"no score file for {arm}__{s} under {[str(r) for r in roots]}")
+    return merged, src
+
+
+def load_term_results(path):
+    """Per-class term results from a report.json, or a terms json, written by evals.run / evals.terms."""
+    d = json.loads(Path(path).read_text())
+    d = d.get("terms", d) if isinstance(d.get("terms"), dict) else d
+    return d.get("gate", d)
+
+
 def reaggregate(entry, mode):
     """Recompute one saved metric entry with `mean` or `best`. None when the file has no per-reference scores."""
     if "ref_scores" not in entry:
@@ -274,6 +294,9 @@ def main(argv=None):
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
         if name == "regate":
             p.add_argument("--judge-verdict", help="saved judge slot (JSON) to gate with")
+            p.add_argument("--scores-root", action="append", help="repeatable; later roots win per metric")
+            p.add_argument("--terms-report", help="report.json or terms json of this arm vs this control")
+            p.add_argument("--set-file", help="dataset JSONL (default: data_path of --set)")
         if name in ("judge", "regate"):
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
@@ -295,20 +318,35 @@ def main(argv=None):
         rep["terms"] = term_tables(a.root, a.control, judge=terms.hydrogen_judge() if a.terms_judge else None)
         Path(a.out).write_text(json.dumps(rep, indent=1))
     else:
-        segs = schema.load_dataset(data_path(a.set))
+        segs = schema.load_dataset(getattr(a, "set_file", None) or data_path(a.set))
         root = Path(a.root)
         so = schema.load_outputs(root / a.arm / f"{a.set}.jsonl")
         co = schema.load_outputs(root / a.control / f"{a.set}.jsonl")
-        cfg = dict(TIERS["screen"], judge_n=a.judge_n, mt_metrics=[m for m in METRICS if m != "bleu"])
-        cached = {arm: load_scores(root, arm, a.set) for arm in (a.arm, a.control)}
+        roots = [Path(r) for r in (getattr(a, "scores_root", None) or [])] or [root]
+        merged = {arm: load_merged(roots, arm, a.set) for arm in (a.arm, a.control)}
+        cached = {arm: m[0] for arm, m in merged.items()}
+        present = [m for m in cached[a.arm] if m in cached[a.control]]  # gate on what both arms have
+        base = TIERS["screen"]
+        cfg = dict(base, judge_n=a.judge_n, mt_metrics=present, require_mt_metrics=base["mt_metrics"])
         scorers = {
-            m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co})
-            for m in cfg["mt_metrics"]
+            m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co}) for m in present
         }
+        tr = load_term_results(a.terms_report) if getattr(a, "terms_report", None) else None
         saved = json.loads(Path(a.judge_verdict).read_text()) if getattr(a, "judge_verdict", None) else None
         rep = run.run_eval(
-            "mt", "screen", segs, so, co, "cpu", scorers=scorers, tier_cfg=cfg, do_judges=a.cmd == "judge", judge=saved
+            "mt",
+            "screen",
+            segs,
+            so,
+            co,
+            "cpu",
+            scorers=scorers,
+            tier_cfg=cfg,
+            do_judges=a.cmd == "judge",
+            judge=saved,
+            term_results=tr,
         )
+        rep["score_sources"] = {arm: m[1] for arm, m in merged.items()}
         Path(a.out).write_text(json.dumps(rep, indent=1))
         if a.cmd == "regate":
             Path(a.out).with_suffix(".md").write_text(run.render_md(rep))

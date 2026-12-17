@@ -52,7 +52,7 @@ def required_metrics(tier_cfg, task):
         return []
     if task == "stt":
         return [m for m in tier_cfg.get("stt_metrics", []) if m == "wer"]
-    names = tier_cfg.get("mt_metrics", [])
+    names = tier_cfg.get("require_mt_metrics", tier_cfg.get("mt_metrics", []))  # a re-gate scores fewer
     return [m for m in names if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]
 
 
@@ -76,7 +76,9 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
     rows, claims, legacy, report_only = [], [], [], []
     for m, r in results.items():
         o = r["overall"]
-        if m.startswith("metricx"):  # delta is improvement-positive, so the candidate - control upper bound is -lower
+        if m.startswith("metricx") and m.endswith("-qe"):  # reference-free: report-only for clean-source MT
+            report_only.append(m)
+        elif m.startswith("metricx"):  # delta is improvement-positive, so the candidate - control upper bound is -lower
             rows.append(row(m, -o["lower_1s"], METRICX_MARGIN, "upper"))
         elif m == "wer":  # normalized WER only; raw_wer stays report-only
             rows.append(row(m, -o["lower_1s"], WER_MARGIN, "upper"))
@@ -107,14 +109,25 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
                 rows.append(row(k, sv, budgets[k], "upper"))
             if sv is not None and cv:
                 gain.append((k, (cv - sv) / cv))
-    won = holm_claims(results, [m for m in results if m.startswith(("metricx", "xcomet"))])
-    claims.append({"name": "gain on MetricX or XCOMET (Holm across these metrics)", "holds": bool(won), "detail": won})
+    pair = [m for m in results if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]
+    won = holm_claims(results, pair)
+    agree = all(results[m]["overall"]["delta"] >= 0 for m in pair)  # the other one must not point the other way
+    claims.append(
+        {
+            "name": "gain on MetricX/XCOMET (Holm; the other of the pair not negative)",
+            "holds": bool(won) and agree,
+            "detail": won,
+        }
+    )
     if "wer" in results:  # one-sided significant reduction (alone among STT claims, so no Holm)
         w = results["wer"]["overall"]
         claims.append({"name": "significant WER reduction (one-sided)", "holds": w["lower_1s"] > 0, "detail": []})
     t_won = [c for c, t in (term_results or {}).items() if t.get("improvement")]
     claims.append({"name": "gain on term accuracy", "holds": bool(t_won), "detail": t_won})
-    j_won = [n for n, s in _leaves(judge) if "win_rate" in s and s["ci_low"] > 0.5]
+    wins = [(n, s) for n, s in _leaves(judge) if "win_rate" in s]
+    comb = [(n, s) for n, s in wins if n == "combined"]
+    use = comb or wins  # one judge's slice of a split run cannot promote alone
+    j_won = [n for n, _ in use] if use and all(s["ci_low"] > 0.5 for _, s in use) else []
     claims.append({"name": "judge pairwise win rate > 0.5 (lower bound)", "holds": bool(j_won), "detail": j_won})
     if latency:
         g_won = [f"{k} {g:.0%}" for k, g in gain if g >= GAIN_MIN]

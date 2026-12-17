@@ -126,3 +126,53 @@ def test_old_score_files_still_load(tmp_path):
     (tmp_path / "scores" / "a__sermon_en_es.json").write_text(json.dumps(old))
     assert rebaseline.load_scores(tmp_path, "a", "sermon_en_es") == {"chrf": ([1.0, 2.0], True)}
     assert rebaseline.reaggregate(old["chrf"], "mean") is None  # no per-reference data in an old file
+
+
+def _write_scores(root, arm, **metrics):
+    d = root / "scores"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{arm}__sermon_en_es.json").write_text(
+        json.dumps({m: {"values": v, "higher_is_better": m != "metricx-xl-ref"} for m, v in metrics.items()})
+    )
+
+
+def _regate(tmp_path, monkeypatch, extra, orig_metrics=("chrf", "metricx-xl-qe"), neural=("comet22", "xcomet-xl")):
+    root, data = _setup(tmp_path, monkeypatch)
+    rescored = tmp_path / "rescored"
+    for arm, base in (("ctl", 0.5), ("sys", 0.6)):
+        _write_scores(root, arm, **{m: [base + i / 100 for i in range(8)] for m in orig_metrics})
+        _write_scores(rescored, arm, **{m: [base + i / 100 for i in range(8)] for m in neural})
+    out = tmp_path / "gate.json"
+    args = ["regate", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(out)]
+    assert (
+        rebaseline.main([*args, "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl"), *extra(root, rescored)]) == 0
+    )
+    return json.loads(out.read_text()), tmp_path
+
+
+def test_regate_merges_roots_and_records_sources(tmp_path, monkeypatch):
+    rep, _ = _regate(tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc)])
+    assert {"chrf", "metricx-xl-qe", "comet22", "xcomet-xl"} <= set(rep["metrics"])
+    src = rep["score_sources"]["sys"]
+    assert src["xcomet-xl"].endswith("rescored") and src["chrf"].endswith("runs")
+    assert not any("xcomet" in m for m in rep["gate"]["missing_inputs"])
+    assert any("term_suite" in m for m in rep["gate"]["missing_inputs"])
+
+
+def test_regate_without_xcomet_is_incomplete(tmp_path, monkeypatch):
+    rep, _ = _regate(
+        tmp_path, monkeypatch, lambda r, resc: ["--scores-root", str(resc)], neural=("comet22",), orig_metrics=()
+    )
+    assert rep["gate"]["verdict"] == "incomplete" and any("xcomet" in m for m in rep["gate"]["missing_inputs"])
+
+
+def test_regate_takes_terms_report(tmp_path, monkeypatch):
+    tr = tmp_path / "terms.json"
+    tr.write_text(json.dumps({"terms": {"gate": {"doctrine": {"lower_bound_1s": 0.01, "n": 50, "improvement": True}}}}))
+    rep, _ = _regate(
+        tmp_path,
+        monkeypatch,
+        lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc), "--terms-report", str(tr)],
+    )
+    assert not any("term_suite" in m for m in rep["gate"]["missing_inputs"])
+    assert any("doctrine" in r["name"] for r in rep["gate"]["guardrails"])
