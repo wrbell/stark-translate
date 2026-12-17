@@ -286,6 +286,30 @@ def pair_table(root, ref, arms, set_name, resamples=RESAMPLES, eval_root=None):
     return "\n".join(head + rows) + "\n"
 
 
+def load_judge_verdict(path, segs):
+    """Read a saved judge slot: a bare slot or a full report (its `judge` key).
+
+    Return an "incomplete" slot, with the reason, when the slot is missing, has no judged segment ids
+    (a file from before ids were saved) or judged segments that are not in the set being gated.
+    """
+    slot = json.loads(Path(path).read_text())
+    if isinstance(slot, dict) and "judge" in slot and "verdict" not in slot:
+        slot = slot["judge"]
+
+    def bad(reason):
+        return {"verdict": "incomplete", "judges": [], "report": {"reasons": [reason]}}
+
+    if not isinstance(slot, dict):
+        return bad(f"{path} holds no judge verdict")
+    ids = slot.get("ids")
+    if not ids:
+        return bad(f"{path} lists no judged segment ids; re-run the judge")
+    extra = sorted(set(ids) - {s.id for s in segs})
+    if extra:
+        return bad(f"{len(extra)} judged segments are not in the gated set (first: {extra[0]}); judged another set")
+    return slot
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -307,8 +331,8 @@ def main(argv=None):
             p.add_argument("--judge-verdict", help="saved judge slot (JSON) to gate with")
             p.add_argument("--scores-root", action="append", help="repeatable; later roots win per metric")
             p.add_argument("--terms-report", help="report.json or terms json of this arm vs this control")
-            p.add_argument("--set-file", help="dataset JSONL (default: data_path of --set)")
         if name in ("judge", "regate"):
+            p.add_argument("--set-file", help="dataset JSONL (default: data_path of --set)")
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
             p.add_argument("--judge-n", type=int, default=200)
@@ -343,7 +367,7 @@ def main(argv=None):
             m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co}) for m in present
         }
         tr = load_term_results(a.terms_report) if getattr(a, "terms_report", None) else None
-        saved = json.loads(Path(a.judge_verdict).read_text()) if getattr(a, "judge_verdict", None) else None
+        saved = load_judge_verdict(a.judge_verdict, segs) if getattr(a, "judge_verdict", None) else None
         rep = run.run_eval(
             "mt",
             "screen",

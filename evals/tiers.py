@@ -21,7 +21,8 @@ TIERS: dict[str, dict] = {
         "resamples": 2000,
         "require_term_suite": True,
         "term_subset": "full",
-        "require_judge": False,
+        "require_judge": True,
+        "judge_tasks": ["mt"],  # STT screens have no judge
         "judge_mode": "pairwise",  # blinded A/B, both orders; Gemini and terra families split the segments
         "judge_n": 200,
     },
