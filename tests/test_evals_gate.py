@@ -165,3 +165,37 @@ def test_failure_flags():
     assert not any(f("The word is near you.", "La palabra está cerca de ti.", "en-es").values())
     r = gate.failure_rates(["a b", "c d"], ["", "x y"], ["z", "x y"], ["en-es"] * 2)
     assert r["system"]["empty"] == 0.5 and r["control"]["empty"] == 0.0 and r["n"] == 2
+
+
+# ---- STT WER guardrail and claim; a missing guardrail metric is a missing input
+def test_wer_margin_edge_and_raw_wer_report_only():
+    # WER is lower-is-better; deltas are improvement-positive, so lower_1s -0.005 = candidate-control upper +0.5 pp
+    assert verdict(res(wer={"lower_1s": -0.005}))["verdict"] != "fail"
+    g = verdict(res(wer={"lower_1s": -0.0051}))
+    assert g["verdict"] == "fail" and "wer" in g["reasons"][0]
+    awful = {"delta": -0.5, "lower_1s": -0.5, "p_value": 1e-9}
+    g = verdict(res(wer={"lower_1s": 0.0}, raw_wer=awful))
+    assert g["verdict"] != "fail" and "raw-wer" in g["report_only"]
+
+
+def test_wer_claim_is_one_sided_significant_reduction():
+    assert verdict(res(wer={"delta": 0.01, "lower_1s": 0.002}))["verdict"] == "pass"
+    assert verdict(res(wer={"delta": 0.01, "lower_1s": -0.001}))["verdict"] == "no-promotion"
+
+
+@pytest.mark.parametrize(
+    ("task", "tier", "have", "missing"),
+    [
+        ("mt", "screen", ["metricx-xl-ref"], "xcomet-xl"),
+        ("mt", "screen", ["xcomet-xl"], "metricx-xl-ref"),
+        ("mt", "smoke", ["chrf"], "metricx-large-ref"),
+        ("stt", "smoke", ["raw_wer"], "wer"),
+    ],
+)
+def test_missing_guardrail_metric_is_incomplete(task, tier, have, missing):
+    from evals.tiers import TIERS
+
+    cfg = TIERS[tier] | {"require_term_suite": False}
+    r = {m: {"overall": {"delta": 0.0, "lower_1s": 0.0, "p_value": 0.9}} for m in have}
+    g = run.gate_verdict(r, cfg, None, None, task=task)
+    assert g["verdict"] == "incomplete" and any(missing in m for m in g["missing_inputs"])

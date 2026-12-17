@@ -184,3 +184,12 @@ It does not re-run a closed arm.
 - `stt_es` service audio has silver references only.
 - The Deepgram references for `stt_en` have their own error; the neon audit
   estimates it.
+
+## Addendum 2026-12-17: STT WER guardrail
+
+DESIGN gave no margin for word error rate (WER). The automatic gate now uses a
+guardrail on normalized WER: the one-sided 95 % upper bound of the delta
+(candidate − control, absolute) must be ≤ +0.5 pp, with no Holm. This is about
+10 % relative to the W16 control's 5.19 %. A significant one-sided WER reduction
+is a promotion claim. Raw WER stays report-only. The orchestrator decided this;
+no screen produced it.

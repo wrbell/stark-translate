@@ -17,6 +17,9 @@ METRICX_MARGIN = 0.3  # 95 % upper bound of (candidate - control)
 XCOMET_MARGIN = 0.01  # 95 % lower bound of (candidate - control) >= -0.01
 TERM_MARGIN = 0.02  # lower bound of the term-accuracy delta >= -2 pp
 PAIRWISE_MARGIN = 0.45  # lower bound of the judge win rate (ties split)
+WER_MARGIN = (
+    0.005  # STT: 95 % upper bound of the normalized-WER delta, absolute (0.5 pp); see DESIGN addendum 2026-12-17
+)
 MQM_MARGIN = 0.5  # upper bound of the severity-weighted score delta
 MONITOR_MARGIN = 0.005  # candidate failure rate <= control rate + 0.5 pp
 GAIN_MIN = 0.15  # latency or memory gain needed for a promotion claim
@@ -43,6 +46,16 @@ def holm_claims(results, names):
     return [m for m, p in zip(names, adj, strict=True) if p < ALPHA and results[m]["overall"]["delta"] > 0]
 
 
+def required_metrics(tier_cfg, task):
+    """Guardrail metrics the tier scores: they must appear in the results."""
+    if task not in ("mt", "stt"):  # unknown task: nothing is required
+        return []
+    if task == "stt":
+        return [m for m in tier_cfg.get("stt_metrics", []) if m == "wer"]
+    names = tier_cfg.get("mt_metrics", [])
+    return [m for m in names if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]
+
+
 def _leaves(judge):
     """(name, summary) for each judge summary of a pairwise or MQM report, split or not."""
     rep = (judge or {}).get("report") or {}
@@ -65,6 +78,8 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
         o = r["overall"]
         if m.startswith("metricx"):  # delta is improvement-positive, so the candidate - control upper bound is -lower
             rows.append(row(m, -o["lower_1s"], METRICX_MARGIN, "upper"))
+        elif m == "wer":  # normalized WER only; raw_wer stays report-only
+            rows.append(row(m, -o["lower_1s"], WER_MARGIN, "upper"))
         elif m.startswith("xcomet"):
             rows.append(row(m, o["lower_1s"], -XCOMET_MARGIN, "lower"))
         else:
@@ -94,6 +109,9 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
                 gain.append((k, (cv - sv) / cv))
     won = holm_claims(results, [m for m in results if m.startswith(("metricx", "xcomet"))])
     claims.append({"name": "gain on MetricX or XCOMET (Holm across these metrics)", "holds": bool(won), "detail": won})
+    if "wer" in results:  # one-sided significant reduction (alone among STT claims, so no Holm)
+        w = results["wer"]["overall"]
+        claims.append({"name": "significant WER reduction (one-sided)", "holds": w["lower_1s"] > 0, "detail": []})
     t_won = [c for c, t in (term_results or {}).items() if t.get("improvement")]
     claims.append({"name": "gain on term accuracy", "holds": bool(t_won), "detail": t_won})
     j_won = [n for n, s in _leaves(judge) if "win_rate" in s and s["ci_low"] > 0.5]

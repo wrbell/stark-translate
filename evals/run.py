@@ -153,7 +153,9 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
     return results
 
 
-def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_path=None, monitors=None, latency=None):
+def gate_verdict(
+    results, tier_cfg, term_results=None, judge=None, calibration_path=None, monitors=None, latency=None, task=None
+):
     """DESIGN "Automatic default gate": guardrails (`evals.gate`), then a promotion claim.
 
     fail: a guardrail fails. incomplete: a required input is missing. no-promotion: all guardrails
@@ -179,6 +181,9 @@ def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_p
         missing.append("judge (not calibrated: " + "; ".join(problems) + ")")
     else:
         usable = judge
+    missing += [
+        f"metric {m} (a guardrail the tier scores)" for m in gate.required_metrics(tier_cfg, task) if m not in results
+    ]
     budgets = tier_cfg.get("budgets")
     if budgets and latency is None:
         missing.append("latency and memory (the tier sets budgets; no measurement given)")
@@ -377,7 +382,7 @@ def run_eval(
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task),
         "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),

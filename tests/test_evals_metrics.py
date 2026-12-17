@@ -177,4 +177,4 @@ def test_stt_runner_with_injected_normalizer():
     cfg = {**TIERS["smoke"], "resamples": 200}
     r = run.run_eval("stt", "smoke", segs, sysout, ctl, normalizer=str.lower, tier_cfg=cfg)
     assert r["metrics"]["wer"]["overall"]["delta"] > 0  # lower WER is better, so positive
-    assert r["gate"]["verdict"] == "no-promotion"  # WER has no DESIGN margin: report-only, not a claim
+    assert r["gate"]["verdict"] == "pass"  # WER gain is a claim; the guardrail holds
