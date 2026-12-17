@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "name": "sft_v3_mix",
+ "generated": "2026-12-17",
+ "seed": 42,
+ "guard": {
+  "splits": [
+   "test",
+   "mt_test",
+   "mt_dev",
+   "dev"
+  ],
+  "verses": true,
+  "require_approved": [
+   "sermon_pairs_train_v3",
+   "glossary_pairs_v3"
+  ]
+ },
+ "components": [
+  {
+   "name": "sermon_pairs_train_v3",
+   "path": "/mnt/e/data/sft_v3/sermon_pairs_train_v3.jsonl",
+   "rows": "all",
+   "available": 3997,
+   "sha256": "4e9dbf22fb6932236383c721323276f4c657a84ab02e3b926dea6412db364292",
+   "label_source": "llm_judge_approved",
+   "records": "/mnt/e/data/sft_v3/sermon_records.jsonl"
+  },
+  {
+   "name": "verse_pairs_train_v3",
+   "path": "/mnt/e/data/sft_v3/verse_pairs_train_v3.jsonl",
+   "rows": 3997,
+   "sample_seed": 42,
+   "sha256": "5643c4de3c8545cd1413c38e8edf2babe46a71a5752b9d1ce0a253eb27f6579e",
+   "label_source": "public_domain_bible",
+   "note": "KJV to RVR1909, held-out test and dev chapters removed"
+  },
+  {
+   "name": "glossary_pairs_v3",
+   "path": "/mnt/e/data/sft_v3/glossary_pairs_v3.jsonl",
+   "rows": "all",
+   "available": 458,
+   "sha256": "ebb3f45e58b9e2ba2d8f2f34ee6466ee7efef5b93b2e98a8230a893db4aecf47",
+   "label_source": "llm_judge_approved",
+   "records": "/mnt/e/data/sft_v3/glossary_records.jsonl"
+  }
+ ],
+ "excluded": [
+  {
+   "name": "hymn_pairs_pd",
+   "reason": "Not used. The Spanish side is the historic singing text, not a translation of the English stanza, and it has no judge approval. Train only on hymns that pass the two-judge check."
+  }
+ ]
+}

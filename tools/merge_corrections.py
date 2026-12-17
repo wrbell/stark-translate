@@ -22,6 +22,8 @@ if __package__ in (None, ""):
 from tools.review_data import atomic_jsonl, sha256_file
 from tools.training_preflight import DEFAULT_HOLDOUT, OTHER_HOLDOUTS
 from tools.training_preflight import ROOT as TRAINING_PROJECT_ROOT
+from training.label_approval import LABEL_SOURCE as LLM_LABEL_SOURCE
+from training.label_approval import validate_row as validate_llm_approval
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -59,7 +61,9 @@ def _review_approvals(rows: list[dict], fields: tuple[str, ...]) -> None:
         if str(row.get("review_status", "")).strip().lower() == "unapproved":
             raise ValueError("Unapproved correction must not enter training")
         # An empty value is a legacy row that a CSV rewrite padded; it is not a pseudo-label.
-        if row.get("label_source") not in (None, "", "human_approved"):
+        if row.get("label_source") == LLM_LABEL_SOURCE:
+            validate_llm_approval(row)  # strict: both judges, no major error, text unchanged
+        elif row.get("label_source") not in (None, "", "human_approved"):
             raise ValueError("Pseudo-label row (label_source is not human_approved) must not enter training")
 
 
