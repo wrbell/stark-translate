@@ -51,10 +51,50 @@ def test_metricx_input_format_and_direction():
         metrics_mt.build_scorer("nope")
 
 
-def test_comet_multi_ref_takes_max_without_loading_model():
+def test_comet_multi_ref_takes_mean_by_default():
     sc = metrics_mt.CometScorer("comet22", "x", qe=False)
     sc._predict = lambda data: [float(len(d["ref"])) for d in data]  # fake model
-    assert sc.score(["s1", "s2"], ["h1", "h2"], [["a", "abc"], ["zz"]]) == [3.0, 2.0]
+    assert sc.score(["s1", "s2"], ["h1", "h2"], [["a", "abc"], ["zz"]]) == [2.0, 2.0]
+    assert sc.last_ref_scores == [[1.0, 3.0], [2.0]]
+    best = metrics_mt.CometScorer("comet22", "x", qe=False, ref_agg="best")
+    best._predict = sc._predict
+    assert best.score(["s1", "s2"], ["h1", "h2"], [["a", "abc"], ["zz"]]) == [3.0, 2.0]
+
+
+def test_hypothesis_equal_to_one_reference_gets_the_mean_not_the_max():
+    # a fake model: 1.0 when the hypothesis equals the reference, else 0.0
+    sim = lambda data: [1.0 if d["mt"] == d["ref"] else 0.0 for d in data]
+    sc = metrics_mt.CometScorer("comet22", "x", qe=False)
+    sc._predict = sim
+    assert sc.score(["s"], ["gemini ref"], [["gemini ref", "codex ref"]]) == [0.5]
+    mx = metrics_mt.MetricXScorer("x", "large", qe=False)
+    mx._predict = lambda texts: [0.0 if t.endswith("reference: A") else 10.0 for t in texts]  # lower is better
+    assert mx.score(["s"], ["A"], [["A", "B"]]) == [5.0]  # mean, not the min 0.0
+    assert metrics_mt.MetricXScorer("x", "large", qe=False, ref_agg="best")._agg([[0.0, 10.0]]) == [0.0]
+
+
+def test_aggregate_refs_direction():
+    agg = metrics_mt.aggregate_refs
+    assert agg([[1.0, 3.0]], "mean", True) == [2.0]
+    assert agg([[1.0, 3.0]], "best", True) == [3.0]
+    assert agg([[1.0, 3.0]], "best", False) == [1.0]  # MetricX: the lowest is best
+    with pytest.raises(ValueError):
+        agg([[1.0]], "median", True)
+
+
+def test_pinned_revisions_cover_every_metric_model():
+    lock = metrics_mt.load_metric_lock()
+    ids = {
+        metrics_mt.build_scorer(n).model_id
+        for n in ("comet22", "xcomet-xl", "cometkiwi", "metricx-large-ref", "metricx-xl-qe")
+    }
+    ids |= set(metrics_mt.MT5_TOKENIZERS.values())
+    assert ids <= set(lock)
+    assert all(len(lock[i]) == 40 for i in ids)
+    assert metrics_mt.pinned_revision("google/mt5-xl") == lock["google/mt5-xl"]
+    with pytest.raises(KeyError, match="not pinned"):
+        metrics_mt.pinned_revision("nobody/unknown")
+
     qe = metrics_mt.CometScorer("cometkiwi", "x", qe=True)
     qe._predict = lambda data: [float(len(d["mt"])) for d in data]
     assert qe.score(["s"], ["hyp"], [[]]) == [3.0]

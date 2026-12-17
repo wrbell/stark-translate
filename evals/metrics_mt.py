@@ -2,9 +2,12 @@
 
 Model scorers load lazily on the first call. Importing this module loads nothing.
 
-Multi-reference rule: neural metrics score the hypothesis against each
-reference and keep the MAX per segment (the best-matching reference). chrF++
-and BLEU use sacrebleu's native multi-reference scoring. QE metrics ignore refs.
+Multi-reference rule (DESIGN "Reference protocol"): neural metrics score the
+hypothesis against each reference and return the MEAN per segment, so matching
+only one reference does not win. `ref_agg="best"` (max, or min for MetricX)
+reproduces the old numbers. The per-reference scores stay in `last_ref_scores`.
+chrF++ and BLEU use sacrebleu's native multi-reference scoring. QE metrics
+ignore refs. Model revisions come from `metric_models.lock.json`.
 
 Direction: `higher_is_better` is False for MetricX. Reports use `normalize()`
 so that a larger value is always better.
@@ -16,20 +19,60 @@ Check the model cards before any redistribution.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+METRIC_LOCK = Path(__file__).with_name("metric_models.lock.json")
 
 MT5_TOKENIZERS = {"large": "google/mt5-large", "xl": "google/mt5-xl"}
 METRICX_SCORE_TOKEN = 250089  # <extra_id_10>, the regression read-out token
 METRICX_MAX_LEN = 1536
 
 
+def load_metric_lock() -> dict[str, str]:
+    return {k: v for k, v in json.loads(METRIC_LOCK.read_text()).items() if not k.startswith("_")}
+
+
+def pinned_revision(model_id: str) -> str:
+    try:
+        return load_metric_lock()[model_id]
+    except KeyError:
+        raise KeyError(f"metric model {model_id} is not pinned in {METRIC_LOCK.name}") from None
+
+
+def aggregate_refs(per_ref: Sequence[Sequence[float]], mode: str, higher_is_better: bool) -> list[float]:
+    """One value per segment from its per-reference scores. `best` follows the metric direction."""
+    if mode == "mean":
+        return [sum(v) / len(v) for v in per_ref]
+    if mode == "best":
+        pick = max if higher_is_better else min
+        return [pick(v) for v in per_ref]
+    raise ValueError(f"ref_agg must be 'mean' or 'best', got {mode!r}")
+
+
+def _per_reference(predict, make_input, src, hyp, refs) -> list[list[float]]:
+    flat = [(i, r) for i in range(len(hyp)) for r in refs[i]]
+    scores = predict([make_input(src[i], hyp[i], r) for i, r in flat])
+    out: list[list[float]] = [[] for _ in hyp]
+    for (i, _), s in zip(flat, scores, strict=True):
+        out[i].append(s)
+    return out
+
+
 class Scorer:
     name = "base"
+    ref_agg = "mean"
+    last_ref_scores: list[list[float]] | None = None
     higher_is_better = True
     needs_refs = True
 
     def score(self, src: Sequence[str], hyp: Sequence[str], refs: Sequence[Sequence[str]]) -> list[float]:
         raise NotImplementedError
+
+    def _agg(self, per_ref):
+        self.last_ref_scores = [list(v) for v in per_ref]
+        return aggregate_refs(per_ref, self.ref_agg, self.higher_is_better)
 
     def normalize(self, values: Sequence[float]) -> list[float]:
         return list(values) if self.higher_is_better else [-v for v in values]
@@ -52,11 +95,6 @@ class Scorer:
             torch.cuda.empty_cache()
 
 
-def max_over_refs(score_pair: Callable[[int, str], float], n: int, refs: Sequence[Sequence[str]]) -> list[float]:
-    """Max over references of score_pair(i, ref). Kept simple so it is easy to test."""
-    return [max(score_pair(i, r) for r in refs[i]) for i in range(n)]
-
-
 class SacreScorer(Scorer):
     def __init__(self, kind: str):
         self.kind = kind
@@ -77,8 +115,10 @@ class SacreScorer(Scorer):
 class CometScorer(Scorer):
     """COMET-22, XCOMET-XL and CometKiwi. `qe=True` drops the reference."""
 
-    def __init__(self, name: str, model_id: str, qe: bool, device: str = "cpu", batch_size: int = 16):
-        self.name, self.model_id, self.qe = name, model_id, qe
+    def __init__(
+        self, name: str, model_id: str, qe: bool, device: str = "cpu", batch_size: int = 16, ref_agg: str = "mean"
+    ):
+        self.name, self.model_id, self.qe, self.ref_agg = name, model_id, qe, ref_agg
         self.needs_refs = not qe
         self.device, self.batch_size = device, batch_size
         self._model = None
@@ -86,9 +126,11 @@ class CometScorer(Scorer):
 
     def _load(self):
         if self._model is None:
-            from comet import download_model, load_from_checkpoint
+            from comet import load_from_checkpoint
+            from huggingface_hub import snapshot_download
 
-            self._model = load_from_checkpoint(download_model(self.model_id))
+            root = snapshot_download(self.model_id, revision=pinned_revision(self.model_id))
+            self._model = load_from_checkpoint(str(Path(root) / "checkpoints" / "model.ckpt"))
         return self._model
 
     def _predict(self, data: list[dict]) -> list[float]:
@@ -104,13 +146,8 @@ class CometScorer(Scorer):
     def score(self, src, hyp, refs):
         if self.qe:
             return self._predict([{"src": s, "mt": h} for s, h in zip(src, hyp, strict=True)])
-        n = len(hyp)
-        flat = [(i, r) for i in range(n) for r in refs[i]]
-        scores = self._predict([{"src": src[i], "mt": hyp[i], "ref": r} for i, r in flat])
-        best = [float("-inf")] * n
-        for (i, _), s in zip(flat, scores, strict=True):
-            best[i] = max(best[i], s)
-        return best
+        make = lambda s, h, r: {"src": s, "mt": h, "ref": r}
+        return self._agg(_per_reference(self._predict, make, src, hyp, refs))
 
 
 def metricx_input(src: str, hyp: str, ref: str | None) -> str:
@@ -133,8 +170,10 @@ class MetricXScorer(Scorer):
 
     higher_is_better = False
 
-    def __init__(self, model_id: str, size: str, qe: bool, device: str = "cpu", batch_size: int = 8):
-        self.model_id, self.size, self.qe = model_id, size, qe
+    def __init__(
+        self, model_id: str, size: str, qe: bool, device: str = "cpu", batch_size: int = 8, ref_agg: str = "mean"
+    ):
+        self.model_id, self.size, self.qe, self.ref_agg = model_id, size, qe, ref_agg
         self.needs_refs = not qe
         self.name = f"metricx24-{size}-{'qe' if qe else 'ref'}"
         self.device, self.batch_size = device, batch_size
@@ -145,9 +184,12 @@ class MetricXScorer(Scorer):
             import torch
             import transformers
 
-            self._tok = transformers.AutoTokenizer.from_pretrained(MT5_TOKENIZERS[self.size])
+            tok_id = MT5_TOKENIZERS[self.size]
+            self._tok = transformers.AutoTokenizer.from_pretrained(tok_id, revision=pinned_revision(tok_id))
             dtype = torch.bfloat16 if self.size == "xl" and self.device.startswith("cuda") else torch.float32
-            self._model = transformers.MT5ForConditionalGeneration.from_pretrained(self.model_id, torch_dtype=dtype)
+            self._model = transformers.MT5ForConditionalGeneration.from_pretrained(
+                self.model_id, torch_dtype=dtype, revision=pinned_revision(self.model_id)
+            )
             self._model.to(self.device).eval()
         return self._tok, self._model
 
@@ -173,31 +215,25 @@ class MetricXScorer(Scorer):
     def score(self, src, hyp, refs):
         if self.qe:
             return self._predict([metricx_input(s, h, None) for s, h in zip(src, hyp, strict=True)])
-        n = len(hyp)
-        flat = [(i, r) for i in range(n) for r in refs[i]]
-        scores = self._predict([metricx_input(src[i], hyp[i], r) for i, r in flat])
-        best = [float("inf")] * n
-        for (i, _), s in zip(flat, scores, strict=True):
-            best[i] = min(best[i], s)  # lower is better: best reference is the min
-        return best
+        return self._agg(_per_reference(self._predict, metricx_input, src, hyp, refs))
 
 
-def build_scorer(name: str, device: str = "cpu") -> Scorer:
+def build_scorer(name: str, device: str = "cpu", ref_agg: str = "mean") -> Scorer:
     """Registry. Names: chrf, bleu, comet22, xcomet-xl, cometkiwi,
     metricx-large-ref, metricx-large-qe, metricx-xl-ref, metricx-xl-qe."""
     if name in ("chrf", "bleu"):
         return SacreScorer(name)
     if name == "comet22":
-        return CometScorer("comet22", "Unbabel/wmt22-comet-da", qe=False, device=device)
+        return CometScorer("comet22", "Unbabel/wmt22-comet-da", qe=False, device=device, ref_agg=ref_agg)
     if name == "xcomet-xl":
-        return CometScorer("xcomet-xl", "Unbabel/XCOMET-XL", qe=False, device=device)
+        return CometScorer("xcomet-xl", "Unbabel/XCOMET-XL", qe=False, device=device, ref_agg=ref_agg)
     if name == "cometkiwi":
-        return CometScorer("cometkiwi", "Unbabel/wmt23-cometkiwi-da-xl", qe=True, device=device)
+        return CometScorer("cometkiwi", "Unbabel/wmt23-cometkiwi-da-xl", qe=True, device=device, ref_agg=ref_agg)
     if name.startswith("metricx-"):
         _, size, mode = name.split("-")
         ids = {
             "large": "google/metricx-24-hybrid-large-v2p6",
             "xl": "google/metricx-24-hybrid-xl-v2p6-bfloat16",
         }
-        return MetricXScorer(ids[size], size, qe=(mode == "qe"), device=device)
+        return MetricXScorer(ids[size], size, qe=(mode == "qe"), device=device, ref_agg=ref_agg)
     raise KeyError(f"unknown metric '{name}'")
