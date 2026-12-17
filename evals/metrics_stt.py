@@ -99,3 +99,32 @@ def term_recall(refs: Sequence[str], hyps: Sequence[str], terms: Sequence[str]) 
         "expected": total,
         "per_term": {t: hit[t] / expected[t] for t in expected},
     }
+
+
+# -- glossary-term recall (tier2 glossary) ------------------------------------------------
+
+
+def clip_term_hits(ref: str, hyp: str, lang: str, table: dict) -> dict[str, tuple[int, int]]:
+    """Per class: (reference count, hits) of the glossary terms in one clip. Empty when the reference has none.
+
+    A term is its English key (lang "en") or its glossary Spanish form `default_es` (lang "es"): STT does not
+    translate, so the accepted translation variants do not count. Matching is on lemma forms
+    (`evals.terms.lemma_forms`: case, accents and plural/-ed/-ing folded), the same on both sides. The hits of
+    a term are min(reference count, hypothesis count), as in `term_recall`.
+    """
+    from evals import terms
+
+    ref_forms, hyp_forms = terms.lemma_forms(ref, lang), terms.lemma_forms(hyp, lang)
+    out: dict[str, list[int]] = {}
+    for key, entry in table["terms"].items():
+        surface = key if lang == "en" else entry.get("default_es")
+        if not surface:
+            continue
+        n_ref = len({sp[0] for sp in terms.find_variant(surface, ref_forms, lang, terms.lemma_forms)})
+        if not n_ref:
+            continue
+        n_hyp = len({sp[0] for sp in terms.find_variant(surface, hyp_forms, lang, terms.lemma_forms)})
+        acc = out.setdefault(entry.get("cls", "other"), [0, 0])
+        acc[0] += n_ref
+        acc[1] += min(n_ref, n_hyp)
+    return {c: (e, h) for c, (e, h) in out.items()}

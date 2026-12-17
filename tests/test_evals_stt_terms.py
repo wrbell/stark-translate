@@ -1,0 +1,82 @@
+"""Glossary-term recall for STT (Eval v2 DESIGN: term and name recall), paired by clip, cluster bootstrap."""
+
+from __future__ import annotations
+
+import pytest
+
+from evals import metrics_stt, run, schema, terms
+
+TABLE = {
+    "terms": {
+        "atonement": {"cls": "doctrine", "default_es": "expiación"},
+        "baptism": {"cls": "sacrament", "default_es": "bautismo"},
+        "Paul": {"cls": "name", "default_es": "Pablo"},
+    }
+}
+
+
+@pytest.fixture(autouse=True)
+def _no_spacy(monkeypatch):
+    monkeypatch.setattr(terms, "_spacy_es", lambda: None)  # same fallback lemmatizer on both sides
+
+
+def test_clip_term_hits_count_the_reference_terms_found_in_the_hypothesis():
+    ref = "Paul wrote about the atonement. The atonement is complete, and baptism follows."
+    hyp = "Paul wrote about the atonements, the atone meant is complete."
+    got = metrics_stt.clip_term_hits(ref, hyp, "en", TABLE)
+    assert got["doctrine"] == (2, 1)  # two in the reference, one matched (plural, lemma)
+    assert got["sacrament"] == (1, 0)
+    assert got["name"] == (1, 1)
+
+
+def test_clip_term_hits_match_case_accents_and_spanish_forms():
+    got = metrics_stt.clip_term_hits("La EXPIACION y el bautismo.", "La expiación y los bautismos.", "es", TABLE)
+    assert got["doctrine"] == (1, 1) and got["sacrament"] == (1, 1)
+
+
+def test_clip_without_terms_has_no_entry():
+    assert metrics_stt.clip_term_hits("Good evening everyone.", "Good evening.", "en", TABLE) == {}
+
+
+def test_hits_never_exceed_the_reference_count():
+    got = metrics_stt.clip_term_hits("Paul spoke.", "Paul Paul Paul.", "en", TABLE)
+    assert got["name"] == (1, 1)
+
+
+def _segs(rows):
+    return [schema.Segment(id=i, stratum="s", src="a.wav", refs=(r,), lang_pair="en-es", group=g) for i, r, g in rows]
+
+
+def test_stt_term_results_flags_a_loss_beyond_two_points_and_passes_equal_systems():
+    segs = _segs([(f"c{i}", "the atonement and baptism", f"g{i % 5}") for i in range(30)])
+    ctl = {s.id: "the atonement and baptism" for s in segs}
+    bad = {s.id: "the and" for s in segs}
+    ps, pc = schema.pair(segs, bad, "system"), schema.pair(segs, ctl, "control")
+    res = run.stt_term_results(segs, ps, pc, resamples=200, table=TABLE)
+    assert res["all"]["regression"] is True and res["all"]["delta"] == -1.0
+    assert res["doctrine"]["n_clips"] == 30 and res["doctrine"]["control_recall"] == 1.0
+    same = run.stt_term_results(segs, pc, pc, resamples=200, table=TABLE)
+    assert same["all"]["regression"] is False and same["all"]["delta"] == 0.0
+
+
+def test_stt_term_results_pair_by_clip_and_skip_clips_without_terms():
+    segs = _segs([("a", "the atonement", "g1"), ("b", "no terms here", "g2"), ("c", "the atonement", "g3")])
+    ctl = {"a": "the atonement", "b": "x", "c": "the atonement"}
+    sys_ = {"a": "the atonement", "b": "x", "c": "something else"}
+    res = run.stt_term_results(
+        segs, schema.pair(segs, sys_, "system"), schema.pair(segs, ctl, "control"), resamples=100, table=TABLE
+    )
+    assert res["all"]["n_clips"] == 2 and res["all"]["system_recall"] == 0.5 and res["all"]["delta"] == -0.5
+
+
+def test_gate_decides_with_the_stt_term_input():
+    segs = _segs([(f"c{i}", "the atonement", f"g{i % 4}") for i in range(20)])
+    ctl = {s.id: "the atonement" for s in segs}
+    cfg = {"require_term_suite": True, "require_judge": False}
+    ps = schema.pair(segs, ctl, "system")
+    ok = run.stt_term_results(segs, ps, ps, resamples=100, table=TABLE)
+    assert run.gate_verdict({}, cfg, ok)["verdict"] == "pass"
+    bad = run.stt_term_results(
+        segs, schema.pair(segs, {s.id: "x" for s in segs}, "system"), ps, resamples=100, table=TABLE
+    )
+    assert run.gate_verdict({}, cfg, bad)["verdict"] == "fail"

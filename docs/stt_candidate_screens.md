@@ -60,6 +60,15 @@ the batch time divided by the batch size.
 
 Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 
+Set `ONLY="nemotron-3.5 parakeet-v3 canary-v2"` to run only those candidates, and `DRY=1` to print the commands without running them.
+
+The STT gate gets its term input from glossary-term recall (`evals.run.stt_term_results`): the tier2 terms in the
+reference that the hypothesis also holds (lemma match), per clip, paired with the control, cluster bootstrap by sermon.
+The guardrail is a one-sided lower bound of the delta of at least -2 pp. The report has a "Glossary-term recall" table.
+
+The NeMo adapters (`parakeet-v3`, `canary-v2`) run the audio preprocessor (STFT and mel features) on the CPU and move
+the features to the GPU. This is the default; pass `--opt cpu_preprocessor=false` for GPU features.
+
 ## Streaming simulation (Nemotron)
 
 `transcribe_stream(path, chunk_ms, lang)` feeds a clip in chunks of 80, 320, 560

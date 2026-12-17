@@ -38,6 +38,37 @@ def split_lang_tag(text: str) -> tuple[str, str | None]:
     return (TAG.sub("", text).strip(), m.group(1)) if m else (text.strip(), None)
 
 
+def stream_window(audio, start: int, size: int):
+    """Exactly `size` samples from `start`, zero-padded outside the clip (never empty, never short).
+
+    The first chunk uses `center=True`, which pads n_fft // 2 zeros on the left. A later window
+    starts at `frame * hop - n_fft // 2`, which is negative when the first chunk is one frame (80 ms
+    setting). A plain slice with a negative start then returns an empty array and the STFT fails.
+    """
+    import numpy as np
+
+    out = np.zeros(size, dtype=np.float32)
+    lo, hi = max(start, 0), min(start + size, len(audio))
+    if hi > lo:
+        out[lo - start : hi - start] = audio[lo:hi]
+    return out
+
+
+def stream_starts(n_samples: int, frames_first: int, frames_chunk: int, hop: int, n_fft: int, chunk_samples: int):
+    """Start sample of every window after the first chunk, in order.
+
+    Stops after the window that reaches the clip end (the last window is zero-padded to full size).
+    A clip that the first chunk already covers gives no window.
+    """
+    frame = frames_first
+    while True:
+        start = frame * hop - n_fft // 2
+        if start + chunk_samples - (frames_chunk * hop) >= n_samples:  # the previous window reached the end
+            return
+        yield start
+        frame += frames_chunk
+
+
 def build_events(duration_ms: float, chunks: list[dict]) -> tuple[list[dict], float]:
     """Replay chunk records on a virtual clock. Returns (events, final time in ms).
 
@@ -103,7 +134,6 @@ class NemotronStreaming(SttCandidate):
 
     def transcribe_stream(self, path: str, chunk_ms: int, lang: str) -> dict:
         """Feed one clip in chunks and record the partials. See the module doc for the clock."""
-        import numpy as np
         import torch
         from transformers.generation.streamers import BaseStreamer
 
@@ -118,7 +148,6 @@ class NemotronStreaming(SttCandidate):
         hop, n_fft = proc.feature_extractor.hop_length, proc.feature_extractor.n_fft
         audio = load_audio_16k(path)
         duration_ms = len(audio) / sr * 1000
-        audio = np.concatenate([audio, np.zeros(2 * proc.num_samples_per_audio_chunk, dtype=np.float32)])
         locale = self._locale(lang)
         first_ms = proc.num_samples_first_audio_chunk / sr * 1000
         step_ms = proc.num_samples_per_audio_chunk / sr * 1000
@@ -143,22 +172,24 @@ class NemotronStreaming(SttCandidate):
             st.ids.append([])
 
         t_begin = time.perf_counter()
-        first = feats(audio[: proc.num_samples_first_audio_chunk], True)
+        first = feats(stream_window(audio, 0, proc.num_samples_first_audio_chunk), True)
         mark(first_ms)
         st.starts[0] = t_begin
 
         def gen():
             yield first.input_features[:, : proc.num_mel_frames_first_audio_chunk, :]
-            frame = proc.num_mel_frames_first_audio_chunk
-            start = frame * hop - n_fft // 2
-            k = 0
-            while (end := start + proc.num_samples_per_audio_chunk) < audio.shape[0]:
-                k += 1
-                x = feats(audio[start:end], False)
+            starts = stream_starts(
+                len(audio),
+                proc.num_mel_frames_first_audio_chunk,
+                proc.num_mel_frames_per_audio_chunk,
+                hop,
+                n_fft,
+                proc.num_samples_per_audio_chunk,
+            )
+            for k, start in enumerate(starts, 1):
+                x = feats(stream_window(audio, start, proc.num_samples_per_audio_chunk), False)
                 mark(first_ms + k * step_ms)
                 yield x.input_features
-                frame += proc.num_mel_frames_per_audio_chunk
-                start = frame * hop - n_fft // 2
 
         class Rec(BaseStreamer):
             def put(self, value):
