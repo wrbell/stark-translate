@@ -406,6 +406,16 @@
       "screen_only": true,
       "license": "CC-BY-4.0",
       "comment": "NVIDIA Canary 1B v2 (NeMo). STT screen only (Eval v2 Phase 2): not wired into any live path."
+    },
+    "riva-translate-4b-instruct-v2": {
+      "type": "hf-snapshot",
+      "repo_id": "nvidia/Riva-Translate-4B-Instruct-v2",
+      "revision": "040d958b128018ff0bed2542a7b51005e9ea563c",
+      "subdir": "riva-translate-4b-instruct-v2",
+      "required_for": [],
+      "screen_only": true,
+      "license": "NVIDIA-Open-Model-License",
+      "comment": "NVIDIA Riva-Translate 4B Instruct v2 (Mistral architecture, EN to 36 languages). MT screen only (Eval v2 Phase 3): not wired into any live path. GGUF files are local conversions (convert_hf_to_gguf.py, Q4_K_M and Q8_0) and are not pinned here."
     }
   }
 }
