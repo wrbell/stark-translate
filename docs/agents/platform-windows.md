@@ -171,6 +171,16 @@ before any model loads (`validate_live_mts`) and MTP stays an offline MLX experi
 [`v2026.9/GEMMA_OPTIM_PHASE2.md`](../archive/v2026.9/GEMMA_OPTIM_PHASE2.md). This box is
 **not** the RTX 2070 target — Ada figures do not transfer to Turing (Part B).
 
+### Identity screen for output-identical changes
+
+An output-identical change merges on a paired identity screen. First replay `main`, then the PR
+worktree, with `scripts/cuda/replay_identity.sh <checkout> <OUT>` (the `STARK_MAIN_CHECKOUT`
+variable names the checkout whose untracked `adapters/` are linked in; the script exits 6 when a
+replay does not load the W16 CT2 adapter and Marian CT2). Run `main` against itself first (A/A) to
+show the noise floor. Then run `python tools/replay_identity_compare.py <main_OUT> <pr_OUT>`: STT
+finals and translations must be byte-identical, e2e p95 within max(5 %, 100 ms), and mean Marian
+similarity within 2 pp.
+
 ## A7. Model transfer to Mac
 
 Export first, then copy the **exported** artifacts — the Mac inference engines do not load

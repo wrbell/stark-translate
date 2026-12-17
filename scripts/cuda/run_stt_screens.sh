@@ -119,7 +119,7 @@ if [ "$SCORE" = "1" ] && [ "$DRY" != 1 ]; then
         cand="$(basename "$dir")"
         [ "$cand" = "w16-ct2" ] && continue
         for sysf in "$dir"/*__*.jsonl; do
-            case "$sysf" in *.clips.jsonl|*.set.jsonl|*.events.jsonl) continue ;; esac
+            case "$sysf" in *.clips.jsonl|*.set.jsonl|*.events.jsonl|*.latency_b1.jsonl) continue ;; esac
             tag="$(basename "$sysf" .jsonl)"          # <cand>__<set>
             case "$tag" in *@*) continue ;; esac      # stream runs: a subset; score with evals.metrics_stream
             setname="${tag#*__}"
