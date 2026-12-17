@@ -254,6 +254,32 @@ def test_nemo_cpu_preprocessor_option_default_on_and_switchable(monkeypatch):
         assert calls == expect
 
 
+def test_nemo_subsampling_chunking_default_on_and_switchable():
+    for opts, expect in (({}, [1]), ({"subsampling_chunking": False}, []), ({"subsampling_chunking": 0}, []),
+                       ({"subsampling_chunking": True}, [1]), ({"subsampling_chunking": 4}, [4])):  # fmt: skip
+        c = nemo.Parakeet()
+        c.device, c.opts, c.model = "cpu", {"cpu_preprocessor": False, **opts}, MagicMock()
+        c._after_restore()
+        got = [call.args[0] for call in c.model.change_subsampling_conv_chunking_factor.call_args_list]
+        assert got == expect
+
+
+def test_nemo_subsampling_chunking_skips_a_model_without_the_method():
+    c = nemo.Parakeet()
+    c.device, c.opts, c.model = "cpu", {"cpu_preprocessor": False}, types.SimpleNamespace()
+    c._after_restore()  # no AttributeError
+
+
+def test_nemo_batch_size_option_splits_a_batch():
+    c = nemo.Parakeet()
+    c.model = MagicMock()
+    c.model.transcribe.side_effect = lambda paths, **kw: [f"t-{p}" for p in paths]
+    c.loaded, c.opts = True, {"batch_size": 5, "nemo_batch_size": 2}
+    assert c.transcribe(list("abcde"), "en") == [f"t-{x}" for x in "abcde"]
+    sizes = [(len(call.args[0]), call.kwargs["batch_size"]) for call in c.model.transcribe.call_args_list]
+    assert sizes == [(5, 2)]
+
+
 def test_canary_sends_source_and_target_language():
     c = nemo.Canary()
     c.model = MagicMock()

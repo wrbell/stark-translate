@@ -30,7 +30,12 @@ MODELS_DIR="${MODELS_DIR:-$ROOT/models}"
 LLAMA_DIR="${LLAMA_DIR:-$HOME/llama.cpp}"
 PORT="${PORT:-8090}"
 CLIP_SECONDS="${CLIP_SECONDS:-150}"
-CLIP_OFFSET="${CLIP_OFFSET:-0}"
+# Per-language start offsets (seconds). CLIP_OFFSET sets both when the specific one is not set.
+# EN default 900: the default EN file is digital silence for 0-161 s and a hymn for 161-480 s;
+# teaching speech starts at 480 s, and 900 s is a dense span (80-100 words per 30 s by the Deepgram
+# transcript). The ES file is only 165 s long, so its default offset is 0.
+CLIP_OFFSET_EN="${CLIP_OFFSET_EN:-${CLIP_OFFSET:-900}}"
+CLIP_OFFSET_ES="${CLIP_OFFSET_ES:-${CLIP_OFFSET:-0}}"
 AUDIO_EN="${AUDIO_EN:-$ROOT/stark_data/raw/eval_fresh/Teaching_Message_(3_22_26)_FOVTvZednUQ.wav}"
 AUDIO_ES="${AUDIO_ES:-}"
 SETUP_OFFLINE="${SETUP_OFFLINE:-1}"   # 1 = never download; 0 = allow setup to download
@@ -49,7 +54,9 @@ Env / defaults:
   LLAMA_DIR    llama.cpp checkout               [$LLAMA_DIR]
   AUDIO_EN     English source WAV               [$AUDIO_EN]
   AUDIO_ES     Spanish source WAV (required, no default in the repo)
-  CLIP_SECONDS / CLIP_OFFSET   clip length and start offset [$CLIP_SECONDS / $CLIP_OFFSET]
+  CLIP_SECONDS clip length                      [$CLIP_SECONDS]
+  CLIP_OFFSET_EN / CLIP_OFFSET_ES  start offsets (CLIP_OFFSET sets both) [$CLIP_OFFSET_EN / $CLIP_OFFSET_ES]
+  A clip shorter than 0.9 x CLIP_SECONDS, or silent, stops the script (scripts/cuda/cut_clip.py).
   PORT         llama-server port                [$PORT]
   SETUP_OFFLINE 1 = setup --offline            [$SETUP_OFFLINE]
 
@@ -122,22 +129,16 @@ done
 grep -q READY "$OUT/replay/llama_server.log" || { echo "ERROR: llama-server not ready in ${HEALTH_TIMEOUT_S}s" >&2; exit 4; }
 
 # --- 4. Replay ---------------------------------------------------------------
-cut_clip() {  # cut_clip SRC DST
-    "$PY" -I - "$1" "$2" "$CLIP_SECONDS" "$CLIP_OFFSET" <<'PYEOF'
-import sys
-from scipy.io import wavfile
-src, dst, seconds, offset = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
-rate, samples = wavfile.read(src)
-start = min(int(offset * rate), len(samples))
-wavfile.write(dst, rate, samples[start : start + int(seconds * rate)])
-PYEOF
+cut_clip() {  # cut_clip SRC DST OFFSET; exits non-zero when the clip is short or silent
+    "$PY" -I "$ROOT/scripts/cuda/cut_clip.py" "$1" "$2" "$CLIP_SECONDS" "$3"
 }
 
 i=0
 for lang in en es; do
-    src="$AUDIO_EN"; [ "$lang" = es ] && src="$AUDIO_ES"
+    src="$AUDIO_EN"; offset="$CLIP_OFFSET_EN"
+    [ "$lang" = es ] && { src="$AUDIO_ES"; offset="$CLIP_OFFSET_ES"; }
     clip="$OUT/replay/clip_$lang.wav"
-    cut_clip "$src" "$clip"
+    cut_clip "$src" "$clip" "$offset" || { echo "ERROR: bad $lang clip; baseline stopped" >&2; exit 5; }
     session="baseline_20261216_$lang"
     ws=$((8865 + i * 2)); http=$((ws + 1)); i=$((i + 1))
     "$PY" dry_run_ab.py --backend cuda --engine llamacpp --llamacpp-url "http://127.0.0.1:$PORT" \
