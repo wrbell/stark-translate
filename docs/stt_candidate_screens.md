@@ -69,6 +69,13 @@ The guardrail is a one-sided lower bound of the delta of at least -2 pp. The rep
 The NeMo adapters (`parakeet-v3`, `canary-v2`) run the audio preprocessor (STFT and mel features) on the CPU and move
 the features to the GPU. This is the default; pass `--opt cpu_preprocessor=false` for GPU features.
 
+Both NeMo adapters also call `model.change_subsampling_conv_chunking_factor(1)` after load (auto chunking: split the
+FastConformer subsampling convolution only when needed). NeMo documents that this layer can exceed cuDNN and int32 limits on long or
+batched audio (`CUDA driver error: unknown error` in `conv.py`). The text output does not change. Pass
+`--opt subsampling_chunking=false` to skip the call, or `--opt subsampling_chunking=4` to always split the batch in 4
+(a power of 2). Do not use -1: NeMo 2.x then calls the convolution without `lengths` and raises a TypeError. Pass `--opt nemo_batch_size=2` to make NeMo use a smaller batch
+inside each `transcribe` call (the screen batch is `BATCH`, default 8).
+
 ## Streaming simulation (Nemotron)
 
 `transcribe_stream(path, chunk_ms, lang)` feeds a clip in chunks of 80, 320, 560

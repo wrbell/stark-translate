@@ -26,6 +26,8 @@
 #                    post-2026-03-29 half (fresh_2026h2). Test sets run only at release.
 #   STRIDE           take every Nth row                  (default 5; 2706 EN chunks -> 542)
 #   OUT              output root                         (default /mnt/e/data/stt_screen/<date>)
+#   CONTROL_DIR      folder with the w16-ct2 control outputs (default $OUT/w16-ct2). Set it when you rerun a
+#                    subset (ONLY=...) or after midnight, when the dated $OUT has no control.
 #   BATCH            batch size for the accuracy pass    (default 8; use 1 for clean latency)
 #   VENV_ROOT        venv directory                      (default /mnt/e/venvs)
 #
@@ -63,6 +65,12 @@ if [ -n "${ONLY:-}" ]; then   # keep the list order of CANDIDATES; skip the rest
         case " $ONLY " in *" $cand "*) picked="$picked $cand" ;; esac
     done
     CANDIDATES="${picked# }"
+fi
+CONTROL_DIR="${CONTROL_DIR:-$OUT/w16-ct2}"
+if [ -n "${ONLY:-}" ] && [ "$SCORE" = 1 ] && [ ! -d "$CONTROL_DIR" ] && [ "${CANDIDATES#*w16-ct2}" = "$CANDIDATES" ]; then
+    echo "ONLY is set and the control folder $CONTROL_DIR is missing: scoring would skip every candidate." >&2
+    echo "Set CONTROL_DIR to the folder with the w16-ct2 outputs (for example CONTROL_DIR=/mnt/e/data/stt_screen/<date>/w16-ct2)." >&2
+    exit 2
 fi
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export HF_HUB_OFFLINE=1   # pinned snapshots only; no live downloads
@@ -110,9 +118,9 @@ if [ "$SCORE" = "1" ] && [ "$DRY" != 1 ]; then
             tag="$(basename "$sysf" .jsonl)"          # <cand>__<set>
             case "$tag" in *@*) continue ;; esac      # stream runs: a subset; score with evals.metrics_stream
             setname="${tag#*__}"
-            ctl="$OUT/w16-ct2/w16-ct2__${setname}.jsonl"
+            ctl="$CONTROL_DIR/w16-ct2__${setname}.jsonl"
             [ -f "$ctl" ] || continue
-            "$DEV" -m evals.run --tier screen --task stt --set "$OUT/w16-ct2/w16-ct2__${setname}.set.jsonl" \
+            "$DEV" -m evals.run --tier screen --task stt --set "$CONTROL_DIR/w16-ct2__${setname}.set.jsonl" \
                 --system "$sysf" --control "$ctl" --out "$OUT/scores/$tag" || true
         done
     done

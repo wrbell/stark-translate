@@ -43,3 +43,20 @@ def test_only_keeps_the_listed_candidates(tmp_path):
 def test_only_with_an_unknown_name_is_an_error(tmp_path):
     r = _dry(tmp_path, ONLY="cohere nope")
     assert r.returncode == 2 and "unknown candidate nope" in r.stderr
+
+
+def test_only_with_score_and_no_control_fails_and_names_control_dir(tmp_path):
+    r = _dry(tmp_path, ONLY="parakeet-v3", SCORE="1")
+    assert r.returncode == 2 and "CONTROL_DIR" in r.stderr
+
+
+def test_control_dir_unlocks_a_subset_rerun(tmp_path):
+    ctl = tmp_path / "yesterday" / "w16-ct2"
+    ctl.mkdir(parents=True)
+    r = _dry(tmp_path, ONLY="parakeet-v3", SCORE="1", CONTROL_DIR=str(ctl))
+    assert r.returncode == 0, r.stderr
+
+
+def test_only_that_includes_the_control_needs_no_control_dir(tmp_path):
+    r = _dry(tmp_path, ONLY="w16-ct2 parakeet-v3", SCORE="1")
+    assert r.returncode == 0, r.stderr

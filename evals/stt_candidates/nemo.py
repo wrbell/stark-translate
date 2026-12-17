@@ -74,10 +74,35 @@ class _NemoBase(SttCandidate):
                     "run on the CPU, features move to " + self.device if on else "run on " + self.device)  # fmt: skip
         if on:
             run_preprocessor_on_cpu(self.model.preprocessor, self.device)
+        self._chunk_subsampling()
+
+    def _chunk_subsampling(self) -> None:
+        """Option `subsampling_chunking` (default 1): factor for the FastConformer subsampling convolutions.
+
+        NeMo documents that the depthwise-striding subsampling can exceed cuDNN and int32 limits on long or
+        batched audio. `change_subsampling_conv_chunking_factor(1)` splits the convolution only when needed
+        (auto). A power of 2 (2, 4, ...) always splits the batch into that many chunks. 0 or false: do not
+        call it (the model config decides). Never use -1 here: in NeMo 2.x it disables chunking and then
+        calls `conv(x)` without `lengths`, which raises a TypeError.
+        The output text is the same; only the memory use of that layer changes.
+        """
+        raw = self.opts.get("subsampling_chunking", 1)
+        factor = 0 if raw is False else 1 if raw is True else int(raw)
+        fn = getattr(self.model, "change_subsampling_conv_chunking_factor", None)
+        log.warning("%s: subsampling_chunking=%s%s", self.name, factor, "" if fn else " (model has no such method)")
+        if factor and fn is not None:
+            fn(factor)
+
+    def _batch_size(self, paths) -> int:
+        """Option `nemo_batch_size`: the batch size NeMo uses inside one `transcribe` call (default: all clips)."""
+        nb = self.opts.get("nemo_batch_size")
+        return max(1, min(int(nb), len(paths))) if nb else len(paths)
 
     def describe(self) -> dict:
         d = super().describe()
         d["cpu_preprocessor"] = bool(self.opts.get("cpu_preprocessor", True))
+        d["subsampling_chunking"] = self.opts.get("subsampling_chunking", 1)
+        d["nemo_batch_size"] = self.opts.get("nemo_batch_size")
         return d
 
 
@@ -86,7 +111,7 @@ class Parakeet(_NemoBase):
     lock_entry = "parakeet-tdt-0.6b-v3"
 
     def _transcribe(self, paths, lang):
-        res = self.model.transcribe(list(paths), batch_size=len(paths), verbose=False)
+        res = self.model.transcribe(list(paths), batch_size=self._batch_size(paths), verbose=False)
         return nemo_texts(res), [None] * len(paths)
 
 
@@ -96,6 +121,6 @@ class Canary(_NemoBase):
 
     def _transcribe(self, paths, lang):
         res = self.model.transcribe(
-            list(paths), source_lang=lang, target_lang=lang, batch_size=len(paths), verbose=False
+            list(paths), source_lang=lang, target_lang=lang, batch_size=self._batch_size(paths), verbose=False
         )
         return nemo_texts(res), [None] * len(paths)
