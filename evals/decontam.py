@@ -264,7 +264,10 @@ def load_mt_ids(path: Path | None = None) -> dict[str, set[str]]:
     if not path.exists():
         return {k: set() for k in MT_SPLITS}
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {k: {s["id"] for s in data.get(k, [])} for k in MT_SPLITS}
+    ids = {k: {s["id"] for s in data.get(k, [])} for k in MT_SPLITS}
+    # sermons added to mt_dev later (dev_v2). The old ``mt_dev`` list stays as it was written.
+    ids["mt_dev"] |= {s["id"] for s in data.get("mt_dev_extra", [])}
+    return ids
 
 
 def with_mt_splits(registry: sp.SermonRegistry, splits: Sequence[str]) -> sp.SermonRegistry:
