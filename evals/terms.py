@@ -409,9 +409,14 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
     by: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
     docs: dict[str, list] = defaultdict(list)
     for it, a, b in zip(items, res_a, res_b, strict=True):
-        for key in (it["cls"], *(["ambiguity_set"] if it.get("ambiguity") else [])):
+        d = it.get("dir")
+        keys = [it["cls"], *(["ambiguity_set"] if it.get("ambiguity") else [])]
+        if d:  # per-direction rows: the SFT models train en-es only
+            keys += [f"{d}:{it['cls']}", f"{d}:all"]
+        for key in keys:
             by[key].append((a["pass"], b["pass"]))
-            docs[key].append(it.get("doc"))
+            # a sermon is one cluster; an item without a doc is its own cluster
+            docs[key].append(it.get("doc") or f"id:{it['id']}")
     classes = sorted(by)
     rows: dict[str, dict] = {}
     for c in classes:
@@ -423,14 +428,18 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
             "acc_system": sum(a_ok) / len(a_ok),
             "acc_control": sum(b_ok) / len(b_ok),
             "delta": (sum(a_ok) - sum(b_ok)) / len(a_ok),
-            "lower_bound_1s": stats.paired_bootstrap(
-                a_ok, b_ok, 2000, 0, groups=docs[c] if all(docs[c]) else None, alpha=2 * alpha
-            ).ci_low,
+            "lower_bound_1s": stats.paired_bootstrap(a_ok, b_ok, 2000, 0, groups=docs[c], alpha=2 * alpha).ci_low,
+            "clustered": any(not g.startswith("id:") for g in docs[c]),
+            "n_clusters": len(set(docs[c])),
             **mc,
         }
-    if classes:
-        adj = stats.holm([rows[c]["p_value"] for c in classes])
-        for c, p in zip(classes, adj, strict=True):
+    # Holm runs inside each family: pooled classes, then each direction's rows
+    families: dict[str, list[str]] = defaultdict(list)
+    for c in classes:
+        families[c.split(":")[0] if ":" in c else ""].append(c)
+    for fam in families.values():
+        adj = stats.holm([rows[c]["p_value"] for c in fam])
+        for c, p in zip(fam, adj, strict=True):
             rows[c]["p_holm"] = p
             rows[c]["regression"] = bool(rows[c]["lower_bound_1s"] < -gate.TERM_MARGIN)
             rows[c]["improvement"] = bool(rows[c]["delta"] > 0 and p < alpha)
@@ -507,6 +516,7 @@ def run_terms(
     rc = score_terms(items, load_hyps(control_path), judge)
     cmp = compare_systems(items, rs, rc)
     return {
+        "terms_judge": judge is not None,
         "gate": gate_results(cmp),
         "compare": cmp,
         "system": accuracy_report(items, rs),
@@ -526,9 +536,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--control", required=True)
     ap.add_argument("--subset", choices=("smoke", "full"), default="full")
     ap.add_argument("--include-test", action="store_true", help="score the test split too (release tier only)")
+    ap.add_argument("--terms-judge", action="store_true", help="hydrogen decides items the matcher is unsure about")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    rep = run_terms(a.items, a.system, a.control, a.subset, None, exclude_splits=() if a.include_test else ("test",))
+    judge = hydrogen_judge() if a.terms_judge else None
+    rep = run_terms(a.items, a.system, a.control, a.subset, judge, exclude_splits=() if a.include_test else ("test",))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"terms {a.subset}: gate input -> {a.out}")
