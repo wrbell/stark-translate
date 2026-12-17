@@ -67,9 +67,16 @@ def score_arms(root, control, device="cuda", build=None, eval_root=None, metrics
             p = schema.pair(segs, outs, arm)
             scorer = scorer or build(m, device)
             vals = scorer.score([x.src for x in p.segments], p.hyps, [list(x.refs) for x in p.segments])
-            store[(arm, s)][m] = {"values": [float(v) for v in vals], "higher_is_better": bool(scorer.higher_is_better)}
+            entry = {"values": [float(v) for v in vals], "higher_is_better": bool(scorer.higher_is_better)}
+            per_ref = getattr(scorer, "last_ref_scores", None)
+            if per_ref is not None:  # lets a later re-gate recompute mean or best without a GPU
+                entry["ref_scores"] = [[float(x) for x in r] for r in per_ref]
+                entry["ref_agg"] = getattr(scorer, "ref_agg", "mean")
+            store[(arm, s)][m] = entry
             (root / "scores" / f"{arm}__{s}.json").write_text(json.dumps(store[(arm, s)]))
             print(f"scored {m} {arm} {s}", flush=True)
+        if scorer is not None and hasattr(scorer, "close"):
+            scorer.close()  # free the model before the next metric loads
         del scorer
         try:
             import torch
@@ -84,6 +91,16 @@ def load_scores(root, arm, s):
     f = Path(root) / "scores" / f"{arm}__{s}.json"
     d = json.loads(f.read_text())
     return {m: (v["values"], v["higher_is_better"]) for m, v in d.items()}
+
+
+def reaggregate(entry, mode):
+    """Recompute one saved metric entry with `mean` or `best`. None when the file has no per-reference scores."""
+    if "ref_scores" not in entry:
+        return None
+    from evals.metrics_mt import aggregate_refs
+
+    hib = entry["higher_is_better"]
+    return {**entry, "values": aggregate_refs(entry["ref_scores"], mode, hib), "ref_agg": mode}
 
 
 def mean_ci(values, groups, resamples=RESAMPLES):
@@ -247,6 +264,9 @@ def main(argv=None):
         p.add_argument("--control", required=True)
         p.add_argument("--device", default="cuda")
         p.add_argument("--out")
+        if name == "score":
+            p.add_argument("--ref-agg", choices=["mean", "best"], default="mean", help="multi-reference aggregation")
+            p.add_argument("--metrics", nargs="+", default=METRICS)
         p.add_argument("--terms-judge", action="store_true", help="hydrogen decides unsure term items")
         if name == "pairs":
             p.add_argument("--ref", required=True)
@@ -260,7 +280,10 @@ def main(argv=None):
             p.add_argument("--judge-n", type=int, default=200)
     a = ap.parse_args(argv)
     if a.cmd == "score":
-        score_arms(a.root, a.control, a.device)
+        from evals import metrics_mt
+
+        build = lambda m, device: metrics_mt.build_scorer(m, device, ref_agg=a.ref_agg)
+        score_arms(a.root, a.control, a.device, build=build, metrics=a.metrics)
     elif a.cmd == "pairs":
         print(pair_table(a.root, a.ref, a.arms, a.set))
     elif a.cmd == "render":

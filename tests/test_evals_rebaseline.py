@@ -102,3 +102,27 @@ def test_term_accuracy_counts(tmp_path):
     _, res, rep = rebaseline.term_accuracy(items, f)
     assert [r["pass"] for r in res] == [True, False]
     assert rep["overall"]["k"] == 1 and rep["overall"]["n"] == 2
+
+
+class RefScorer(FakeScorer):
+    def score(self, src, hyp, refs):
+        self.last_ref_scores = [[float(len(h)), float(len(h)) + 2.0] for h in hyp]
+        return [r[0] + 1.0 for r in self.last_ref_scores]
+
+
+def test_per_reference_scores_are_saved_and_regated(tmp_path, monkeypatch):
+    root, data = _setup(tmp_path, monkeypatch)
+    rebaseline.score_arms(root, "ctl", build=lambda n, d: RefScorer(), eval_root=data, metrics=["chrf"])
+    saved = json.loads((root / "scores" / "sys__sermon_en_es.json").read_text())["chrf"]
+    assert saved["ref_scores"][2] == [9.0, 11.0]
+    assert rebaseline.load_scores(root, "sys", "sermon_en_es")["chrf"][0][2] == 10.0
+    best = rebaseline.reaggregate(saved, "best")
+    assert best["values"][2] == 11.0 and rebaseline.reaggregate(saved, "mean")["values"][2] == 10.0
+
+
+def test_old_score_files_still_load(tmp_path):
+    (tmp_path / "scores").mkdir()
+    old = {"chrf": {"values": [1.0, 2.0], "higher_is_better": True}}
+    (tmp_path / "scores" / "a__sermon_en_es.json").write_text(json.dumps(old))
+    assert rebaseline.load_scores(tmp_path, "a", "sermon_en_es") == {"chrf": ([1.0, 2.0], True)}
+    assert rebaseline.reaggregate(old["chrf"], "mean") is None  # no per-reference data in an old file

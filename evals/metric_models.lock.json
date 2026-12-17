@@ -1,0 +1,10 @@
+{
+  "_comment": "HF commit pinned for each metric model, read from the snapshot dirs in $HF_HOME/hub on 2026-12-17. Change a revision only with a re-baseline.",
+  "Unbabel/wmt22-comet-da": "2760a223ac957f30acfb18c8aa649b01cf1d75f2",
+  "Unbabel/XCOMET-XL": "6a123c5e8e6dccab25e5fcffa3c8b417abadb462",
+  "Unbabel/wmt23-cometkiwi-da-xl": "33858b2239a139d497d9c74952c88b89a8c06213",
+  "google/metricx-24-hybrid-large-v2p6": "51e875ba5c525c81627cfd135ee10f43c87dce00",
+  "google/metricx-24-hybrid-xl-v2p6-bfloat16": "1aa765b1705d36c85c9fab40e2f7ce1e0ff69705",
+  "google/mt5-large": "50b7223e98fcd124b0cabb1ec81bc6324c7df107",
+  "google/mt5-xl": "63fc6450d80515b48e026b69ef2fbbd426433e84"
+}
