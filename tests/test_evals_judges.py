@@ -349,3 +349,191 @@ def test_judge_sample_context_stays_in_group():
     ps = pc = schema.Pairing(segs, ["h"] * 6)
     rows = run._judge_sample(segs, ps, pc, 0)
     assert rows[0][1] == "" and rows[1][1] == ""  # g0 -> g1: different group, no context
+
+
+# ---------------------------------------------------------------- judge-family split
+def test_hash_split_is_stable_and_has_the_right_shares():
+    ids = [f"seg{i}" for i in range(2000)]
+    p1, o1 = jc.assign_families(ids, ["gemini", "terra"], 0.2)
+    p2, o2 = jc.assign_families(list(reversed(ids)), ["gemini", "terra"], 0.2)
+    assert p1 == p2 and o1 == o2  # stable, independent of order
+    share = sum(f == "gemini" for f in p1.values()) / len(ids)
+    assert 0.46 < share < 0.54 and 0.17 < len(o1) / len(ids) < 0.23
+    # the overlap draw is independent of the family draw
+    ov_gemini = sum(p1[i] == "gemini" for i in o1) / len(o1)
+    assert 0.42 < ov_gemini < 0.58
+    p3, _ = jc.assign_families(ids, ["gemini", "terra"], 0.2, shares=[0.8, 0.2])
+    assert 0.76 < sum(f == "gemini" for f in p3.values()) / len(ids) < 0.84
+    assert jc.assign_families(ids, ["a", "b"], 0)[1] == set()
+    assert jc.assign_families(ids, ["a", "b"], 1)[1] == set(ids)
+    with pytest.raises(ValueError):
+        jc.assign_families(ids, ["a", "b"], 0.2, shares=[0.5, 0.2])
+
+
+def test_kappa_labels_and_agreement():
+    assert jc.cohen_kappa_labels(list("aabb"), list("aabb")) == 1.0
+    k = jc.cohen_kappa_labels(list("aabb"), list("abab"))
+    assert k == pytest.approx(0.0)
+    r = jc.label_agreement(["win", "win", "tie", "loss"], ["win", "tie", "tie", "loss"])
+    assert r["agreement"] == 0.75 and r["kappa"] == pytest.approx(0.6364, abs=1e-3)
+    assert jc.cohen_kappa_labels(["a", "a"], ["a", "a"]) is None
+    assert jc.cis_disjoint({"ci_low": 0.6, "ci_high": 0.8}, {"ci_low": 0.2, "ci_high": 0.5})
+    assert not jc.cis_disjoint({"ci_low": 0.4, "ci_high": 0.8}, {"ci_low": 0.2, "ci_high": 0.5})
+
+
+def fake_by_model(table):
+    """Route a fake judge by model alias: table maps alias -> the fake used for it."""
+
+    def complete(model, prompt, schema, cache=True):
+        return table[model](model, prompt, schema, cache)
+
+    return complete
+
+
+FAMS = {"gemini": ("hydrogen", "neon-high"), "terra": ("terra",)}
+GOOD = dict.fromkeys(["hydrogen", "neon-high", "terra"], True)
+
+
+def test_pairwise_split_counts_overlap_in_both_families():
+    items = pw_items(200)
+    seen: dict[str, set] = {"hydrogen": set(), "neon-high": set(), "terra": set()}
+    base = fake_pair("sys")
+
+    def complete(model, prompt, schema, cache=True):
+        seen[model] |= {r["id"].split("#")[0] for r in rows_of(prompt)}
+        return base(model, prompt, schema, cache)
+
+    rep = pw.run_pairwise_split(items, FAMS, overlap=0.2, calibrated=GOOD, complete=complete, resamples=200)
+    primary, shared = jc.assign_families([i.id for i in items], ["gemini", "terra"], 0.2)
+    assert seen["hydrogen"] == seen["neon-high"] == jc.family_ids(primary, shared, "gemini")
+    assert seen["terra"] == jc.family_ids(primary, shared, "terra")
+    assert shared <= seen["terra"] and shared <= seen["hydrogen"]
+    assert len(seen["terra"]) + len(seen["hydrogen"]) == 200 + len(shared)
+    assert rep["verdict"] == "pass" and rep["combined"]["n"] == 200 and rep["combined"]["win_rate"] == 1.0
+    assert rep["cross_family"]["n_overlap"] == len(shared) and rep["cross_family"]["agreement"] == 1.0
+    assert rep["family"]["terra"]["n"] == len(seen["terra"])
+    json.dumps(rep)
+
+
+def test_pairwise_cross_family_stats():
+    items = pw_items(200)
+    _, shared = jc.assign_families([i.id for i in items], ["gemini", "terra"], 0.5)
+    # terra prefers the system on even segments and ties on odd ones; gemini always prefers the system
+    sysfake, tie = fake_pair("sys"), fake_pair("tie")
+
+    def terra(model, prompt, schema, cache=True):
+        rows = rows_of(prompt)
+        out = sysfake(model, prompt, schema)["results"]
+        for r, o in zip(rows, out, strict=True):
+            if int(r["id"].split("#")[0][1:]) % 2:
+                o["verdict"] = "tie"
+        return {"results": out}
+
+    comp = fake_by_model({"hydrogen": sysfake, "neon-high": sysfake, "terra": terra})
+    rep = pw.run_pairwise_split(items, FAMS, overlap=0.5, calibrated=GOOD, complete=comp, resamples=300)
+    cf = rep["cross_family"]
+    ov = [i for i in items if i.id in shared]
+    odd = sum(int(i.id[1:]) % 2 for i in ov)
+    assert cf["n_overlap"] == len(ov)
+    assert cf["agreement"] == pytest.approx((len(ov) - odd) / len(ov))  # odd segments: win vs tie
+    assert cf["win_rate_delta"]["delta"] == pytest.approx(odd / len(ov) * 0.5)
+    assert set(cf["judge_pairs"]) == {"hydrogen|neon-high", "hydrogen|terra", "neon-high|terra"}
+    assert cf["judge_pairs"]["hydrogen|neon-high"]["agreement"] == 1.0
+    assert cf["position_bias"]["gemini"]["flip_rate"] == 0 and "terra" in cf["position_bias"]
+    assert tie  # keep the helper referenced
+
+
+def test_split_gate_refuses_uncalibrated_family():
+    items = pw_items(100)
+    rep = pw.run_pairwise_split(
+        items, FAMS, calibrated={"hydrogen": True, "neon-high": True, "terra": False},
+        complete=fake_pair("sys"), resamples=200,
+    )  # fmt: skip
+    assert rep["verdict"] == "incomplete" and any("terra" in r for r in rep["reasons"])
+    judge = {"verdict": rep["verdict"], "judges": ["hydrogen", "neon-high", "terra"], "report": rep}
+    g = run.gate_verdict({}, tiers.TIERS["screen"] | {"require_judge": True}, {}, judge)
+    assert g["verdict"] == "incomplete" and any("incomplete" in m for m in g["missing_inputs"])
+
+
+def test_split_gate_checks_calibration_file(tmp_path):
+    from evals import schema
+
+    path = tmp_path / "cal.json"
+    for j in ("hydrogen", "neon-high"):
+        cal.write_calibration(cal.calibrate(cal_pairs(), [j], 10, complete=fake_judge("major")), path)
+    segs = make_segs(40)
+    ps = schema.Pairing(segs, [f"sys{i}" for i in range(40)])
+    pc = schema.Pairing(segs, [f"ctl{i}" for i in range(40)])
+    cfg = {"judge_mode": "pairwise", "judge_n": 0}
+    rep = run.run_judges(
+        cfg, segs, ps, pc, complete=fake_pair("sys"), split=["gemini", "terra"], overlap=0.5, calibration_path=path
+    )
+    assert rep["verdict"] == "incomplete" and rep["judges"] == ["hydrogen", "neon-high", "terra"]
+    cal.write_calibration(cal.calibrate(cal_pairs(), ["terra"], 10, complete=fake_judge("major")), path)
+    rep = run.run_judges(
+        cfg, segs, ps, pc, complete=fake_pair("sys"), split=["gemini", "terra"], overlap=0.5, calibration_path=path
+    )
+    assert rep["verdict"] == "pass" and rep["split"] == ["gemini", "terra"]
+    with pytest.raises(ValueError):
+        run.run_judges(cfg, segs, ps, pc, split=["gemini", "nope"], calibration_path=path)
+
+
+def test_disagreement_makes_the_verdict_incomplete():
+    items = pw_items(300)
+    comp = fake_by_model({"hydrogen": fake_pair("sys"), "neon-high": fake_pair("sys"), "terra": fake_pair("ctl")})
+    rep = pw.run_pairwise_split(items, FAMS, overlap=0.5, calibrated=GOOD, complete=comp, resamples=200)
+    assert rep["cross_family"]["disagree"] is True and rep["verdict"] == "incomplete"
+    assert any("disagree" in r for r in rep["reasons"])
+    # no disagreement, a real fail: both families prefer the control
+    comp = fake_by_model({"hydrogen": fake_pair("ctl"), "neon-high": fake_pair("ctl"), "terra": fake_pair("ctl")})
+    rep = pw.run_pairwise_split(items, FAMS, overlap=0.5, calibrated=GOOD, complete=comp, resamples=200)
+    assert rep["verdict"] == "fail" and not rep["reasons"]
+
+
+def test_overlap_too_small_gives_incomplete():
+    rep = pw.run_pairwise_split(
+        pw_items(40), FAMS, overlap=0.0, calibrated=GOOD, complete=fake_pair("sys"), resamples=100
+    )
+    assert rep["verdict"] == "incomplete" and "fewer than" in rep["reasons"][0]
+
+
+def test_mqm_split():
+    n = 120
+    sys_items = [mqm.MqmItem(f"s{i}", "src one two three", f"bad{i}", group=f"g{i % 4}") for i in range(n)]
+    ctl_items = [mqm.MqmItem(f"s{i}", "src one two three", f"good{i}", group=f"g{i % 4}") for i in range(n)]
+
+    def fake(bad_when):
+        def complete(model, prompt, schema, cache=True):
+            return {"results": [{"id": r["id"], "errors": [err("major")] if bad_when(model, r) else []}
+                                for r in rows_of(prompt)]}  # fmt: skip
+
+        return complete
+
+    clean = fake(lambda m, r: False)
+    rep = mqm.run_mqm_split(sys_items, ctl_items, FAMS, overlap=0.4, calibrated=GOOD, complete=clean, resamples=200)
+    assert rep["verdict"] == "pass" and rep["combined"]["score"] == 0
+    cf = rep["cross_family"]
+    assert cf["n_overlap"] > 20 and cf["major_flag"]["agreement"] == 1.0
+    assert cf["spearman"] is None  # constant scores
+    # terra flags every system segment; gemini flags none -> deltas disagree
+    comp = fake_by_model({
+        "hydrogen": clean, "neon-high": clean,
+        "terra": fake(lambda m, r: r["HYP (Spanish)"].startswith("bad")),
+    })  # fmt: skip
+    rep = mqm.run_mqm_split(sys_items, ctl_items, FAMS, overlap=0.4, calibrated=GOOD, complete=comp, resamples=200)
+    assert rep["verdict"] in ("incomplete", "fail")
+    # a family-level score is the mean of its judges
+    one_bad = fake_by_model({"hydrogen": fake(lambda m, r: True), "neon-high": clean, "terra": clean})
+    rep = mqm.run_mqm_split(sys_items, ctl_items, FAMS, overlap=0.4, calibrated=GOOD, complete=one_bad, resamples=200)
+    assert rep["judges"]["gemini"]["hydrogen"]["score"] > 0 and rep["judges"]["gemini"]["neon-high"]["score"] == 0
+    assert rep["family"]["gemini"]["score"] == pytest.approx(rep["judges"]["gemini"]["hydrogen"]["score"] / 2)
+    bad = mqm.run_mqm_split(
+        sys_items, ctl_items, FAMS, calibrated={**GOOD, "terra": False}, complete=clean, resamples=100
+    )
+    assert bad["verdict"] == "incomplete"
+
+
+def test_shipped_calibration_covers_the_default_split():
+    assert run.DEFAULT_SPLIT == ["gemini", "terra"]
+    names = [j for f in run.DEFAULT_SPLIT for j in jc.FAMILIES[f]]
+    assert cal.check_judges(names) == []  # every judge of the default split has a passing calibration

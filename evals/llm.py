@@ -31,6 +31,9 @@ ALIASES: dict[str, tuple[str, str]] = {
     "neon-low": ("agy", "Gemini 4 Neon (Low)"),
     "neon-high": ("agy", "Gemini 4 Neon (High)"),
     "codex": ("codex", ""),
+    # codex ids are "<model>:<reasoning effort>"; the effort goes to `-c model_reasoning_effort`.
+    "terra": ("codex", "gpt-6.1-terra:medium"),
+    "terra-high": ("codex", "gpt-6.1-terra:high"),
     "claude": ("claude", ""),
 }
 
@@ -157,10 +160,13 @@ def _build_argv(
     if add_dirs:
         raise ValueError(f"add_dirs is only supported for agy, not {backend}")
     if backend == "codex":
-        argv = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
+        argv = ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--json",
                 "--output-schema", str(schema_path), "-o", str(out_path)]  # fmt: skip
+        model_id, _, effort = model_id.partition(":")
         if model_id:
             argv += ["-m", model_id]
+        if effort:
+            argv += ["-c", f'model_reasoning_effort="{effort}"']
         return [*argv, prompt]
     if backend == "claude":
         argv = ["claude", "-p", prompt, "--output-format", "json", "--no-session-persistence",
@@ -172,11 +178,25 @@ def _build_argv(
     raise ValueError(backend)
 
 
+def _codex_tokens(stdout: str) -> int:
+    """Sum input and output tokens of the `turn.completed` events in `codex exec --json` output."""
+    total = 0
+    for line in stdout.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("type") == "turn.completed":
+            u = e.get("usage") or {}
+            total += int(u.get("input_tokens") or 0) + int(u.get("output_tokens") or 0)
+    return total
+
+
 def _extract(backend: str, stdout: str, out_path: Path) -> tuple[Any, dict]:
     """Return (payload, meta). Raise ValueError on a failed or unparsable call."""
     if backend == "codex":
         text = out_path.read_text() if out_path.exists() else stdout
-        return json.loads(text), {"tokens": 0}
+        return json.loads(text), {"tokens": _codex_tokens(stdout)}
     env = json.loads(stdout)
     if backend == "agy":
         if env.get("status") != "SUCCESS":
