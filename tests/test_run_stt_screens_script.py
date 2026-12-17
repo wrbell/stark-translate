@@ -82,3 +82,40 @@ def test_fair_rerun_script_uses_a_new_folder_and_the_three_arms(tmp_path):
     out.mkdir()
     r = subprocess.run(["bash", str(rerun)], env={**os.environ, "OUT": str(out)}, capture_output=True, text=True)
     assert r.returncode == 2 and "refusing" in r.stderr
+
+
+def test_scoring_skips_latency_and_other_side_files(tmp_path):
+    name = "stt_es_fleurs_dev"
+    out, venvs = tmp_path / "out", tmp_path / "venvs"
+    fake = venvs / "stark-nemo" / "bin" / "python"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    ctl, cand = out / "w16-ct2", out / "parakeet-v3"
+    ctl.mkdir(parents=True)
+    cand.mkdir()
+    for side in ("", ".latency_b1", ".clips", ".events"):
+        (ctl / f"w16-ct2__{name}{side}.jsonl").write_text("{}\n")
+        (cand / f"parakeet-v3__{name}{side}.jsonl").write_text("{}\n")
+    (ctl / f"w16-ct2__{name}.set.jsonl").write_text("{}\n")
+    log = tmp_path / "eval_calls.log"
+    evalpy = tmp_path / "eval_py"
+    evalpy.write_text(f'#!/bin/sh\necho "$@" >> {log}\n')
+    evalpy.chmod(0o755)
+    en = tmp_path / "en.jsonl"
+    en.write_text("{}\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("ONLY", "CANDIDATES")}
+    env.update(
+        ALLOW_TEST="1",
+        EN_SET=str(en),
+        ES_SETS=str(en),
+        OUT=str(out),
+        VENV_ROOT=str(venvs),
+        ONLY="parakeet-v3",
+        SCORE="1",
+        CONTROL_DIR=str(ctl),
+        EVAL_PY=str(evalpy),
+    )
+    subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
+    systems = [a for ln in log.read_text().splitlines() for a in ln.split() if a.startswith(str(cand))]
+    assert systems and all(s.endswith(f"parakeet-v3__{name}.jsonl") for s in systems)
