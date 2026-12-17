@@ -176,3 +176,16 @@ def test_regate_takes_terms_report(tmp_path, monkeypatch):
     )
     assert not any("term_suite" in m for m in rep["gate"]["missing_inputs"])
     assert any("doctrine" in r["name"] for r in rep["gate"]["guardrails"])
+
+
+def test_dev_file_env_picks_another_dev_file(tmp_path, monkeypatch):
+    root, data = _setup(tmp_path, monkeypatch)
+    d = data / "mt_sermon_en_es"
+    (d / "dev_v2.jsonl").write_text("\n".join(json.dumps(s) for s in _segs(4)) + "\n")
+    assert rebaseline.data_path("sermon_en_es", data) == d / "dev.jsonl"
+    monkeypatch.setenv("STARK_MT_DEV_FILES", "sermon_en_es=dev_v2.jsonl,scripture=dev.jsonl")
+    assert rebaseline.data_path("sermon_en_es", data) == d / "dev_v2.jsonl"
+    assert rebaseline.data_path("scripture", data).name == "dev.jsonl"
+    monkeypatch.setenv("STARK_MT_DEV_FILES", "bogus")
+    with pytest.raises(ValueError):
+        rebaseline.data_path("sermon_en_es", data)

@@ -1,0 +1,53 @@
+"""The MT screen scripts use the dev v2 sermon set and the full term subset. Dry runs only: no GPU, no model."""
+
+import os
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GEN = ROOT / "scripts" / "cuda" / "gen_dev_v2_and_terms.sh"
+RIVA = (ROOT / "scripts" / "cuda" / "run_riva_translate_screen.sh").read_text()
+CHAIN = (ROOT / "scripts" / "cuda" / "overnight_sft_chain.sh").read_text()
+
+
+def gen(tmp_path, **env):
+    e = {**os.environ, "DRY": "1", "OUT": str(tmp_path / "run"), **env}
+    return subprocess.run(["bash", str(GEN)], env=e, capture_output=True, text=True, check=False)
+
+
+def test_gen_script_parses():
+    assert subprocess.run(["bash", "-n", str(GEN)], check=False).returncode == 0
+
+
+def test_gen_dry_run_lists_every_arm_with_dev_v2_and_full_terms(tmp_path):
+    r = gen(tmp_path)
+    assert r.returncode == 0, r.stderr
+    for arm in ("control_e4b_q4km_b9022", "riva4b_q4km_us", "riva4b_q8_0_es", "e4b_sft_v3", "e2b_sft_v3"):
+        assert arm in r.stdout
+    assert r.stdout.count(" --serve ") == 5  # one llama-server per arm, one after the other
+    assert "dev_v2.jsonl" in r.stdout and "terms_full.jsonl" in r.stdout
+    assert "--smoke-terms" not in r.stdout and "--subset full" in r.stdout
+    assert "STARK_MT_DEV_FILES=sermon_en_es=dev_v2.jsonl" in r.stdout
+    assert not (tmp_path / "run").exists()  # a dry run writes nothing
+
+
+def test_gen_refuses_an_existing_arm_dir(tmp_path):
+    (tmp_path / "run" / "riva4b_q4km_us").mkdir(parents=True)
+    r = gen(tmp_path, ARMS="riva4b_q4km_us", SCORE="0")
+    assert r.returncode == 2 and "exists" in r.stderr
+
+
+def test_gen_dev_set_is_overridable(tmp_path):
+    r = gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", EN_ES_DEV="dev.jsonl")
+    assert "dev_v2.jsonl" not in r.stdout and "mt_sermon_en_es/dev.jsonl" in r.stdout
+
+
+def test_gen_rejects_an_unknown_arm(tmp_path):
+    assert gen(tmp_path, ARMS="nope").returncode == 2
+
+
+def test_old_screens_use_dev_v2_and_the_full_term_subset():
+    for text in (RIVA, CHAIN):
+        assert "dev_v2.jsonl" in text and "EN_ES_DEV" in text
+        assert "--smoke-terms" not in text and "terms_smoke" not in text
+        assert "--term-subset full" in text and "terms_full.jsonl" in text

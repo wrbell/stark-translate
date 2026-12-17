@@ -516,6 +516,25 @@ def run_terms(
     }
 
 
+def main(argv: Sequence[str] | None = None) -> int:
+    """Score term outputs alone (no neural metric): `python -m evals.terms --system s --control c --out r.json`."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument("--items", help="term items JSONL (default: $STARK_EVAL_DATA/terms/terms.jsonl)")
+    ap.add_argument("--system", required=True)
+    ap.add_argument("--control", required=True)
+    ap.add_argument("--subset", choices=("smoke", "full"), default="full")
+    ap.add_argument("--include-test", action="store_true", help="score the test split too (release tier only)")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    rep = run_terms(a.items, a.system, a.control, a.subset, None, exclude_splits=() if a.include_test else ("test",))
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"terms {a.subset}: gate input -> {a.out}")
+    return 0
+
+
 def sha256_file(path: Path) -> str:
     import hashlib
 
@@ -542,3 +561,7 @@ def iter_unique(xs: Iterable[str]) -> list[str]:
             seen.add(x)
             out.append(x)
     return out
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

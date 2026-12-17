@@ -31,9 +31,20 @@ SETS = {"sermon_en_es": "mt_sermon_en_es", "scripture": "mt_scripture", "sermon_
 RESAMPLES = TIERS["screen"]["resamples"]
 
 
+def dev_file(set_name):
+    """Dev file of a set: `dev.jsonl`, or the one named in $STARK_MT_DEV_FILES ("sermon_en_es=dev_v2.jsonl,...")."""
+    for pair in filter(None, os.environ.get("STARK_MT_DEV_FILES", "").split(",")):
+        name, sep, fname = pair.partition("=")
+        if not (sep and name and fname):
+            raise ValueError(f"STARK_MT_DEV_FILES: expected name=file, got {pair!r}")
+        if name == set_name:
+            return fname
+    return "dev.jsonl"
+
+
 def data_path(set_name, eval_root=None):
     root = Path(eval_root or os.environ.get("STARK_EVAL_DATA", "/mnt/e/data/eval_v2"))
-    return root / SETS[set_name] / "dev.jsonl"
+    return root / SETS[set_name] / dev_file(set_name)
 
 
 def list_arms(root):

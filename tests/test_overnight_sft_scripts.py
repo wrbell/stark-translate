@@ -203,14 +203,6 @@ def test_committed_mix_keeps_pairs_and_records_together():
             assert Path(comp["records"]).parent == Path(comp["path"]).parent, comp["name"]
 
 
-def test_chain_screens_the_smoke_term_subset_it_generates(tmp_path):
-    out = chain("e4b_sft_v3", tmp_path).stdout
-    assert "--smoke-terms" in out
-    for line in out.splitlines():
-        if "--terms-system" in line:
-            assert "--term-subset smoke" in line
-
-
 def test_run_term_subset_flag_overrides_the_tier(monkeypatch, tmp_path):
     from evals import run, terms
 

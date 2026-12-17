@@ -232,3 +232,24 @@ def test_term_table_is_well_formed():
     assert (
         "Santiago" in james["James (epistle)"]["es_accepted"] and "Jacobo" in james["James (epistle)"]["es_forbidden"]
     )
+
+
+def test_terms_cli_writes_a_full_subset_report(tmp_path):
+    import json
+
+    items = [{"id": f"t{i}", "split": "test" if i == 0 else None} for i in range(3)]
+    p = tmp_path / "items.jsonl"
+    p.write_text("\n".join(json.dumps(i) for i in items) + "\n")
+    out = tmp_path / "r.json"
+    calls = {}
+
+    def fake(items_path, system, control, subset, judge=None, exclude_splits=()):
+        calls.update(subset=subset, excl=tuple(exclude_splits), items=str(items_path))
+        return {"gate": {}}
+
+    from unittest import mock
+
+    with mock.patch.object(terms, "run_terms", fake):
+        rc = terms.main(["--items", str(p), "--system", "s", "--control", "c", "--subset", "full", "--out", str(out)])
+    assert rc == 0 and calls == {"subset": "full", "excl": ("test",), "items": str(p)}
+    assert json.loads(out.read_text()) == {"gate": {}}
