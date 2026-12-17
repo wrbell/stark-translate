@@ -447,8 +447,8 @@ class CUDAGemmaEngine(TranslationEngine):
         t0 = time.time()
 
         source, source_kwargs = resolve_hf_model_source(self._model_id_str)
-        self._tokenizer = AutoTokenizer.from_pretrained(source, **source_kwargs)
-        self._model = AutoModelForCausalLM.from_pretrained(
+        self._tokenizer = AutoTokenizer.from_pretrained(source, **source_kwargs)  # nosec B615 - revision pinned by manifest
+        self._model = AutoModelForCausalLM.from_pretrained(  # nosec B615 - revision pinned by manifest
             source,
             **source_kwargs,
             load_in_4bit=True,
@@ -676,8 +676,8 @@ class CUDAGemmaStreamingEngine(TranslationEngine):
 
         source, source_kwargs = resolve_hf_model_source(self._model_id_str)
         assistant_source = resolve_hf_model_source(self._assistant_model_id) if self._assistant_model_id else None
-        self._tokenizer = AutoTokenizer.from_pretrained(source, **source_kwargs)
-        self._model = AutoModelForCausalLM.from_pretrained(
+        self._tokenizer = AutoTokenizer.from_pretrained(source, **source_kwargs)  # nosec B615 - revision pinned by manifest
+        self._model = AutoModelForCausalLM.from_pretrained(  # nosec B615 - revision pinned by manifest
             source,
             **source_kwargs,
             load_in_4bit=True,
@@ -705,7 +705,7 @@ class CUDAGemmaStreamingEngine(TranslationEngine):
                 "Loading assistant model %s for speculative decoding...",
                 self._assistant_model_id,
             )
-            self._assistant_model = AutoModelForCausalLM.from_pretrained(
+            self._assistant_model = AutoModelForCausalLM.from_pretrained(  # nosec B615 - revision pinned by manifest
                 assistant_source[0],
                 **assistant_source[1],
                 load_in_4bit=True,
@@ -1081,7 +1081,7 @@ class MarianCT2Engine(TranslationEngine):
         self._translator = ctranslate2.Translator(self._model_dir, **translator_kwargs)
         # Tokenizer files were copied next to model.bin by the converter, so
         # the tokenizer loads from the same directory as the CT2 weights.
-        self._tokenizer = MarianTokenizer.from_pretrained(self._model_dir, local_files_only=True)
+        self._tokenizer = MarianTokenizer.from_pretrained(self._model_dir, local_files_only=True)  # nosec B615 - revision pinned by manifest
 
         # Warmup. "Lord, have mercy on us." exercises the theological-term
         # SentencePiece subword path (tier1) — a reliably non-trivial codepath

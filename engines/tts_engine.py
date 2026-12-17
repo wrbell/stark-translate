@@ -164,7 +164,7 @@ class PiperTTSEngine(TTSEngine):
             "revision": entry["revision"],
             "cache_dir": str(cache_dir),
         }
-        onnx_local = hf_hub_download(filename=model_file, **source_kwargs)
-        hf_hub_download(filename=f"{model_file}.json", **source_kwargs)
+        onnx_local = hf_hub_download(filename=model_file, **source_kwargs)  # nosec B615 - revision pinned by manifest
+        hf_hub_download(filename=f"{model_file}.json", **source_kwargs)  # nosec B615 - revision pinned by manifest
 
         return onnx_local
