@@ -61,16 +61,27 @@ document: [`docs/README.md`](docs/README.md).
 
 One pipeline, one operator page, the same displays and review format everywhere. The **profile**
 decides which models run and what hardware is admitted. Profiles are selected explicitly
-(`--profile` or `STARK_PROFILE`) and never auto-upgrade; every row uses Silero VAD 6.2.1 (torch on
+(`--profile` or `STARK_PROFILE`) and never auto-upgrade; `doctor` suggests the highest tier that fits
+the hardware and warns, without failing, when you ask for more. Every row uses Silero VAD 6.2.1 (torch on
 Standard, ONNX on Lite) and optional Piper TTS (`--tts`).
+
+Tiers, from the smallest hardware to the largest. Each tier runs the stack of its old profile; the
+old names (`lite-cpu`, `lite-cpu-quality`, `lite-cuda-8gb`) stay accepted and print a deprecation note.
+
+| Tier | Hardware admitted | Budget | Latency target | Stack |
+|---|---|---|---|---|
+| `nano` (`nano-quality` variant) | CPU only, 4 cores | 8 GiB RAM (16 GiB for `nano-quality`) | TBD | Old `lite-cpu` (`lite-cpu-quality`) |
+| `mini` | 8 GB CUDA, RTX 2070 class, sm_75+ | 8 GB VRAM, 16 GiB RAM | TBD | Old `lite-cuda-8gb` |
+| `standard` | Mac M3 18 GB, or 12 GB-class CUDA | 16 GiB unified memory, or 12 GB VRAM | Sub-second final delivery (goal, not met) | Unchanged |
+| `heavy` | 16 GB or larger CUDA, or a Mac with 32 GiB or more | 16 GB VRAM, or 32 GiB unified memory | TBD | The `standard` stack, until a heavy candidate passes its gate |
 
 | Implementation | Entry point | Hardware floor | STT EN / ES | Previews | Finals | State |
 |---|---|---|---|---|---|---|
 | **Mac Standard** (default) | `stark-translate` / `./run_operator.sh`, profile `standard` | Apple Silicon; tested on an M3 Pro 18 GB | Parakeet TDT 0.6B v3 (MLX) / mlx-whisper large-v3-turbo | Marian opus-mt CT2 int8 on CPU | Gemma 4 E4B OptiQ 4-bit (MLX); E2B opt-in | Production path. Replay latency, endurance and quality evidence recorded; live-microphone, visible-display and bilingual-review gates open |
 | **CUDA Standard** | `stark-translate --backend cuda` + `start_server.sh` | NVIDIA 16 GB; tested on an A2000 Ada | W16 Whisper large-v3-turbo LoRA → CT2 int8_float16 (both) | Marian CT2 on GPU | Gemma 4 E4B Q4_K_M via llama.cpp `b10883` | Benchmarked v2026.5–8; no recent runs (WSL box unreachable) |
-| **`lite-cpu`** | `stark-translate-lite` (its default profile) | 4 cores / 8 GiB, Torch-free runtime | Whisper small CT2 int8 (both) | Marian CT2 | Marian CT2 (no Gemma) | Implemented; Mac CPU smoke and a service hour recorded; x86 unmeasured; not a fast profile today |
-| **`lite-cpu-quality`** | `stark-translate-lite --profile lite-cpu-quality` | 4 cores / 16 GiB | same | Marian CT2 | Gemma 4 E2B Q4_K_M via a session-owned CPU `llama-server` | Implemented; one installed synthetic smoke; no latency gate |
-| **`lite-cuda-8gb`** | `stark-translate-lite --profile lite-cuda-8gb` | 4 cores / 16 GiB / 8 GB VRAM, sm_75+ | Whisper large-v3-turbo CT2 int8_float16 on CUDA | Marian CT2 | Gemma 4 E2B Q4_K_M via CUDA `llama-server` | Implemented; nothing has run on an RTX 2070 or native Windows yet; MSI unverified |
+| **`nano`** (was `lite-cpu`) | `stark-translate-lite` (its default profile) | 4 cores / 8 GiB, Torch-free runtime | Whisper small CT2 int8 (both) | Marian CT2 | Marian CT2 (no Gemma) | Implemented; Mac CPU smoke and a service hour recorded; x86 unmeasured; not a fast profile today |
+| **`nano-quality`** (was `lite-cpu-quality`) | `stark-translate-lite --profile nano-quality` | 4 cores / 16 GiB | same | Marian CT2 | Gemma 4 E2B Q4_K_M via a session-owned CPU `llama-server` | Implemented; one installed synthetic smoke; no latency gate |
+| **`mini`** (was `lite-cuda-8gb`) | `stark-translate-lite --profile mini` | 4 cores / 16 GiB / 8 GB VRAM, sm_75+ | Whisper large-v3-turbo CT2 int8_float16 on CUDA | Marian CT2 | Gemma 4 E2B Q4_K_M via CUDA `llama-server` | Implemented; nothing has run on an RTX 2070 or native Windows yet; MSI unverified |
 
 Opt-in variants (never defaults): `--gemma4-size e2b`, `--model-family translategemma --mlx-model <id>`
 (retired; no default or pinned download), `--routing-policy conservative`, `--diarize` (live speaker labels),
@@ -133,8 +144,8 @@ the measured numbers below say where the time goes.
   Rejected arms are never re-run or combined. Defaults change only after a passing screen and human
   review.
 - **OptiQ** — the mixed-precision Gemma 4 quantization for MLX; uniform 4-bit Gemma 4 quants are broken.
-- **Profile** — a bounded product configuration (`standard`, `lite-cpu`, `lite-cpu-quality`,
-  `lite-cuda-8gb`). **Adapter** — a fine-tuned LoRA (Whisper W16) or Gemma delta, gated by
+- **Profile** — a bounded product configuration (`nano`, `nano-quality`, `mini`, `standard`,
+  `heavy`). **Adapter** — a fine-tuned LoRA (Whisper W16) or Gemma delta, gated by
   `tools/health_check.py` before activation.
 
 ## Measured performance
@@ -355,7 +366,7 @@ start_server.sh                CUDA: launch llama-server with the default Gemma 
 
 operator_app/                  FastAPI control plane (:9000), setup/doctor/launchd CLI, preflight, review,
                                support bundles, idle-only audio tests, lite preflight, owned-process cleanup
-stark_translate/               Package entry; profiles.py (standard / lite-cpu / lite-cpu-quality / lite-cuda-8gb)
+stark_translate/               Package entry; profiles.py (nano / nano-quality / mini / standard / heavy)
 engines/                       STT + translation + TTS engine layer (engines/AGENTS.md)
   base.py, factory.py          ABCs, result dataclasses, backend detection and construction
   mlx_engine.py                Apple Silicon MLX Whisper + Gemma (streaming, warm-up, generation lock)
