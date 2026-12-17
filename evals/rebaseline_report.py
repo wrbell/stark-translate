@@ -31,7 +31,7 @@ def arm_table(rep):
         m = v["meta"]
         sc = v["sets"][SET_FOR_LATENCY]["absolute"]
         lat = m["sets"][SET_FOR_LATENCY]
-        build = (m.get("server_build") or "CTranslate2 4.9 CUDA").split(",")[0]
+        build = (m.get("server_build") or "CTranslate2 4.9 CUDA").replace(", commit", ";")
         sha = (m.get("model_sha256") or "n/a")[:12]
         cells = [rebaseline._ci(sc[k]) for k in ("chrf", "comet22", "metricx-xl-ref", "metricx-xl-qe")]
         lines.append(

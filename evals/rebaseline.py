@@ -214,16 +214,42 @@ def render_tables(rep, set_name, order=None):
     return "\n".join(lines) + "\n"
 
 
+def pair_table(root, ref, arms, set_name, resamples=RESAMPLES, eval_root=None):
+    """Markdown: paired deltas of `arms` against `ref` on one set (same format as `render_tables`)."""
+    segs = schema.load_dataset(data_path(set_name, eval_root))
+    groups_ok = all(x.group for x in segs)
+    rc = load_scores(root, ref, set_name)
+    rows = []
+    for a in arms:
+        sc = load_scores(root, a, set_name)
+        names = [m for m, _ in SHOW]
+        res = run.compare("mt", names, segs, sc, rc, resamples) if groups_ok else None
+        cells = []
+        for m in names:
+            o = res[m]["overall"]
+            cells.append(f"{o['delta']:+.2f} [{o['ci_low']:+.2f}, {o['ci_high']:+.2f}] p={o['p_holm']:.2g}")
+        rows.append(f"| {a} | " + " | ".join(cells) + " |")
+    head = [
+        "| arm vs " + ref + " | " + " | ".join(n.split(" (")[0] for _, n in SHOW) + " |",
+        "|---|" + "---|" * len(SHOW),
+    ]
+    return "\n".join(head + rows) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("score", "report", "judge", "render"):
+    for name in ("score", "report", "judge", "render", "pairs"):
         p = sub.add_parser(name)
         p.add_argument("--root", required=True)
         p.add_argument("--control", required=True)
         p.add_argument("--device", default="cuda")
         p.add_argument("--out")
         p.add_argument("--terms-judge", action="store_true", help="hydrogen decides unsure term items")
+        if name == "pairs":
+            p.add_argument("--ref", required=True)
+            p.add_argument("--arms", nargs="+", required=True)
+            p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
         if name == "judge":
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
@@ -231,6 +257,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "score":
         score_arms(a.root, a.control, a.device)
+    elif a.cmd == "pairs":
+        print(pair_table(a.root, a.ref, a.arms, a.set))
     elif a.cmd == "render":
         rep = json.loads(Path(a.out).read_text())
         for st in SETS:
