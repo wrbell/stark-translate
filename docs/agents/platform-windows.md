@@ -115,6 +115,37 @@ Evaluation entry points: `training/evaluate_translation.py` (BLEU/chrF++/COMET),
 `tools/benchmark_translate_engines.py`, `training/benchmark_gemma4.py` (historical HF NF4
 comparison). Numbers belong in `docs/archive/` or `docs/evaluation/`, never in guides.
 
+## A5b. Overnight SFT chain and GPU queue
+
+Durable rules for unattended Gemma 4 fine-tunes on the A2000 box. Keep every file on E:.
+
+- **Venv:** `scripts/cuda/make_train_venv.sh` builds `/mnt/e/venvs/stark-train312`
+  (Python 3.12, CUDA 12.8 torch, Unsloth, TRL, PEFT). It saves a freeze file next to the
+  script. Do not install into another venv.
+- **Chain:** `scripts/cuda/overnight_sft_chain.sh <arm> [--dry-run]` runs one arm:
+  mix check, QLoRA SFT, merge, GGUF, quantize, generate, screen, judge. The arms are
+  `e4b_sft_v3`, `e2b_sft_v3`, `e4b_qat_sft_v3` and `e2b_qat_sft_v3`. Run `--dry-run` first.
+- **Run directory:** `/mnt/e/data/sft_runs/<date>_<arm>/` holds the adapter, the GGUF,
+  the outputs, the scores, the logs and `summary.json`. A step marker lets a rerun skip a
+  finished step. The script deletes the merged bf16 checkpoint and the f16 GGUF after the
+  quantized GGUF exists.
+- **Weights:** the base is a pinned snapshot in the E: Hugging Face cache. The QAT arms start
+  from Google's unquantized QAT checkpoint and quantize to Q4_0. Never re-quantize the
+  official QAT GGUFs.
+- **Approval:** the trainer runs with `--require-approved`. `training/materialize_mix.py`
+  checks the sha256 of every mix file and the two-judge approval of the glossary file too.
+- **Judges:** the chain never names a judge. Set `JUDGE_ARGS` to change the judge split,
+  for example `JUDGE_ARGS="--judge-split gemini,terra --judge-overlap 0.2"`.
+- **llama-server:** only the v1.2.0 tree runs it. The chain stops it by PID, also on error.
+- **Queue:** `scripts/cuda/gpu_queue.sh` runs the lines of `/mnt/e/tmp/gpu_queue/queue.txt`
+  one at a time, and only when the GPU is free. Append lines with `echo "cmd" >> queue.txt`;
+  never edit a line that exists, because the line number is the job number. A failed job
+  does not stop the queue. Status files and logs are in `/mnt/e/logs/gpu_queue/`.
+  `nvidia-smi` shows no compute apps under WSL, so the runner also looks at process names
+  and at GPU memory.
+- **Disk:** a run needs about 60 GB free during export. Check `df -h /mnt/e` and the
+  worktrees every 3 hours; remove finished worktrees and `merged` directories.
+
 ## A6. CUDA inference on the training box
 
 The A2000 also serves as the CUDA inference reference (v2026.8+): W16 Whisper CT2 +
