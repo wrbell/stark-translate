@@ -80,7 +80,7 @@ def test_alias_sets_cpu_profile_before_operator_import(monkeypatch):
     called = []
     monkeypatch.setattr(cli, "main", lambda argv: called.append((argv, os.environ["STARK_PROFILE"])) or 0)
     assert cli.lite_main(["operator"]) == 0
-    assert called == [(["operator"], "lite-cpu")]
+    assert called == [(["operator"], "nano")]
 
 
 def test_onnx_vad_numpy_state_and_discontinuity(monkeypatch):
