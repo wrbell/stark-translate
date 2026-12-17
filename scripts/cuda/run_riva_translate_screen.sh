@@ -80,7 +80,7 @@ for arm_spec in $ARMS; do
         extra=()
         if [ "$name" = sermon_en_es ]; then   # the term check runs once, with the first set
             extra=(--terms-system "$d/terms_smoke.jsonl" --terms-control "$CONTROL/terms_smoke.jsonl"
-                   --terms-items "$DATA/terms/terms.jsonl")
+                   --terms-items "$DATA/terms/terms.jsonl" --term-subset smoke)
         fi
         "$PY" -m evals.run --tier screen --task mt --device cuda --set "$DATA/$dir/dev.jsonl" \
             --system "$d/$name.jsonl" --control "$CONTROL/$name.jsonl" --out "$d/scores/$name" "${extra[@]}" \
