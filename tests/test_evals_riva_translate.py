@@ -175,3 +175,13 @@ def test_lock_entry_is_pinned_and_screen_only():
     assert e["repo_id"] == "nvidia/Riva-Translate-4B-Instruct-v2" and len(e["revision"]) == 40
     assert e["revision"].startswith("040d958b")
     assert e["screen_only"] is True and e["required_for"] == []
+
+
+def test_riva_screen_scores_the_smoke_term_subset_it_generates():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "scripts" / "cuda" / "run_riva_translate_screen.sh").read_text()
+    assert "--smoke-terms" in text
+    start = text.index("extra=(--terms-system")
+    block = text[start : text.index(")", start)]
+    assert "--term-subset smoke" in block
