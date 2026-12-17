@@ -231,3 +231,135 @@ def run_mqm(
         report["guardrail_pass"] = all(p["guardrail_pass"] for p in per.values())
         report["verdict"] = "pass" if report["guardrail_pass"] else "fail"
     return report
+
+
+# ---------------------------------------------------------------- judge-family split
+@dataclass
+class FamilyResult:
+    """A family's view of one segment: mean penalty over its judges; a major flag from any judge."""
+
+    id: str
+    penalty: float
+    words: int
+    has_major: bool
+
+    @property
+    def score(self) -> float:
+        return 100.0 * self.penalty / max(1, self.words)
+
+
+def family_results(per_judge: Sequence[Sequence[MqmResult]]) -> list[FamilyResult]:
+    return [
+        FamilyResult(
+            rs[0].id,
+            float(np.mean([r.penalty for r in rs])),
+            rs[0].words,
+            any(r.has_major for r in rs),
+        )
+        for rs in zip(*per_judge, strict=True)
+    ]
+
+
+def _delta(sys_res, ctl_res, groups, resamples) -> dict:
+    return ratio_bootstrap(sys_res, ctl_res, groups, resamples)
+
+
+def run_mqm_split(
+    sys_items: Sequence[MqmItem],
+    ctl_items: Sequence[MqmItem],
+    families: dict[str, Sequence[str]] | None = None,
+    *,
+    overlap: float = jc.DEFAULT_OVERLAP,
+    shares: Sequence[float] | None = None,
+    calibrated: dict[str, bool] | None = None,
+    margin: float = 0.5,
+    complete=None,
+    resamples: int = 2000,
+) -> dict:
+    """MQM with the judge load split between families (see `judge_pairwise.run_pairwise_split`).
+
+    Items in `sys_items` and `ctl_items` must share ids and order. The guardrail is the same
+    as `run_mqm`: the upper bound of (system - control) <= margin, on the combined result.
+    The families are compared on the overlap: the delta CIs must overlap, and the report gives
+    Spearman on the system scores, agreement and kappa on the major-error flag.
+    """
+    families = {f: tuple(js) for f, js in (families or jc.FAMILIES).items()}
+    if [i.id for i in sys_items] != [i.id for i in ctl_items]:
+        raise ValueError("system and control items must have the same ids in the same order")
+    primary, shared = jc.assign_families([i.id for i in sys_items], list(families), overlap, shares)
+    fam_sys, fam_ctl, judge_rep, fam_rep = {}, {}, {}, {}
+    for f, js in families.items():
+        ids = jc.family_ids(primary, shared, f)
+        s_sub = [i for i in sys_items if i.id in ids]
+        c_sub = [i for i in ctl_items if i.id in ids]
+        if not s_sub:
+            continue
+        s_by = {j: judge_items(j, s_sub, complete=complete) for j in js}
+        c_by = {j: judge_items(j, c_sub, complete=complete) for j in js}
+        fam_sys[f] = {r.id: r for r in family_results(list(s_by.values()))}
+        fam_ctl[f] = {r.id: r for r in family_results(list(c_by.values()))}
+        groups = [i.group or i.id for i in s_sub]
+        judge_rep[f] = {
+            j: {"score": corpus_score(s_by[j]), "control_score": corpus_score(c_by[j]),
+                "critical": critical_count(s_by[j]), "major_rate": float(np.mean([r.has_major for r in s_by[j]])),
+                "delta": _delta(s_by[j], c_by[j], groups, resamples)}
+            for j in js
+        }  # fmt: skip
+        fs, fc = list(fam_sys[f].values()), list(fam_ctl[f].values())
+        fam_rep[f] = {"n": len(s_sub), "n_own": sum(primary[i.id] == f for i in s_sub),
+                      "score": corpus_score(fs), "control_score": corpus_score(fc),
+                      "delta": _delta(fs, fc, groups, resamples)}  # fmt: skip
+    keep = [i for i in sys_items if primary[i.id] in fam_sys]
+    cs = [fam_sys[primary[i.id]][i.id] for i in keep]
+    cc = [fam_ctl[primary[i.id]][i.id] for i in keep]
+    cgroups = [i.group or i.id for i in keep]
+    combined = {"score": corpus_score(cs), "control_score": corpus_score(cc),
+                "delta": _delta(cs, cc, cgroups, resamples)}  # fmt: skip
+    reasons: list[str] = []
+    ov = [i.id for i in sys_items if i.id in shared]
+    cross: dict = {"n_overlap": len(ov), "overlap_fraction": len(ov) / len(sys_items) if sys_items else 0.0}
+    fams = list(fam_sys)
+    if len(ov) >= jc.MIN_OVERLAP and len(fams) >= 2:
+        a_f, b_f = fams[0], fams[1]
+        sa = [fam_sys[a_f][i] for i in ov]
+        sb = [fam_sys[b_f][i] for i in ov]
+        ca = [fam_ctl[a_f][i] for i in ov]
+        cb = [fam_ctl[b_f][i] for i in ov]
+        g = [i.group or i.id for i in sys_items if i.id in shared]
+        da, db = _delta(sa, ca, g, resamples), _delta(sb, cb, g, resamples)
+        flags_a, flags_b = [r.has_major for r in sa], [r.has_major for r in sb]
+        cross |= {
+            "families": [a_f, b_f],
+            "delta": {a_f: da, b_f: db},
+            "spearman": jc.spearman([r.score for r in sa], [r.score for r in sb]),
+            "major_flag": jc.label_agreement(flags_a, flags_b),
+            "kappa_major": jc.cohen_kappa(flags_a, flags_b),
+            "disagree": jc.cis_disjoint(da, db),
+        }
+        if cross["disagree"]:
+            reasons.append(
+                f"families disagree on the overlap: score delta {a_f} {da['delta']:+.2f} "
+                f"[{da['ci_low']:+.2f}, {da['ci_high']:+.2f}] vs {b_f} {db['delta']:+.2f} "
+                f"[{db['ci_low']:+.2f}, {db['ci_high']:+.2f}]"
+            )
+    elif len(families) >= 2:
+        cross["disagree"] = None
+        reasons.append(f"overlap has {len(ov)} segments, fewer than {jc.MIN_OVERLAP}: families not compared")
+    bad = jc.uncalibrated(families, calibrated)
+    if bad:
+        reasons.append("judges without a passing calibration: " + ", ".join(bad))
+    guard = combined["delta"]["upper"] <= margin
+    return {
+        "n": len(sys_items),
+        "mode": "split",
+        "overlap": overlap,
+        "primary_counts": {f: sum(p == f for p in primary.values()) for f in families},
+        "families": families,
+        "judges": judge_rep,
+        "family": fam_rep,
+        "combined": combined,
+        "cross_family": cross,
+        "guardrail_pass": guard,
+        "reasons": reasons,
+        "verdict": "incomplete" if reasons else ("pass" if guard else "fail"),
+    }

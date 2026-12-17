@@ -192,3 +192,127 @@ def run_pairwise(
         "promotion": all(s["promotion"] for s in per.values()),
         "verdict": "pass" if guard else "fail",
     }
+
+
+# ---------------------------------------------------------------- judge-family split
+def _label(seg: float) -> str:
+    return "win" if seg > 0.5 else "loss" if seg < 0.5 else "tie"
+
+
+def _family_judged(per_judge: Sequence[dict]) -> dict[str, tuple]:
+    """Mean outcomes over a family's judges. The verdict pair of the first judge is kept for position stats."""
+    return {
+        i: (
+            float(np.mean([j[i][0] for j in per_judge])),
+            float(np.mean([j[i][1] for j in per_judge])),
+            per_judge[0][i][2],
+        )
+        for i in per_judge[0]
+    }
+
+
+def _seg(judged: dict, ids: Sequence[str]) -> np.ndarray:
+    return np.array([(judged[i][0] + judged[i][1]) / 2 for i in ids])
+
+
+def run_pairwise_split(
+    items: Sequence[PairItem],
+    families: dict[str, Sequence[str]] | None = None,
+    *,
+    overlap: float = jc.DEFAULT_OVERLAP,
+    shares: Sequence[float] | None = None,
+    calibrated: dict[str, bool] | None = None,
+    complete=None,
+    resamples: int = 2000,
+) -> dict:
+    """Split segments between judge families by a stable id hash. Overlap segments go to every family.
+
+    Report: per family and per judge summaries, a combined summary (each segment judged by its
+    primary family), and a cross-family comparison on the overlap. Verdict: pass or fail on the
+    combined result, or incomplete when a judge is uncalibrated or the families disagree.
+    """
+    families = {f: tuple(js) for f, js in (families or jc.FAMILIES).items()}
+    primary, shared = jc.assign_families([i.id for i in items], list(families), overlap, shares)
+    judged: dict[str, dict[str, dict]] = {}  # family -> judge -> judged
+    fam_judged: dict[str, dict] = {}
+    fam_sum: dict[str, dict] = {}
+    judge_sum: dict[str, dict] = {}
+    for f, js in families.items():
+        ids = jc.family_ids(primary, shared, f)
+        sub = [i for i in items if i.id in ids]
+        judged[f] = {j: judge_items(j, sub, complete=complete) for j in js} if sub else {}
+        if not sub:
+            continue
+        fam_judged[f] = _family_judged(list(judged[f].values()))
+        fam_sum[f] = summarize(sub, fam_judged[f], resamples)
+        judge_sum[f] = {j: summarize(sub, judged[f][j], resamples) for j in js}
+        fam_sum[f]["position_bias"] = {
+            k: float(np.mean([s["position_bias"][k] for s in judge_sum[f].values()]))
+            for k in fam_sum[f]["position_bias"]
+        }
+        fam_sum[f]["n_own"] = sum(primary[i.id] == f for i in sub)
+        fam_sum[f]["direction"] = direction(fam_sum[f])
+    # combined: each segment is judged by its own family
+    comb_judged = {i.id: fam_judged[primary[i.id]][i.id] for i in items if primary[i.id] in fam_judged}
+    comb_items = [i for i in items if i.id in comb_judged]
+    combined = summarize(comb_items, comb_judged, resamples)
+    # cross-family comparison on the overlap
+    ov = [i for i in items if i.id in shared]
+    cross: dict = {"n_overlap": len(ov), "overlap_fraction": len(ov) / len(items) if items else 0.0}
+    reasons: list[str] = []
+    if len(ov) >= jc.MIN_OVERLAP and len(fam_judged) >= 2:
+        ids = [i.id for i in ov]
+        fams = list(fam_judged)
+        a_f, b_f = fams[0], fams[1]
+        a, b = _seg(fam_judged[a_f], ids), _seg(fam_judged[b_f], ids)
+        groups = [i.group or i.id for i in ov]
+        d = stats.paired_bootstrap(a, b, resamples, 0, groups=groups)
+        sa, sb = summarize(ov, fam_judged[a_f], resamples), summarize(ov, fam_judged[b_f], resamples)
+        cross |= {
+            "families": [a_f, b_f],
+            "win_rate": {a_f: sa, b_f: sb},
+            "win_rate_delta": {"delta": d.delta, "ci_low": d.ci_low, "ci_high": d.ci_high},
+            **jc.label_agreement([_label(x) for x in a], [_label(x) for x in b]),
+            "spearman": jc.spearman(a, b),
+            "position_bias": {f: fam_sum[f]["position_bias"] for f in fams[:2]},
+            "judge_pairs": {},
+        }
+        flat = {j: judged[f][j] for f in fams for j in judged[f]}
+        names = list(flat)
+        for x in range(len(names)):
+            for y in range(x + 1, len(names)):
+                u, v = _seg(flat[names[x]], ids), _seg(flat[names[y]], ids)
+                cross["judge_pairs"][f"{names[x]}|{names[y]}"] = {
+                    **jc.label_agreement([_label(p) for p in u], [_label(p) for p in v]),
+                    "spearman": jc.spearman(u, v),
+                }
+        cross["disagree"] = jc.cis_disjoint(sa, sb)
+        if cross["disagree"]:
+            reasons.append(
+                f"families disagree on the overlap: win rate {a_f} {sa['win_rate']:.3f} "
+                f"[{sa['ci_low']:.3f}, {sa['ci_high']:.3f}] vs {b_f} {sb['win_rate']:.3f} "
+                f"[{sb['ci_low']:.3f}, {sb['ci_high']:.3f}]"
+            )
+    elif len(families) >= 2:
+        cross["disagree"] = None
+        reasons.append(f"overlap has {len(ov)} segments, fewer than {jc.MIN_OVERLAP}: families not compared")
+    bad = jc.uncalibrated(families, calibrated)
+    if bad:
+        reasons.append("judges without a passing calibration: " + ", ".join(bad))
+    guard = combined["ci_low"] >= GUARDRAIL_LOW and all(s["direction"] != "worse" for s in fam_sum.values())
+    verdict = "incomplete" if reasons else ("pass" if guard else "fail")
+    return {
+        "n": len(items),
+        "mode": "split",
+        "overlap": overlap,
+        "primary_counts": {f: sum(p == f for p in primary.values()) for f in families},
+        "families": families,
+        "judges": judge_sum,
+        "family": fam_sum,
+        "combined": combined,
+        "cross_family": cross,
+        "guardrail_pass": guard,
+        "promotion": combined["win_rate"] > 0.5,
+        "reasons": reasons,
+        "verdict": verdict,
+    }

@@ -158,3 +158,25 @@ def test_codex_schema_is_strict_and_stdin_closed(monkeypatch):
     assert seen["schema"]["required"] == ["a", "b"]
     assert seen["schema"]["additionalProperties"] is False
     assert seen["stdin"] == subprocess.DEVNULL
+
+
+def test_terra_alias_passes_model_effort_and_counts_tokens(monkeypatch):
+    usage = json.dumps({"type": "turn.completed", "usage": {"input_tokens": 100, "output_tokens": 7}})
+
+    def fn(argv, kw, n):
+        open(argv[argv.index("-o") + 1], "w").write('{"a": 4}')
+        return SimpleNamespace(returncode=0, stdout='{"type":"turn.started"}\n' + usage + "\n", stderr="")
+
+    calls = patch_run(monkeypatch, fn)
+    assert llm.complete_json("terra", "pt", SCHEMA)["a"] == 4
+    assert llm.complete_json("terra-high", "pt", SCHEMA)["a"] == 4
+    a, b = calls[0][0], calls[1][0]
+    assert a[a.index("-m") + 1] == "gpt-6.1-terra" and 'model_reasoning_effort="medium"' in a
+    assert b[b.index("-m") + 1] == "gpt-6.1-terra" and 'model_reasoning_effort="high"' in b
+    assert "--json" in a
+    s = llm.summarize_log()
+    assert s["gpt-6.1-terra:medium"]["tokens"] == 107 and s["gpt-6.1-terra:high"]["tokens"] == 107
+    # the plain codex alias is unchanged: no model, no effort
+    calls2 = patch_run(monkeypatch, fn)
+    llm.complete_json("codex", "pc", SCHEMA)
+    assert "-m" not in calls2[0][0] and "-c" not in calls2[0][0]

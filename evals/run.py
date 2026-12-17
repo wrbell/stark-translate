@@ -16,7 +16,11 @@ A missing input that the tier requires gives "incomplete", never "pass".
 A judge verdict counts only when it names its judges (`"judges": [...]`) and every
 named judge has a passing latest calibration (`evals/judge_calibration.py`);
 otherwise it is a missing input. `--run-judges` runs the tier judge (screen:
-pairwise, release: MQM) with hydrogen and neon, and fills this slot.
+pairwise, release: MQM) and fills this slot. By default the judge load is split between the
+Gemini family (hydrogen, neon-high) and the terra family (`--judge-split gemini,terra`): each
+segment goes to one family by a hash of its id and `--judge-overlap` (0.2) of the segments go to
+both. The verdict is `incomplete` when a family is uncalibrated or the families disagree on the
+overlap.
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from evals import judge_calibration, judge_mqm, judge_pairwise, metrics_mt, metrics_stt, schema, stats
+from evals import judge_calibration, judge_common, judge_mqm, judge_pairwise, metrics_mt, metrics_stt, schema, stats
 from evals.tiers import TIERS
 
 ALPHA = 0.05
@@ -104,6 +108,8 @@ def gate_verdict(results, tier_cfg, term_results=None, judge=None, calibration_p
             missing.append("judge")
     elif str(judge.get("verdict", "")).lower() == "fail":
         reasons.append("judge verdict fail")
+    elif str(judge.get("verdict", "")).lower() == "incomplete":
+        missing.append("judge (incomplete: " + "; ".join(judge.get("report", {}).get("reasons", [])) + ")")
     elif not [j for j in judge.get("judges", []) if j not in ("codex", "claude")]:
         # No human gate exists, so a verdict must name the calibrated LLM judges that made it.
         missing.append("judge (verdict names no judge)")
@@ -132,12 +138,57 @@ def _judge_sample(segs, ps, pc, n):
 GATE_JUDGES = ("hydrogen", "neon-high")
 
 
-def run_judges(tier_cfg, segs, ps, pc, complete=None, judges=GATE_JUDGES):
-    """Run the tier judge. Return the dict that fills the judge slot of the gate."""
+# Families that share the judge load by default (terra passed calibration 2026-12-16, see
+# docs/evaluation/eval_v2/judge_split_terra_20261216.md). `--judge-split none` gives the older
+# setup: the two Gemini judges on all segments plus the codex sample.
+DEFAULT_SPLIT: list[str] = ["gemini", "terra"]
+
+
+def _split_families(split):
+    """Map family names (for example ["gemini", "terra"]) to their judges."""
+    unknown = [f for f in split if f not in judge_common.FAMILIES]
+    if unknown:
+        raise ValueError(f"unknown judge family {unknown}; known: {sorted(judge_common.FAMILIES)}")
+    return {f: judge_common.FAMILIES[f] for f in split}
+
+
+def run_judges(
+    tier_cfg,
+    segs,
+    ps,
+    pc,
+    complete=None,
+    judges=GATE_JUDGES,
+    split=None,
+    overlap=judge_common.DEFAULT_OVERLAP,
+    calibration_path=None,
+):
+    """Run the tier judge. Return the dict that fills the judge slot of the gate.
+
+    With `split` (family names) each segment goes to one family by a hash of its id, and `overlap`
+    of the segments go to every family (see `judge_pairwise.run_pairwise_split`).
+    """
     mode = tier_cfg.get("judge_mode")
     if not mode:
         return None
     rows = _judge_sample(segs, ps, pc, tier_cfg.get("judge_n") or 0)
+    if split:
+        fams = _split_families(split)
+        names = [j for js in fams.values() for j in js]
+        cal_path = calibration_path or judge_calibration.DEFAULT_PATH
+        calibrated = {j: not judge_calibration.check_judges([j], cal_path) for j in names}
+        kw = {"overlap": overlap, "calibrated": calibrated, "complete": complete}
+        if mode == "pairwise":
+            items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
+            rep = judge_pairwise.run_pairwise_split(items, fams, **kw)
+        elif mode == "mqm":
+            mk = lambda pick: [
+                judge_mqm.MqmItem(s.id, s.src, pick(h, c), s.lang_pair, prev, s.refs, s.group) for s, prev, h, c in rows
+            ]
+            rep = judge_mqm.run_mqm_split(mk(lambda h, c: h), mk(lambda h, c: c), fams, **kw)
+        else:
+            raise ValueError(f"unknown judge_mode {mode!r}")
+        return {"verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep}
     if mode == "pairwise":
         items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
         rep = judge_pairwise.run_pairwise(items, judges, complete=complete)
@@ -195,6 +246,8 @@ def run_eval(
     judge_complete=None,
     calibration_path=None,
     judges=GATE_JUDGES,
+    split=None,
+    overlap=judge_common.DEFAULT_OVERLAP,
 ):
     cfg = tier_cfg or TIERS[tier]
     if cfg.get("max_segments"):
@@ -205,7 +258,7 @@ def run_eval(
     c = score_all(task, names, pc, device, scorers, normalizer)
     results = compare(task, names, segs, s, c, cfg["resamples"])
     if judge is None and do_judges and task == "mt":
-        judge = run_judges(cfg, segs, ps, pc, judge_complete, judges)
+        judge = run_judges(cfg, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
     return {
         "tier": tier,
         "task": task,
@@ -233,11 +286,17 @@ def main(argv=None):
     ap.add_argument("--terms-items", help="term items JSONL (default: $STARK_EVAL_DATA/terms/terms.jsonl)")
     ap.add_argument("--terms-judge", action="store_true", help="let hydrogen judge unsure term items")
     ap.add_argument("--judge-verdict")
-    ap.add_argument("--run-judges", action="store_true", help="call hydrogen and neon (screen: pairwise, release: MQM)")
-    ap.add_argument("--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges")
+    ap.add_argument("--run-judges", action="store_true", help="run the tier judge (screen: pairwise, release: MQM)")
+    ap.add_argument(
+        "--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges when the split is off"
+    )
+    ap.add_argument("--judge-split", help="comma list of judge families, for example gemini,terra; 'none' turns it off")
+    ap.add_argument("--judge-overlap", type=float, default=judge_common.DEFAULT_OVERLAP,
+                    help="fraction of segments that every family judges")  # fmt: skip
     ap.add_argument("--judge-n", type=int, help="segments for the judge (default: tier setting)")
     a = ap.parse_args(argv)
     cfg = dict(TIERS[a.tier])
+    split = DEFAULT_SPLIT if a.judge_split is None else [f for f in a.judge_split.split(",") if f and f != "none"]
     if a.tier_config:
         import yaml
 
@@ -271,6 +330,8 @@ def main(argv=None):
         tier_cfg=cfg,
         do_judges=a.run_judges,
         judges=tuple(a.judges),
+        split=split,
+        overlap=a.judge_overlap,
     )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

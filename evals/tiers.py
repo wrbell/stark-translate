@@ -22,7 +22,7 @@ TIERS: dict[str, dict] = {
         "require_term_suite": True,
         "term_subset": "full",
         "require_judge": False,
-        "judge_mode": "pairwise",  # blinded A/B, both orders, hydrogen + neon
+        "judge_mode": "pairwise",  # blinded A/B, both orders; Gemini and terra families split the segments
         "judge_n": 200,
     },
     # Release: screen plus a judge verdict, more resamples. A default may change only here.
@@ -34,7 +34,7 @@ TIERS: dict[str, dict] = {
         "require_term_suite": True,
         "term_subset": "full",
         "require_judge": True,
-        "judge_mode": "mqm",  # error spans, hydrogen + neon
+        "judge_mode": "mqm",  # error spans; Gemini and terra families split the segments
         "judge_n": 300,
     },
 }
