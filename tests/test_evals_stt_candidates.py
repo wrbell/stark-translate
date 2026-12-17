@@ -436,7 +436,7 @@ def test_runner_on_a_fake_adapter_writes_scoreable_outputs(tmp_path, wavs, monke
     assert summary["rtf"] >= 0 and summary["batch_size"] == 2 and "vram" in summary
     assert summary["lang_id"] == {"n": 3, "accuracy": 1.0}
     clips = [json.loads(line) for line in (out / f"{tag}.clips.jsonl").read_text().splitlines()]
-    assert all(c["latency_ms"] >= 0 and "hyp" not in c for c in clips)
+    assert all(c["batch_latency_ms"] >= 0 and "hyp" not in c for c in clips)
     ev = [json.loads(line) for line in (out / f"{tag}@160ms.events.jsonl").read_text().splitlines()]
     assert {e["utterance_id"] for e in ev} == {"r0", "r2"}
     assert metrics_stream.stream_metrics(ev)["utterances"] == 2

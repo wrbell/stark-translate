@@ -105,6 +105,10 @@ class SttCandidate:
     def describe(self) -> dict:
         return {"name": self.name, "lock_entry": self.lock_entry, "device": self.device, "opts": self.opts}
 
+    def decoding(self) -> dict:
+        """Decoding settings for the report. Subclasses add `beam` when they know it."""
+        return {"beam": self.opts.get("beam", "model default")}
+
     # Hooks for subclasses.
     def _load(self) -> None:
         raise NotImplementedError

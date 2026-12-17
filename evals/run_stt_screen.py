@@ -10,20 +10,25 @@ Input rows: the `evals/schema.py` segment (`id`, `src` = audio path, `refs`, `la
 Output files in `--out`, with `<tag>` = `<candidate>__<set name>`:
   <tag>.jsonl          {"id", "hyp"}: the system file for `python -m evals.run --task stt --system ...`
   <tag>.set.jsonl      the rows that were run (a subset when --stride or --limit is set); score against this
-  <tag>.clips.jsonl    per clip: latency_ms, audio_s, lang, lang_id
-  <tag>.summary.json   n, RTF, latency p50/p95, VRAM peak (nvidia-smi, sampled in a thread), versions
+  <tag>.clips.jsonl    per clip, quality pass: batch_latency_ms (batch time / batch size), audio_s, lang, lang_id
+  <tag>.latency_b1.jsonl  per clip, latency pass: latency_ms, audio_s (batch 1, same sample for every candidate)
+  <tag>.summary.json   n, quality-pass RTF, `latency_b1` (p50/p95/RTF), `decoding`, VRAM peak, versions;
+                       `stride_warning` when --stride is above 1
   <tag>@<ms>ms.jsonl, <tag>@<ms>ms.events.jsonl   streaming runs: final text, and the events that
                        `evals.metrics_stream` reads (partial, final, speech_start, speech_end)
 
-Latency of a clip is the batch time divided by the batch size; use `--batch-size 1` for clean latency.
-RTF = compute seconds / audio seconds (below 1 is faster than real time). The first batch is a
-warm-up that is run twice and not counted.
+Two passes. The quality pass (WER, term recall) may batch; its per-clip time is the batch time divided
+by the batch size and is NOT a latency to compare. The latency pass is the same for every candidate and
+the control: batch size 1, one clip at a time, after a warm-up, on a seeded sample (`--latency-n`,
+`--latency-seed`) of the rows. It reports p50/p95 per clip and RTF = compute seconds / audio seconds
+(below 1 is faster than real time). Compare candidates only on `latency_b1`.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import statistics
 import subprocess
 import sys
@@ -161,13 +166,44 @@ def run_offline(cand, rows: list[dict], batch_size: int, clock=time.perf_counter
                         "hyp": h,
                         "lang": lang,
                         "lang_id": lid,
-                        "latency_ms": dt * 1000 / len(batch),
+                        "batch_latency_ms": dt * 1000 / len(batch),
                         "audio_s": audio_seconds(b["audio"]),
                     }
                 )
     order = {r["id"]: n for n, r in enumerate(rows)}
     recs.sort(key=lambda r: order[r["id"]])
     return recs, {"compute_s": compute}
+
+
+def latency_sample(rows: list[dict], n: int, seed: int = 0) -> list[dict]:
+    """A fixed seeded sample, in set order. The same rows give the same clips for every candidate."""
+    if n >= len(rows):
+        return list(rows)
+    keep = set(random.Random(seed).sample(range(len(rows)), n))
+    return [r for i, r in enumerate(rows) if i in keep]
+
+
+def run_latency_pass(cand, rows: list[dict], n: int = 100, seed: int = 0, clock=time.perf_counter) -> dict:
+    """Batch size 1, one clip at a time, after a warm-up (two untimed runs of the first clip)."""
+    sample = latency_sample(rows, n, seed)
+    recs: list[dict] = []
+    for k, r in enumerate(sample):
+        if k == 0:
+            for _ in range(2):
+                cand.transcribe([r["audio"]], r["lang"])
+        t0 = clock()
+        cand.transcribe([r["audio"]], r["lang"])
+        recs.append({"id": r["id"], "latency_ms": (clock() - t0) * 1000, "audio_s": audio_seconds(r["audio"])})
+    lat = [x["latency_ms"] for x in recs]
+    audio_s = sum(x["audio_s"] for x in recs)
+    return {
+        "n": len(recs),
+        "seed": seed,
+        "batch_size": 1,
+        "latency_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "mean": statistics.fmean(lat) if lat else None},
+        "rtf": (sum(lat) / 1000 / audio_s) if audio_s else None,
+        "clips": recs,
+    }
 
 
 def lang_id_accuracy(recs: list[dict]) -> dict | None:
@@ -181,7 +217,7 @@ def lang_id_accuracy(recs: list[dict]) -> dict | None:
 
 def summarize(cand, recs: list[dict], compute_s: float, vram: dict, args, extra: dict | None = None) -> dict:
     audio_s = sum(r["audio_s"] for r in recs)
-    lat = [r["latency_ms"] for r in recs]
+    lat = [r["batch_latency_ms"] for r in recs]
     return {
         "candidate": cand.name,
         "describe": cand.describe(),
@@ -190,8 +226,17 @@ def summarize(cand, recs: list[dict], compute_s: float, vram: dict, args, extra:
         "audio_s": audio_s,
         "compute_s": compute_s,
         "rtf": compute_s / audio_s if audio_s else None,
-        "latency_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "mean": statistics.fmean(lat) if lat else None},
+        "quality_pass_batch_latency_ms": {
+            "p50": _pct(lat, 50),
+            "p95": _pct(lat, 95),
+            "note": "batch time / batch size; not comparable between candidates; use latency_b1",
+        },
         "batch_size": args.batch_size,
+        "decoding": {
+            "quality_batch_size": args.batch_size,
+            "latency_batch_size": 1,
+            **cand.decoding(),
+        },
         "vram": vram,
         "lang_id": lang_id_accuracy(recs),
         "git": _git(),
@@ -233,6 +278,8 @@ def main(argv=None) -> int:
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--stride", type=int, default=1, help="every Nth row (spreads a subset over all sermons)")
+    ap.add_argument("--latency-n", type=int, default=100, help="clips in the batch-1 latency pass (0 = skip)")
+    ap.add_argument("--latency-seed", type=int, default=0, help="seed of the latency clip sample")
     ap.add_argument("--limit", type=int, help="first N rows after the stride (smoke runs)")
     ap.add_argument("--opt", action="append", default=[], help="adapter option key=value (JSON values)")
     ap.add_argument(
@@ -245,6 +292,7 @@ def main(argv=None) -> int:
     from evals.stt_candidates import get_candidate
 
     rows = load_rows(args.set)
+    total_rows = len(rows)
     rows = rows[:: max(1, args.stride)]
     if args.limit:
         rows = rows[: args.limit]
@@ -256,6 +304,7 @@ def main(argv=None) -> int:
     with VramPeak() as vram:
         cand.load(args.device, batch_size=args.batch_size, **parse_opts(args.opt))
         recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
+        lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed) if args.latency_n > 0 else None
         stream_results = {}
         for ms in args.stream_ms:
             if not getattr(cand, "supports_stream", False):
@@ -268,7 +317,17 @@ def main(argv=None) -> int:
     for ms, (finals, events) in stream_results.items():
         write_jsonl(out / f"{tag}@{ms}ms.jsonl", finals)
         write_jsonl(out / f"{tag}@{ms}ms.events.jsonl", events)
-    summary = summarize(cand, recs, totals["compute_s"], vram.result, args, {"stream_ms": list(stream_results)})
+    extra: dict = {"stream_ms": list(stream_results), "stride": args.stride, "set_rows_total": total_rows}
+    if lat_b1:
+        write_jsonl(out / f"{tag}.latency_b1.jsonl", lat_b1.pop("clips"))
+        extra["latency_b1"] = lat_b1
+    if args.stride > 1:
+        extra["stride_warning"] = (
+            f"SMOKE RUN: --stride {args.stride} used {len(rows)} of {total_rows} rows; "
+            "not a screen result. Rerun with stride 1."
+        )
+        print(f"WARNING: {extra['stride_warning']}", file=sys.stderr)
+    summary = summarize(cand, recs, totals["compute_s"], vram.result, args, extra)
     (out / f"{tag}.summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     print(
         f"{tag}: n={summary['n']} rtf={summary['rtf']} vram_peak_mib={vram.result.get('max_mib')} delta_mib={vram.result.get('delta_mib')} -> {out}"

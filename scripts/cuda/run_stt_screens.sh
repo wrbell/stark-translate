@@ -13,22 +13,23 @@
 #   CANDIDATES="w16-ct2 cohere-nano" scripts/cuda/run_stt_screens.sh
 #   ONLY="nemotron-3.5 parakeet-v3 canary-v2" scripts/cuda/run_stt_screens.sh   # run only these (space separated)
 #   DRY=1 scripts/cuda/run_stt_screens.sh           # print the commands; run nothing
-#   STRIDE=10 scripts/cuda/run_stt_screens.sh       # smaller subset (every 10th row)
+#   STRIDE=10 scripts/cuda/run_stt_screens.sh       # smoke run only (every 10th row); warns, not a screen result
 #   SCORE=1 scripts/cuda/run_stt_screens.sh         # also score each candidate against the control
 #                                                   # (python: $EVAL_PY, default $VENV_ROOT/stark-eval/bin/python)
 #
 # Settings (environment):
 #   STARK_EVAL_DATA  Eval v2 data root                   (default /mnt/e/data/eval_v2)
 #   EN_SET           English set                         (default $STARK_EVAL_DATA/stt_en/dev_fresh/dev.jsonl)
-#   ES_SETS          Spanish sets, space separated       (default $STARK_EVAL_DATA/stt_es/fleurs_dev.jsonl)
+#   ES_SETS          Spanish sets, space separated       (default fleurs_dev.jsonl and common_voice_dev.jsonl)
 #                    Screens use dev sets only (docs/evaluation/eval_v2/DESIGN.md). The E1 dev
 #                    sermons are in the Whisper training data, so the EN dev set is the clean
 #                    post-2026-03-29 half (fresh_2026h2). Test sets run only at release.
-#   STRIDE           take every Nth row                  (default 5; 2706 EN chunks -> 542)
+#   STRIDE           take every Nth row                  (default 1 = the full dev set; above 1 is a smoke run)
+#   LATENCY_N        clips in the batch-1 latency pass   (default 100, seeded; the same clips for every candidate)
 #   OUT              output root                         (default /mnt/e/data/stt_screen/<date>)
 #   CONTROL_DIR      folder with the w16-ct2 control outputs (default $OUT/w16-ct2). Set it when you rerun a
 #                    subset (ONLY=...) or after midnight, when the dated $OUT has no control.
-#   BATCH            batch size for the accuracy pass    (default 8; use 1 for clean latency)
+#   BATCH            batch size for the accuracy pass    (default 8; quality only. Latency is always measured at batch 1)
 #   VENV_ROOT        venv directory                      (default /mnt/e/venvs)
 #
 # Needs the venvs from scripts/cuda/make_stt_screen_venvs.sh, plus stark-cuda312 for the control.
@@ -41,7 +42,7 @@ cd "$ROOT" || exit 2
 
 DATA="${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}"
 EN_SET="${EN_SET:-$DATA/stt_en/dev_fresh/dev.jsonl}"
-ES_SETS="${ES_SETS:-$DATA/stt_es/fleurs_dev.jsonl}"
+ES_SETS="${ES_SETS:-$DATA/stt_es/fleurs_dev.jsonl $DATA/stt_es/common_voice_dev.jsonl}"
 for f in $EN_SET $ES_SETS; do
   case "$f" in
     */test/* | *test*.jsonl)
@@ -49,7 +50,11 @@ for f in $EN_SET $ES_SETS; do
   esac
   [ -f "$f" ] || { echo "missing set $f (built by evals/build_stt_sets.py)" >&2; exit 2; }
 done
-STRIDE="${STRIDE:-5}"
+STRIDE="${STRIDE:-1}"
+LATENCY_N="${LATENCY_N:-100}"
+if [ "$STRIDE" != 1 ]; then
+    echo "WARNING: STRIDE=$STRIDE uses every ${STRIDE}th clip. This is a smoke run, not a screen result." >&2
+fi
 BATCH="${BATCH:-8}"
 VENV_ROOT="${VENV_ROOT:-/mnt/e/venvs}"
 OUT="${OUT:-/mnt/e/data/stt_screen/$(date +%Y%m%d)}"
@@ -97,12 +102,12 @@ for cand in $CANDIDATES; do
         fi
         if [ "$DRY" = 1 ]; then
             echo "$py -m evals.run_stt_screen --candidate $cand --set $set --name $name --out $OUT/$cand" \
-                "--device cuda --batch-size $BATCH --stride $STRIDE ${extra[*]:-}"
+                "--device cuda --batch-size $BATCH --stride $STRIDE --latency-n $LATENCY_N ${extra[*]:-}"
             continue
         fi
         echo "=== $cand on $name ($(date +%H:%M:%S))"
         "$py" -m evals.run_stt_screen --candidate "$cand" --set "$set" --name "$name" \
-            --out "$OUT/$cand" --device cuda --batch-size "$BATCH" --stride "$STRIDE" "${extra[@]}" \
+            --out "$OUT/$cand" --device cuda --batch-size "$BATCH" --stride "$STRIDE" --latency-n "$LATENCY_N" "${extra[@]}" \
             || { echo "FAIL $cand on $name"; status=1; }
         nvidia-smi --query-gpu=memory.used --format=csv,noheader   # must fall back before the next model
     done

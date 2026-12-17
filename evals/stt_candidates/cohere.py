@@ -29,6 +29,13 @@ class CohereTranscribe(SttCandidate):
         dtype = torch_dtype(self.device, self.opts.get("dtype"))
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=dtype).to(self.device).eval()
 
+    def decoding(self) -> dict:
+        gen = getattr(self.model, "generation_config", None)
+        return {
+            "beam": getattr(gen, "num_beams", None) or 1,
+            "max_new_tokens": int(self.opts.get("max_new_tokens", 448)),
+        }
+
     def _transcribe(self, paths, lang):
         import torch
 

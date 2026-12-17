@@ -60,3 +60,25 @@ def test_control_dir_unlocks_a_subset_rerun(tmp_path):
 def test_only_that_includes_the_control_needs_no_control_dir(tmp_path):
     r = _dry(tmp_path, ONLY="w16-ct2 parakeet-v3", SCORE="1")
     assert r.returncode == 0, r.stderr
+
+
+def test_default_stride_is_the_full_set(tmp_path):
+    r = _dry(tmp_path)
+    lines = [ln for ln in r.stdout.splitlines() if "--candidate" in ln]
+    assert lines and all("--stride 1" in ln for ln in lines)
+
+
+def test_stride_override_warns(tmp_path):
+    r = _dry(tmp_path, STRIDE="5")
+    assert "WARNING" in r.stderr and "STRIDE=5" in r.stderr
+    assert "WARNING" not in _dry(tmp_path).stderr
+
+
+def test_fair_rerun_script_uses_a_new_folder_and_the_three_arms(tmp_path):
+    rerun = SCRIPT.with_name("rerun_stt_fair.sh")
+    text = rerun.read_text()
+    assert 'ONLY="w16-ct2 cohere cohere-nano"' in text and "fair_" in text
+    out = tmp_path / "exists"
+    out.mkdir()
+    r = subprocess.run(["bash", str(rerun)], env={**os.environ, "OUT": str(out)}, capture_output=True, text=True)
+    assert r.returncode == 2 and "refusing" in r.stderr
