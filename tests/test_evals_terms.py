@@ -314,3 +314,16 @@ def test_terms_cli_terms_judge_flag_passes_hydrogen_judge(tmp_path):
         assert got["judge"] is sentinel
         terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json")])
         assert got["judge"] is None
+
+
+def test_direction_rows_never_set_improvement():
+    its = [item(id=f"e{i}", cls="name", d="en-es") for i in range(40)]
+    its += [item(id=f"s{i}", cls="name", d="es-en") for i in range(400)]
+    a = [{"pass": True}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200  # en-es gains 40; pooled does not
+    b = [{"pass": False}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200
+    cmp = terms.compare_systems(its, a, b)
+    assert cmp["by_class"]["en-es:name"]["delta"] > 0 and cmp["by_class"]["en-es:name"]["p_value"] < 0.001
+    assert cmp["by_class"]["en-es:name"]["improvement"] is False
+    assert not any(r["improvement"] for k, r in cmp["by_class"].items() if ":" in k)
+    # the pooled row alone decides the claim; Holm over pooled classes is unchanged
+    assert cmp["by_class"]["name"]["improvement"] is True

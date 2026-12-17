@@ -442,7 +442,8 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
         for c, p in zip(fam, adj, strict=True):
             rows[c]["p_holm"] = p
             rows[c]["regression"] = bool(rows[c]["lower_bound_1s"] < -gate.TERM_MARGIN)
-            rows[c]["improvement"] = bool(rows[c]["delta"] > 0 and p < alpha)
+            # direction rows are guardrails only: they never add a chance to make the promotion claim
+            rows[c]["improvement"] = bool(":" not in c and rows[c]["delta"] > 0 and p < alpha)
     a_all = [r["pass"] for r in res_a]
     b_all = [r["pass"] for r in res_b]
     overall = {
