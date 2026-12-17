@@ -34,6 +34,23 @@ class Scorer:
     def normalize(self, values: Sequence[float]) -> list[float]:
         return list(values) if self.higher_is_better else [-v for v in values]
 
+    def close(self) -> None:
+        """Release the loaded model, so the next metric fits in RAM and VRAM. Safe to call twice."""
+        loaded = False
+        for attr in ("_model", "_tok"):
+            if getattr(self, attr, None) is not None:
+                setattr(self, attr, None)
+                loaded = True
+        if not loaded:
+            return
+        import gc
+        import sys
+
+        gc.collect()  # Lightning and HF models hold reference cycles
+        torch = sys.modules.get("torch")
+        if torch is not None and torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
 
 def max_over_refs(score_pair: Callable[[int, str], float], n: int, refs: Sequence[Sequence[str]]) -> list[float]:
     """Max over references of score_pair(i, ref). Kept simple so it is easy to test."""

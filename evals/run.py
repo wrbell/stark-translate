@@ -52,8 +52,13 @@ def score_all(task, metric_names, pairing, device="cpu", scorers=None, normalize
                 normalizer = metrics_stt.get_normalizer(segs[0].lang_pair.split("-")[0])
             out[name] = (_stt_scores(name, segs, hyps, normalizer), False)
         else:
-            sc = (scorers or {}).get(name) or metrics_mt.build_scorer(name, device)
-            vals = sc.score([s.src for s in segs], hyps, [list(s.refs) for s in segs])
+            injected = (scorers or {}).get(name)
+            sc = injected or metrics_mt.build_scorer(name, device)
+            try:
+                vals = sc.score([s.src for s in segs], hyps, [list(s.refs) for s in segs])
+            finally:
+                if injected is None:
+                    sc.close()  # free a 14 GB XL checkpoint before the next metric loads
             out[name] = (vals, sc.higher_is_better)
     return out
 
