@@ -58,6 +58,49 @@ def score_all(task, metric_names, pairing, device="cpu", scorers=None, normalize
     return out
 
 
+TERM_MARGIN = 0.02  # DESIGN guardrail: the lower bound of the term-recall delta must be >= -2 pp
+
+
+def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, seed=0):
+    """Glossary-term recall of system and control, per clip, for the STT gate (`gate_verdict` term input).
+
+    Clip recall = hits / reference terms, over the clips whose reference holds a tier2 term (the same clips
+    for both systems). Delta = system - control, paired by clip, bootstrap clustered by sermon (like WER).
+    Returns {"all": ..., <class>: ...}. `regression` is true when the one-sided 95 % lower bound of the delta
+    (`lower_bound_1s`, the DESIGN guardrail: no Holm) is below -`margin`.
+    """
+    from evals import stats, terms
+
+    table = table or terms.load_table()
+    per_class: dict[str, list[tuple[float, float, str | None]]] = defaultdict(list)
+    for s, hs, hc in zip(segs, ps.hyps, pc.hyps, strict=True):
+        lang = s.lang_pair.split("-")[0]
+        a = metrics_stt.clip_term_hits(s.refs[0], hs, lang, table)
+        b = metrics_stt.clip_term_hits(s.refs[0], hc, lang, table)
+        total = [sum(v[0] for v in a.values()), sum(v[1] for v in a.values()), sum(v[1] for v in b.values())]
+        for cls, (exp, hit) in a.items():
+            per_class[cls].append((hit / exp, b[cls][1] / exp, s.group))
+        if total[0]:
+            per_class["all"].append((total[1] / total[0], total[2] / total[0], s.group))
+    out = {}
+    for cls, rows in sorted(per_class.items()):
+        sv, cv = [r[0] for r in rows], [r[1] for r in rows]
+        groups = [r[2] for r in rows] if all(r[2] for r in rows) else None
+        bs = stats.paired_bootstrap(sv, cv, resamples, seed, groups=groups).as_dict()
+        # one-sided non-inferiority at alpha 0.05 = the 5th percentile = the lower end of a 90 % interval
+        lower = stats.paired_bootstrap(sv, cv, resamples, seed, groups=groups, alpha=0.10).ci_low
+        out[cls] = {
+            "n_clips": len(rows),
+            "system_recall": sum(sv) / len(sv),
+            "control_recall": sum(cv) / len(cv),
+            **bs,
+            "lower_bound_1s": lower,
+            "margin": -margin,
+            "regression": bool(lower < -margin),
+        }
+    return out
+
+
 def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0):
     """Paired bootstrap per metric, overall and per stratum. Deltas are 'improvement positive'."""
     groups = [s.group for s in segs] if all(s.group for s in segs) else None
@@ -224,6 +267,17 @@ def render_md(report):
                 f"{st} {v['delta']:+.4f} [{v['ci_low']:+.4f}, {v['ci_high']:+.4f}]" for st, v in r["strata"].items()
             )
         )
+    if report.get("stt_terms"):
+        lines += ["", "## Glossary-term recall (clips whose reference has a term; delta = system - control)", ""]
+        lines += [
+            "| class | clips | system | control | delta | 95% CI | lower bound (1-sided) | guardrail (>= -2 pp) |"
+        ]
+        lines += ["|---|---|---|---|---|---|---|---|"]
+        for c, t in report["stt_terms"].items():
+            lines.append(
+                f"| {c} | {t['n_clips']} | {t['system_recall']:.4f} | {t['control_recall']:.4f} | {t['delta']:+.4f} "
+                f"| [{t['ci_low']:+.4f}, {t['ci_high']:+.4f}] | {t['lower_bound_1s']:+.4f} | {'FAIL' if t['regression'] else 'ok'} |"
+            )
     g = report["gate"]
     lines += ["", f"## Default gate: {g['verdict']}", ""]
     lines += [f"- {x}" for x in g["reasons"]] + [f"- missing input: {x}" for x in g["missing_inputs"]]
@@ -254,6 +308,10 @@ def run_eval(
         segs = segs[: cfg["max_segments"]]
     names = cfg["stt_metrics" if task == "stt" else "mt_metrics"]
     ps, pc = schema.pair(segs, sys_out, "system"), schema.pair(segs, ctl_out, "control")
+    stt_terms = None
+    if task == "stt" and term_results is None:
+        stt_terms = stt_term_results(segs, ps, pc, cfg["resamples"]) or None
+        term_results = stt_terms
     s = score_all(task, names, ps, device, scorers, normalizer)
     c = score_all(task, names, pc, device, scorers, normalizer)
     results = compare(task, names, segs, s, c, cfg["resamples"])
@@ -267,6 +325,7 @@ def run_eval(
         "metrics": results,
         "gate": gate_verdict(results, cfg, term_results, judge, calibration_path),
         "judge": judge,
+        **({"stt_terms": stt_terms} if stt_terms else {}),
     }
 
 

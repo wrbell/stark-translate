@@ -11,6 +11,8 @@
 # Usage:
 #   scripts/cuda/run_stt_screens.sh                 # all candidates
 #   CANDIDATES="w16-ct2 cohere-nano" scripts/cuda/run_stt_screens.sh
+#   ONLY="nemotron-3.5 parakeet-v3 canary-v2" scripts/cuda/run_stt_screens.sh   # run only these (space separated)
+#   DRY=1 scripts/cuda/run_stt_screens.sh           # print the commands; run nothing
 #   STRIDE=10 scripts/cuda/run_stt_screens.sh       # smaller subset (every 10th row)
 #   SCORE=1 scripts/cuda/run_stt_screens.sh         # also score each candidate against the control
 #                                                   # (python: $EVAL_PY, default $VENV_ROOT/stark-eval/bin/python)
@@ -51,6 +53,17 @@ VENV_ROOT="${VENV_ROOT:-/mnt/e/venvs}"
 OUT="${OUT:-/mnt/e/data/stt_screen/$(date +%Y%m%d)}"
 CANDIDATES="${CANDIDATES:-w16-ct2 nemotron-3.5 cohere cohere-nano granite-2b granite-nar parakeet-v3 canary-v2}"
 SCORE="${SCORE:-0}"
+DRY="${DRY:-0}"
+if [ -n "${ONLY:-}" ]; then   # keep the list order of CANDIDATES; skip the rest; an unknown name is an error
+    for want in $ONLY; do
+        case " $CANDIDATES " in *" $want "*) ;; *) echo "ONLY names unknown candidate $want (known: $CANDIDATES)" >&2; exit 2 ;; esac
+    done
+    picked=""
+    for cand in $CANDIDATES; do
+        case " $ONLY " in *" $cand "*) picked="$picked $cand" ;; esac
+    done
+    CANDIDATES="${picked# }"
+fi
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export HF_HUB_OFFLINE=1   # pinned snapshots only; no live downloads
 
@@ -62,17 +75,22 @@ venv_for() {
     esac
 }
 
-mkdir -p "$OUT"
+[ "$DRY" = 1 ] || mkdir -p "$OUT"
 status=0
 for cand in $CANDIDATES; do
     py="$VENV_ROOT/$(venv_for "$cand")/bin/python"
-    [ -x "$py" ] || { echo "SKIP $cand: $py is missing"; status=1; continue; }
+    [ "$DRY" = 1 ] || [ -x "$py" ] || { echo "SKIP $cand: $py is missing"; status=1; continue; }
     for set in "$EN_SET" $ES_SETS; do
         [ -f "$set" ] || { echo "SKIP $cand: set $set is missing"; status=1; continue; }
         name="$(basename "$(dirname "$set")")_$(basename "$set" .jsonl)"
         extra=()
         if [ "$cand" = "nemotron-3.5" ]; then
             extra=(--stream-ms 80 320 560 1120 --stream-limit 40)
+        fi
+        if [ "$DRY" = 1 ]; then
+            echo "$py -m evals.run_stt_screen --candidate $cand --set $set --name $name --out $OUT/$cand" \
+                "--device cuda --batch-size $BATCH --stride $STRIDE ${extra[*]:-}"
+            continue
         fi
         echo "=== $cand on $name ($(date +%H:%M:%S))"
         "$py" -m evals.run_stt_screen --candidate "$cand" --set "$set" --name "$name" \
@@ -82,7 +100,7 @@ for cand in $CANDIDATES; do
     done
 done
 
-if [ "$SCORE" = "1" ]; then
+if [ "$SCORE" = "1" ] && [ "$DRY" != 1 ]; then
     DEV="${EVAL_PY:-$VENV_ROOT/stark-eval/bin/python}"   # needs whisper-normalizer
     for dir in "$OUT"/*/; do
         cand="$(basename "$dir")"

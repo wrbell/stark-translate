@@ -1,0 +1,45 @@
+"""`scripts/cuda/run_stt_screens.sh`: the ONLY filter and the DRY print-only mode. No model runs."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "cuda" / "run_stt_screens.sh"
+ALL = ["w16-ct2", "nemotron-3.5", "cohere", "cohere-nano", "granite-2b", "granite-nar", "parakeet-v3", "canary-v2"]
+
+
+def _dry(tmp_path, **env):
+    en, es = tmp_path / "en.jsonl", tmp_path / "es.jsonl"
+    en.write_text("{}\n")
+    es.write_text("{}\n")
+    base = {k: v for k, v in os.environ.items() if k not in ("ONLY", "CANDIDATES")}
+    # ALLOW_TEST: pytest tmp paths contain "test", which the script refuses as a test set
+    base.update(DRY="1", ALLOW_TEST="1", EN_SET=str(en), ES_SETS=str(es), OUT=str(tmp_path / "out"), **env)
+    return subprocess.run(["bash", str(SCRIPT)], env=base, capture_output=True, text=True, timeout=60)
+
+
+def _cands(stdout):
+    return [line.split("--candidate ")[1].split()[0] for line in stdout.splitlines() if "--candidate" in line]
+
+
+def test_default_runs_every_candidate_on_both_sets(tmp_path):
+    r = _dry(tmp_path)
+    assert r.returncode == 0, r.stderr
+    got = _cands(r.stdout)
+    assert [c for i, c in enumerate(got) if i % 2 == 0] == ALL and len(got) == 2 * len(ALL)
+    assert not (tmp_path / "out").exists()  # a dry run writes nothing
+
+
+def test_only_keeps_the_listed_candidates(tmp_path):
+    r = _dry(tmp_path, ONLY="canary-v2 nemotron-3.5 parakeet-v3")
+    assert r.returncode == 0, r.stderr
+    assert sorted(set(_cands(r.stdout))) == ["canary-v2", "nemotron-3.5", "parakeet-v3"]
+    assert "--stream-ms 80 320 560 1120" in next(ln for ln in r.stdout.splitlines() if "nemotron-3.5" in ln)
+    assert "stark-nemo/bin/python" in next(ln for ln in r.stdout.splitlines() if "parakeet-v3" in ln)
+
+
+def test_only_with_an_unknown_name_is_an_error(tmp_path):
+    r = _dry(tmp_path, ONLY="cohere nope")
+    assert r.returncode == 2 and "unknown candidate nope" in r.stderr

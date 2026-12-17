@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 import types
@@ -195,6 +196,64 @@ def test_nemo_texts_handles_every_return_shape():
     assert nemo.nemo_texts(([hyp], None)) == ["hello"]
 
 
+class _Tensor:
+    """Records `.to(device)` calls."""
+
+    def __init__(self, device="cuda"):
+        self.device = device
+
+    def to(self, device):
+        return _Tensor(device)
+
+
+class _Preproc:
+    """A module stub with torch-style hook registration; `__call__` runs hooks around `forward`."""
+
+    def __init__(self):
+        self.pre, self.post, self.moved = [], [], None
+
+    def to(self, device):
+        self.moved = device
+        return self
+
+    def register_forward_pre_hook(self, fn, with_kwargs=False):
+        assert with_kwargs
+        self.pre.append(fn)
+
+    def register_forward_hook(self, fn):
+        self.post.append(fn)
+
+    def __call__(self, *args, **kwargs):
+        for fn in self.pre:
+            args, kwargs = fn(self, args, kwargs)
+        self.seen = (args, kwargs)
+        out = (_Tensor("cpu"), _Tensor("cpu"))
+        for fn in self.post:
+            out = fn(self, args, out)
+        return out
+
+
+def test_nemo_cpu_preprocessor_runs_features_on_cpu_and_returns_them_on_the_device():
+    pre = _Preproc()
+    nemo.run_preprocessor_on_cpu(pre, "cuda")
+    assert pre.moved == "cpu"
+    out = pre(input_signal=_Tensor("cuda"), length=_Tensor("cuda"))
+    kwargs = pre.seen[1]
+    assert kwargs["input_signal"].device == "cpu" and kwargs["length"].device == "cpu"
+    assert [o.device for o in out] == ["cuda", "cuda"]
+
+
+def test_nemo_cpu_preprocessor_option_default_on_and_switchable(monkeypatch):
+    calls = []
+    monkeypatch.setattr(nemo, "run_preprocessor_on_cpu", lambda m, d: calls.append(d))
+    for opts, expect in (({}, ["cuda"]), ({"cpu_preprocessor": False}, []), ({"cpu_preprocessor": True}, ["cuda"])):
+        calls.clear()
+        c = nemo.Parakeet()
+        c.device, c.opts, c.model = "cuda", opts, MagicMock()
+        c._after_restore()
+        assert calls == expect
+
+
 def test_canary_sends_source_and_target_language():
     c = nemo.Canary()
     c.model = MagicMock()
@@ -252,6 +311,29 @@ def test_stream_events_flag_a_revision_as_flicker():
 def test_nemotron_chunk_sizes_match_the_model_card():
     assert nemotron.LOOKAHEAD == {80: 0, 320: 3, 560: 6, 1120: 13}
     assert all((r + 1) * 80 == ms for ms, r in nemotron.LOOKAHEAD.items())
+
+
+def test_stream_window_is_never_empty_or_short():
+    audio = np.arange(1000, dtype=np.float32) + 1
+    # 80 ms chunk: the second window starts at frame 1 * 160 - 256 < 0 (the failing run, an empty slice)
+    w = nemotron.stream_window(audio, 160 - 256, 1680)
+    assert w.shape == (1680,) and w.dtype == np.float32
+    assert not w[:96].any() and w[96] == 1.0  # left side zero-padded like the center=True pad
+    tail = nemotron.stream_window(audio, 900, 1680)  # runs past the end: right side zero-padded
+    assert tail.shape == (1680,) and tail[0] == 901.0 and not tail[100:].any()
+    beyond = nemotron.stream_window(audio, 5000, 400)  # fully outside: still a full window of zeros
+    assert beyond.shape == (400,) and not beyond.any()
+
+
+def test_stream_starts_cover_the_clip_without_an_empty_chunk():
+    # right context 0: first chunk 1 frame; next windows start at frame * hop - n_fft // 2
+    starts = list(
+        nemotron.stream_starts(n_samples=4000, frames_first=1, frames_chunk=8, hop=160, n_fft=512, chunk_samples=1680)
+    )
+    assert starts[0] == 160 - 256
+    assert all(b - a == 8 * 160 for a, b in itertools.pairwise(starts))
+    assert starts[-1] + 1680 >= 4000  # the last window reaches the clip end
+    assert starts[-1] - 8 * 160 + 1680 < 4000  # and no extra all-padding window follows
 
 
 # -- runner ----------------------------------------------------------------------------
