@@ -52,7 +52,7 @@ def test_profile_is_identical_across_settings_and_operator(name, backend, model,
 def test_profiles_reject_incompatible_hardware_and_ambiguous_optional_groups():
     with pytest.raises(ValueError, match="requires backend cpu"):
         resolve_profile("lite-cpu", "mlx")
-    with pytest.raises(ValueError, match="lite-cpu-quality"):
+    with pytest.raises(ValueError, match="nano-quality"):
         resolve_profile("lite-cpu").model_keys(["e2b"])
     baseline = PipelineSettings()
     before = baseline.model_dump()
@@ -206,7 +206,7 @@ from engines.tts_engine import PiperTTSEngine
 from tools.vad_runtime import NumpyOnnxVAD
 assert dry_run_ab.torch is None
 assert not dry_run_ab.MLX_AVAILABLE
-assert dry_run_ab.RUNTIME_PROFILE.name == "lite-cpu"
+assert dry_run_ab.RUNTIME_PROFILE.name == "nano"
 """
     result = subprocess.run(
         [sys.executable, "-c", code],

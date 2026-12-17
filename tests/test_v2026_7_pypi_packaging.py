@@ -118,8 +118,8 @@ class TestCli:
         with patch.object(cli, "cmd_operator", return_value=0) as mock_cmd:
             assert cli.lite_main([]) == 0
         self._assert_operator_defaults(mock_cmd)
-        assert mock_cmd.call_args.args[0].profile == "lite-cpu"
-        assert os.environ["STARK_PROFILE"] == "lite-cpu"
+        assert mock_cmd.call_args.args[0].profile == "nano"
+        assert os.environ["STARK_PROFILE"] == "nano"
 
     def test_help_still_prints_help_and_exits_0(self, capsys):
         from operator_app.cli import main

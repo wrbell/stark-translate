@@ -46,6 +46,22 @@ def check_gpu() -> Check:
     return _check("GPU", "warn", "No GPU detected — will run on CPU (slow but functional)")
 
 
+def check_tier(profile: str | None, hardware=None) -> Check:
+    """Admit a tier by hardware. A request above the hardware warns; it never fails."""
+    from stark_translate.profiles import (
+        HEAVY_NOTE,
+        admission_note,
+        canonical_profile_name,
+        detect_hardware,
+    )
+
+    name = canonical_profile_name(profile or os.environ.get("STARK_PROFILE", "standard"))
+    fits, text = admission_note(name, hardware or detect_hardware())
+    if name == "heavy":
+        text += " " + HEAVY_NOTE.removeprefix("note: ").capitalize() + "."
+    return _check("Tier", "pass" if fits else "warn", text)
+
+
 # The unmodified pre-promotion Mac runtime (stt_env, Torch 2.10 / TorchAudio 2.10) stays a supported
 # rollback target after the 2026-09-11 promotion to Torch 2.13 / TorchAudio 2.11: readiness passes with a note.
 MAC_ROLLBACK_RUNTIME = {"torch": ">=2.10,<2.11", "torchaudio": ">=2.10,<2.11"}
@@ -279,6 +295,7 @@ def run_all_checks(
             tts=tts,
             diarize=diarize,
         )
+        checks.append(check_tier(selected_profile.name))
         checks.append(check_microphone(input_device, name=input_device_name, host_api=input_host_api))
         counts = {status: sum(c["status"] == status for c in checks) for status in ("pass", "warn", "fail")}
         return {
@@ -298,6 +315,7 @@ def run_all_checks(
             llamacpp_url = "http://127.0.0.1:8090"
     checks = [
         check_gpu(),
+        check_tier(selected_profile.name),
         check_dependencies(backend, lang=lang, stt_backend=stt_backend, tts=tts, diarize=diarize),
         check_models(
             project_root,

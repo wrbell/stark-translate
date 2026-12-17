@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 
-from engines.base import TTSEngine, TTSResult
+from engines.base import TTSEngine, TTSResult, lite_profile_selected
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ class PiperTTSEngine(TTSEngine):
         if local:
             return local
 
-        if os.environ.get("STARK_PROFILE", "standard").startswith("lite-"):
+        if lite_profile_selected():
             raise FileNotFoundError(f"Pinned Piper voice {voice_name} missing; run setup --include tts")
 
         entry = pinned_hf_entry(voice_name)

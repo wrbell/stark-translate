@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import copy
 import logging
-import os
 import time
 from collections.abc import Callable
 from threading import Thread
@@ -24,6 +23,7 @@ from engines.base import (
     STTResult,
     TranslationEngine,
     TranslationResult,
+    lite_profile_selected,
 )
 from engines.model_paths import resolve_hf_model_source, resolve_local_model_for_loading
 from engines.translation_prompts import (
@@ -47,7 +47,7 @@ except ImportError:
     FASTER_WHISPER_AVAILABLE = False
 
 try:
-    if os.environ.get("STARK_PROFILE", "standard").startswith("lite-"):
+    if lite_profile_selected():
         raise ImportError("Lite does not load PyTorch")
     import torch
 
@@ -57,7 +57,7 @@ except ImportError:
     TORCH_AVAILABLE = False
 
 try:
-    if os.environ.get("STARK_PROFILE", "standard").startswith("lite-"):
+    if lite_profile_selected():
         raise ImportError("Lite uses llama.cpp")
     import bitsandbytes  # noqa: F401 -- presence check only
 

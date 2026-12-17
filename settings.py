@@ -553,7 +553,9 @@ class PipelineSettings(BaseSettings):
     Also reads from .env file in the project root if present.
     """
 
-    profile: Literal["standard", "lite-cpu", "lite-cpu-quality", "lite-cuda-8gb"] = "standard"
+    profile: Literal[
+        "nano", "nano-quality", "mini", "standard", "heavy", "lite-cpu", "lite-cpu-quality", "lite-cuda-8gb"
+    ] = "standard"
 
     backend: Literal["auto", "mlx", "cuda", "cpu"] = Field(
         default="auto",
