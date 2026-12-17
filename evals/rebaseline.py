@@ -139,7 +139,7 @@ def build_report(root, control, resamples=RESAMPLES, eval_root=None):
     return out
 
 
-def term_tables(root, control, items_path=None, full_items_path=None):
+def term_tables(root, control, items_path=None, judge=None):
     """Term accuracy per arm (smoke subset, and the full set where generated) and McNemar vs control."""
     root = Path(root)
     items_all = terms.load_items(Path(items_path) if items_path else None, "full")
@@ -147,32 +147,83 @@ def term_tables(root, control, items_path=None, full_items_path=None):
     out = {}
     for kind, fname in (("smoke", "terms_smoke.jsonl"), ("full", "terms_full.jsonl")):
         ctl_path = root / control / fname
-        ctl = term_accuracy(items_all, ctl_path)[:2] if ctl_path.exists() else None
+        ctl = term_accuracy(items_all, ctl_path, judge)[:2] if ctl_path.exists() else None
         out[kind] = {}
         for arm in list_arms(root):
             f = root / arm / fname
             if not f.exists():
                 continue
-            items, res, rep = term_accuracy(items_all, f)
+            items, res, rep = term_accuracy(items_all, f, judge)
             row = {"report": rep}
             if ctl and arm != control:
                 ids = {it["id"] for it in items}
                 ci = [(it, r) for it, r in zip(*ctl, strict=True) if it["id"] in ids]
                 row["vs_control"] = terms.compare_systems([x for x, _ in ci], res, [r for _, r in ci])
             row["failed_ids"] = [r["id"] for r in res if not r["pass"]]
+            row["pass_by_id"] = {it["id"]: r["pass"] for it, r in zip(items, res, strict=True)}
             out[kind][arm] = row
     return out
+
+
+SHOW = [
+    ("chrf", "chrF++"),
+    ("comet22", "COMET-22"),
+    ("metricx-xl-ref", "MetricX ref (lower better)"),
+    ("metricx-xl-qe", "MetricX QE (lower better)"),
+]
+
+
+def _ci(v, d=2):
+    return f"{v['mean']:.{d}f} [{v['ci_low']:.{d}f}, {v['ci_high']:.{d}f}]"
+
+
+def render_tables(rep, set_name, order=None):
+    """Markdown: absolute means with CI, then paired deltas (improvement is positive) with Holm p."""
+    arms = order or list(rep["arms"])
+    ctl = rep["control"]
+    lines = [
+        f"Absolute scores, set `{set_name}`, mean and 95% sermon-cluster CI.",
+        "",
+        "| arm | " + " | ".join(n for _, n in SHOW) + " |",
+        "|---|" + "---|" * len(SHOW),
+    ]
+    for a in arms:
+        s = rep["arms"][a]["sets"].get(set_name)
+        if s:
+            lines.append(
+                f"| {a}{' (control)' if a == ctl else ''} | "
+                + " | ".join(_ci(s["absolute"][m]) if m in s["absolute"] else "-" for m, _ in SHOW)
+                + " |"
+            )
+    lines += [
+        "",
+        f"Delta against the control `{ctl}` (positive = better than control), 95% CI, Holm p.",
+        "",
+        "| arm | " + " | ".join(n.split(" (")[0] for _, n in SHOW) + " |",
+        "|---|" + "---|" * len(SHOW),
+    ]
+    for a in arms:
+        s = rep["arms"][a]["sets"].get(set_name)
+        if not s or "vs_control" not in s:
+            continue
+        cells = []
+        for m, _ in SHOW:
+            o = s["vs_control"][m]["overall"]
+            cells.append(f"{o['delta']:+.2f} [{o['ci_low']:+.2f}, {o['ci_high']:+.2f}] p={o['p_holm']:.2g}")
+        lines.append(f"| {a} | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("score", "report", "judge"):
+    for name in ("score", "report", "judge", "render"):
         p = sub.add_parser(name)
         p.add_argument("--root", required=True)
         p.add_argument("--control", required=True)
         p.add_argument("--device", default="cuda")
         p.add_argument("--out")
+        p.add_argument("--terms-judge", action="store_true", help="hydrogen decides unsure term items")
         if name == "judge":
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
@@ -180,9 +231,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd == "score":
         score_arms(a.root, a.control, a.device)
+    elif a.cmd == "render":
+        rep = json.loads(Path(a.out).read_text())
+        for st in SETS:
+            print(f"### {st}\n\n" + render_tables(rep, st))
     elif a.cmd == "report":
         rep = build_report(a.root, a.control)
-        rep["terms"] = term_tables(a.root, a.control)
+        rep["terms"] = term_tables(a.root, a.control, judge=terms.hydrogen_judge() if a.terms_judge else None)
         Path(a.out).write_text(json.dumps(rep, indent=1))
     else:
         segs = schema.load_dataset(data_path(a.set))

@@ -241,6 +241,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--smoke-terms", action="store_true", help="term files: only the smoke subset")
     ap.add_argument("--lang-pair", choices=["en-es", "es-en"])
+    ap.add_argument("--ct2-root", default="/mnt/e/code/stark-translate/adapters/marian_ct2")
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--sha-cache", default=os.environ.get("STARK_BIG_TMP", "/tmp") + "/gguf_sha256.json")
@@ -271,9 +272,9 @@ def main(argv=None):
                     items = items[: a.limit]
                 key = "all" if a.engine == "llamacpp" else items[0]["lang_pair"]
                 if key not in engines:
-                    engines[key] = make_engine(a.engine, url, items[0]["lang_pair"])
+                    engines[key] = make_engine(a.engine, url, items[0]["lang_pair"], a.ct2_root)
                 st = generate(engines[key], items, out)
-                meta["sets"][Path(path).parent.name + "/" + Path(path).name] = st
+                meta["sets"][Path(out).stem] = st
                 print(f"{out}: {st}", flush=True)
             meta["vram_peak_gb"] = sampler.peak_gb
     finally:
