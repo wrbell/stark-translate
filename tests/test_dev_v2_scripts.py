@@ -51,3 +51,24 @@ def test_old_screens_use_dev_v2_and_the_full_term_subset():
         assert "dev_v2.jsonl" in text and "EN_ES_DEV" in text
         assert "--smoke-terms" not in text and "terms_smoke" not in text
         assert "--term-subset full" in text and "terms_full.jsonl" in text
+
+
+NEW_ARMS = ("e4b_qat_v120", "e2b_qat_v120", "e4b_q4km_spike_v120", "e4b_q4km_imatrix_v120")
+
+
+def test_gen_dry_run_knows_the_qat_spike_and_imatrix_arms(tmp_path):
+    r = gen(tmp_path, ARMS=" ".join(NEW_ARMS), SCORE="0")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count(" --serve ") == 4 and r.stdout.count("llama.cpp-v1.2.0") == 4
+    assert "gemma-4-E4B_q4_0-it.gguf" in r.stdout and "gemma-4-e4b-it-q4km-imatrix.gguf" in r.stdout
+
+
+def test_gen_adds_arms_to_an_existing_root_with_its_control(tmp_path):
+    ctl = tmp_path / "run" / "control_e4b_q4km_b9022"
+    ctl.mkdir(parents=True)
+    r = gen(tmp_path, ARMS="e4b_qat_v120")  # SCORE=1, control neither in ARMS nor scored yet
+    assert r.returncode == 2 and "control" in r.stderr
+    (ctl / "meta.json").write_text("{}")
+    r = gen(tmp_path, ARMS="e4b_qat_v120")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count(" --serve ") == 1 and "--label control_e4b_q4km_b9022" not in r.stdout

@@ -304,7 +304,11 @@ def main(argv=None) -> int:
     with VramPeak() as vram:
         cand.load(args.device, batch_size=args.batch_size, **parse_opts(args.opt))
         recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
-        lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed) if args.latency_n > 0 else None
+        lat_b1 = None
+        if args.latency_n > 0:  # a separate peak: the batch-1 footprint, not the batch-8 quality pass
+            with VramPeak() as vram_b1:
+                lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
+            lat_b1["vram"] = vram_b1.result
         stream_results = {}
         for ms in args.stream_ms:
             if not getattr(cand, "supports_stream", False):

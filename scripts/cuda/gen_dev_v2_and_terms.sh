@@ -16,6 +16,10 @@
 #   riva4b_q8_0_es          Riva-Translate-4B Q8_0, card Spanish tag, llama.cpp v1.2.0
 #   e4b_sft_v3, e2b_sft_v3  merged SFT v3 GGUFs in /mnt/e/data/sft_runs/20261217_*  (trained on sft_v3_dev2b)
 #   e4b_q4km_v120, e2b_q4km_v120  stock Q4_K_M on v1.2.0: the controls of overnight_sft_chain.sh (not in the default)
+#   e4b_qat_v120, e2b_qat_v120  Google QAT q4_0 GGUFs (HF cache snapshots), v1.2.0
+#   e4b_q4km_spike_v120, e4b_q4km_imatrix_v120  E4B Q4_K_M spike and imatrix builds, v1.2.0
+# Add arms to an existing run root: set OUT to it. An existing ARM dir is still refused. The control is not
+# generated again when $OUT/$CONTROL/meta.json exists; score then covers every arm in the root.
 #
 # Usage:  scripts/cuda/gen_dev_v2_and_terms.sh
 #         DRY=1 scripts/cuda/gen_dev_v2_and_terms.sh          # print the plan, write nothing
@@ -42,6 +46,7 @@ LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
 LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
 EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
 GEN_PY="${GEN_PY:-${STARK_DEV_VENV:-/mnt/e/venvs/stark-dev312}/bin/python}"
+HUB="${HF_HUB_CACHE:-${HF_HOME:-/mnt/e/cache/hf}/hub}"
 M=/mnt/e/code/stark-translate/models; R=/mnt/e/models/riva-translate-4b-v2; S=/mnt/e/data/sft_runs
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" HF_HUB_OFFLINE=1   # pinned snapshots only
 
@@ -55,6 +60,10 @@ arm_cfg() {
         control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
         e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
         e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;
+        e4b_qat_v120) MODEL=$HUB/models--google--gemma-4-E4B-it-qat-q4_0-gguf/snapshots/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf ;;
+        e2b_qat_v120) MODEL=$HUB/models--google--gemma-4-E2B-it-qat-q4_0-gguf/snapshots/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf ;;
+        e4b_q4km_spike_v120) MODEL=$M/gemma-4-e4b-it-q4km-spike.gguf ;;
+        e4b_q4km_imatrix_v120) MODEL=$M/gemma-4-e4b-it-q4km-imatrix.gguf ;;
         riva4b_q4km_us) KIND=riva; VARIANT=us; MODEL=$R/riva-translate-4b-v2-Q4_K_M.gguf ;;
         riva4b_q8_0_es) KIND=riva; VARIANT=es; MODEL=$R/riva-translate-4b-v2-Q8_0.gguf ;;
         e4b_sft_v3) MODEL=$S/20261217_e4b_sft_v3/model-q4_k_m.gguf ;;
@@ -64,7 +73,8 @@ arm_cfg() {
 }
 
 # Preflight: every check runs before any GPU work.
-[ "$SCORE" = 1 ] && case " $ARMS " in *" $CONTROL "*) ;; *) die "the control $CONTROL must be one of ARMS (or set SCORE=0)" ;; esac
+# The control is an ARM, or an earlier arm already in the run root (then it is not generated again).
+[ "$SCORE" = 1 ] && case " $ARMS " in *" $CONTROL "*) ;; *) [ -e "$OUT/$CONTROL/meta.json" ] || die "the control $CONTROL must be one of ARMS or have $OUT/$CONTROL/meta.json (or set SCORE=0)" ;; esac
 for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS"; do [ -e "$f" ] || die "missing $f"; done
 for arm in $ARMS; do
     arm_cfg "$arm" || die "unknown arm $arm"
