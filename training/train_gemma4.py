@@ -139,6 +139,19 @@ def check_eval_leak(rows: list[dict]) -> None:
     log.info("eval leak check passed: %d rows, 0 leaks in %s", report.rows, decontam.MT_TRAIN_GUARD_SPLITS)
 
 
+def check_approval(rows: list[dict], *, require: bool, records_path: Path | None, label: str) -> None:
+    """Rows with an LLM-judge label must pass the strict check. ``require`` makes it mandatory for all rows."""
+    root = str(Path(__file__).resolve().parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from training import label_approval as la
+
+    records = la.load_records(records_path) if records_path else None
+    targets = rows if require else [r for r in rows if r.get("label_source") == la.LABEL_SOURCE]
+    la.validate_rows(targets, records)
+    log.info("approval check passed: %d of %d %s rows", len(targets), len(rows), label)
+
+
 def collect_training_rows(args: argparse.Namespace) -> list[dict]:
     rows: list[dict] = []
     if args.train_data:
@@ -150,6 +163,7 @@ def collect_training_rows(args: argparse.Namespace) -> list[dict]:
         log.info("loaded %d rows from --verse-pairs %s", len(v), args.verse_pairs)
     if args.sermon_pairs:
         s = load_jsonl(args.sermon_pairs)
+        check_approval(s, require=args.require_approved, records_path=args.approval_records, label="sermon-pairs")
         rows.extend(s)
         log.info("loaded %d rows from --sermon-pairs %s", len(s), args.sermon_pairs)
     if args.glossary_pairs:
@@ -346,6 +360,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verse-pairs", type=Path, default=None, help="Bible verse pairs JSONL")
     p.add_argument("--sermon-pairs", type=Path, default=None, help="sermon parallel pairs JSONL")
     p.add_argument("--glossary-pairs", type=Path, default=None, help="glossary-tagged pairs JSONL")
+    p.add_argument(
+        "--require-approved",
+        action="store_true",
+        help="every --sermon-pairs row needs a two-judge approval (training/label_approval.py)",
+    )
+    p.add_argument("--approval-records", type=Path, default=None, help="judge_records.jsonl sidecar to cross-check")
     p.add_argument("--max-pairs", type=int, default=0, help="cap total training rows (0 = no cap)")
     # Training shape.
     p.add_argument("--epochs", type=int, default=2)

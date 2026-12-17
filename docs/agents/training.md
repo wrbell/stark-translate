@@ -206,6 +206,19 @@ rows marked unapproved before importing Unsloth; historical triples without appr
 metadata retain their existing format contract. The v2 holdout, semantic overlap review,
 bilingual approval and a separate reviewed/scored export remain pending before CPO use.
 
+### SFT v3 corpus (`build_sft_v3.py`, `label_approval.py`)
+
+`python -m training.build_sft_v3` builds a clean corpus without DeepL labels: train-split
+sermon pairs that hydrogen translated, verse pairs without held-out chapters, glossary pairs,
+and optional CPO triples. A label is approved when hydrogen and neon-high both find no major
+or critical error in the MQM check. A failed label gets one repair, then a second check.
+Each row has `label_source: llm_judge_approved`, `approved_by`, the compact verdicts and a hash
+of the approved text. `training/label_approval.py` checks this strictly. `train_gemma4.py`
+(`--require-approved`, `--approval-records`), `train_gemma4_cpo.py` and
+`tools/merge_corrections.py` use it. The mix is in
+[`configs/sft_v3_mix.json`](../../training/configs/sft_v3_mix.json). Counts and cost:
+[`sft_v3_corpus_20261216.md`](../evaluation/eval_v2/sft_v3_corpus_20261216.md).
+
 ## TranslateGemma QLoRA (historical, `train_gemma.py`)
 
 Flags `--bible-data`, `--glossary-data`, `--sermon-data`, `--lora-r`, `--lora-alpha`,

@@ -54,6 +54,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 log = logging.getLogger("train_gemma4_cpo")
 
 
+def _validate_llm_triple(row: dict) -> None:
+    """A judge-approved triple needs a two-judge approval of the chosen text (see label_approval.py)."""
+    root = str(Path(__file__).resolve().parent.parent)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from training import label_approval as la
+
+    la.validate_row(row, text_key="chosen")
+
+
 def load_triples(path: Path) -> list[dict]:
     rows: list[dict] = []
     with path.open(encoding="utf-8") as f:
@@ -63,6 +73,8 @@ def load_triples(path: Path) -> list[dict]:
                 row = json.loads(line)
                 if row.get("approved_for_training") is False or row.get("review_status") == "unapproved":
                     raise ValueError("Unapproved preference candidates cannot be used for CPO training")
+                if row.get("label_source") == "llm_judge_approved":
+                    _validate_llm_triple(row)
                 rows.append(row)
     return rows
 
