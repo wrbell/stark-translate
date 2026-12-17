@@ -61,7 +61,9 @@ def merge_adapter_to_bf16(base_model_id: str, adapter_dir: Path, output_dir: Pat
     base = AutoModelForCausalLM.from_pretrained(
         base_model_id,
         dtype=torch.bfloat16,
-        device_map="auto",
+        # Merge on the CPU. "auto" offloads E4B (bf16 plus PLE does not fit 16 GB), and
+        # save_pretrained then refuses the tied lm_head / embed_tokens pair.
+        device_map="cpu",
     )
     log.info("base loaded in %.1fs", time.perf_counter() - t0)
 
