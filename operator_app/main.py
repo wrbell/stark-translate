@@ -113,7 +113,7 @@ class StartRequest(BaseModel):
     lang: str = Field(default="en", pattern="^(en|es)$")
     profile: str = Field(
         default_factory=lambda: os.environ.get("STARK_PROFILE", "standard"),
-        pattern="^(standard|lite-cpu|lite-cuda-8gb|lite-cpu-quality)$",
+        pattern="^(nano|nano-quality|mini|standard|heavy|lite-cpu|lite-cuda-8gb|lite-cpu-quality)$",
     )
     record_audio: bool = True
     stt_backend: str = Field(default="auto", pattern="^(auto|mlx|parakeet-mlx|faster-whisper|hf|parakeet-nemo)$")
@@ -153,11 +153,15 @@ def api_capabilities(request: Request) -> dict:
     from settings import settings
 
     try:
-        from stark_translate.profiles import PROFILE_NAMES
+        from stark_translate.profiles import PROFILE_NAMES, canonical_profile_name
 
         profiles = list(PROFILE_NAMES)
     except ImportError:
         profiles = ["standard"]
+
+        def canonical_profile_name(name: str) -> str:
+            return name
+
     host = request.url.hostname or "localhost"
     if ":" in host:
         host = "[" + host + "]"
@@ -174,7 +178,7 @@ def api_capabilities(request: Request) -> dict:
 
     caps = {
         "profiles": profiles,
-        "default_profile": os.environ.get("STARK_PROFILE", "standard"),
+        "default_profile": canonical_profile_name(os.environ.get("STARK_PROFILE", "standard")),
         "preflight_required": True,
         "audio_tests": True,
         "audio_tests_require_idle": True,
@@ -197,12 +201,16 @@ def _resolve_session_config(cfg):
     try:
         from stark_translate.profiles import session_overrides
     except ImportError:
-        if cfg.profile != "standard":
+        if cfg.profile not in ("standard", "heavy"):
             raise HTTPException(
                 status_code=422,
                 detail={"code": "profile_unavailable", "message": "Install the selected runtime profile"},
             ) from None
         return {}
+    from stark_translate.profiles import announce_profile, canonical_profile_name
+
+    announce_profile(cfg.profile)
+    cfg.profile = canonical_profile_name(cfg.profile)
     try:
         values = session_overrides(cfg.profile, cfg.backend)
     except ValueError as exc:

@@ -12,7 +12,7 @@ import pytest
 
 from operator_app import cli
 from operator_app.launchd import manage_launchd
-from stark_translate.profiles import PROFILE_NAMES
+from stark_translate.profiles import PROFILE_NAMES, canonical_profile_name
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,7 +104,7 @@ def test_lite_alias_render_preserves_its_effective_default(tmp_path, monkeypatch
     assert cli.lite_main(["launchd", "render", "--project-root", str(tmp_path)]) == 0
     config = plistlib.loads(capsys.readouterr().out.encode())
     args = config["ProgramArguments"]
-    assert args[args.index("--profile") + 1] == (environment_profile or "lite-cpu")
+    assert args[args.index("--profile") + 1] == canonical_profile_name(environment_profile or "lite-cpu")
 
 
 def test_invalid_environment_profile_cannot_write_plist(tmp_path, monkeypatch):

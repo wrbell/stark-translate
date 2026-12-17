@@ -54,7 +54,7 @@ the `first_stream` stage; legacy `e2e_latency_ms` is archived processing time. D
 | Previews | `MarianCT2Engine` int8 on CPU (adapter dir or managed cache); `MarianHFEngine` fallback |
 | Finals | `MLXGemmaEngine` `mlx-community/gemma-4-e4b-it-OptiQ-4bit`; E2B via `--gemma4-size e2b` |
 | VAD / TTS | Packaged Silero 6.2.1 (`tools/vad_runtime.py`, ONNX opt-in) / Piper, off by default |
-| Profile | `standard`; `lite-cpu`, `lite-cpu-quality`, `lite-cuda-8gb` via `--profile` or `STARK_PROFILE` |
+| Profile | Tier ladder `nano` (`nano-quality`), `mini`, `standard`, `heavy` via `--profile` or `STARK_PROFILE`; old `lite-*` names are aliases; `heavy` runs the standard stack; `doctor` suggests the highest tier that fits the hardware ([`docs/lite_profiles.md`](../lite_profiles.md)) |
 
 `--mts` is rejected before any model loads; `STARK_EXPERIMENT_*` controls are opt-in research arms.
 

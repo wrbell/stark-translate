@@ -33,7 +33,9 @@ for _index, _argument in enumerate(sys.argv[1:], 1):
         os.environ["STARK_PROFILE"] = sys.argv[_index + 1]
     elif _argument.startswith("--profile="):
         os.environ["STARK_PROFILE"] = _argument.split("=", 1)[1]
-_LITE_IMPORTS = os.environ.get("STARK_PROFILE", "standard").startswith("lite-")
+from stark_translate.profiles import is_lite_name as _is_lite_name
+
+_LITE_IMPORTS = _is_lite_name(os.environ.get("STARK_PROFILE", "standard"))
 
 os.environ["NUMBA_THREADING_LAYER"] = "workqueue"  # Prevent numba from loading its own libomp (conflicts with torch's)
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"  # Safety net for any remaining libomp duplicates
@@ -1227,7 +1229,7 @@ def load_whisper(backend="mlx"):
         from stark_translate.profiles import resolve_profile_model
 
         auto_model = (
-            settings.profile == "standard"
+            settings.profile in ("standard", "heavy")
             and requested == "large-v3-turbo"
             and "whisper_cuda_model" not in settings.stt.model_fields_set
         )
@@ -1239,7 +1241,7 @@ def load_whisper(backend="mlx"):
             if auto_model
             else (
                 resolve_profile_model(requested)
-                if settings.profile != "standard"
+                if settings.profile not in ("standard", "heavy")
                 else resolve_model_path(requested, local_only=settings.stt.local_files_only)
             )
         )

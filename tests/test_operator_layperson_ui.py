@@ -385,7 +385,7 @@ await h.setStatus({state: 'starting', session_id: 's1', started_at: '2026-09-09T
   readiness: {phase: 'loading', ready: false, reason: 'weights still loading', updated_at: 1, age_s: 2, stale: false},
   health: realHealth({phase: 'loading', input_seen: false, input_age_s: null, caption_age_s: null, clients: 0,
     queues: {audio: 0, capture_handoff: 0, finals: 2, stream_tokens: 0}}),
-  effective_profile: {name: 'lite-cpu'}, work: {kind: 'live session', id: 's1'}, outcome: null});
+  effective_profile: {name: 'nano'}, work: {kind: 'live session', id: 's1'}, outcome: null});
 assert(h.text('pipeline-readiness').includes('loading language models'), h.text('pipeline-readiness'));
 assert(h.text('pipeline-readiness').includes('weights still loading'));
 const health = h.el('health-list').children.map(li => li.textContent);
@@ -394,20 +394,20 @@ assert(health.includes('No captions yet'), health);
 assert(health.includes('Displays connected: 0'));
 assert(health.includes('Backlog: 2'));
 assert(health.includes('Recording audio'));
-assert(h.text('live-language').includes('profile: Lite — no graphics card'), h.text('live-language'));
+assert(h.text('live-language').includes('profile: Nano — no graphics card'), h.text('live-language'));
 assert(h.text('live-elapsed').startsWith('Running for'));
 assert.strictEqual(h.el('start-btn').disabled, true);
 // Legacy field shapes from older servers still render without inventing anything.
 await h.setStatus({state: 'running', session_id: 's1', started_at: '2026-09-09T10:00:00', config: {lang: 'en'},
   readiness: {phase: 'listening', ready: true, reason: null, age_s: 9, stale: true},
   health: {input_age_s: 1.5, clients: 2, errors: 3, recording: true, persistence: {ok: false, reason: 'disk full'}},
-  effective_profile: 'lite-cuda-8gb'});
+  effective_profile: 'mini'});
 assert(h.text('pipeline-readiness').startsWith('The caption process has not reported'), h.text('pipeline-readiness'));
 const bad = h.el('health-list').children.filter(li => li.className === 'bad').map(li => li.textContent);
 assert(bad.some(t => t.startsWith('Saving problems: disk full')), bad);
 assert(bad.includes('Errors: 3'));
 assert(h.el('health-list').children.map(li => li.textContent).includes('Recording audio'));
-assert(h.text('live-language').includes('profile: Lite — 8 GB NVIDIA graphics card'));
+assert(h.text('live-language').includes('profile: Mini — 8 GB NVIDIA graphics card'));
 // Busy work while idle blocks Start with an explanation.
 await h.setStatus({state: 'idle', outcome: 'completed', work: {kind: 'summary', id: 'b1'}});
 assert.strictEqual(h.el('start-btn').disabled, true);
@@ -428,9 +428,9 @@ assert.strictEqual(h.el('pipeline-readiness').hidden, true);
 assert.strictEqual(h.text('live-language'), 'English speaker → Spanish captions');
 assert.strictEqual(h.text('live-elapsed'), '');
 // Capabilities embedded in the status snapshot are honoured too, including the legacy "full" id.
-await h.setStatus({state: 'idle', capabilities: {profiles: [{id: 'full'}, {id: 'lite-cuda-8gb', available: false}, {id: 'turbo'}]}});
+await h.setStatus({state: 'idle', capabilities: {profiles: [{id: 'full'}, {id: 'mini', available: false}, {id: 'turbo'}]}});
 assert.strictEqual(h.el('profile-field').hidden, false);
-assert.deepStrictEqual(h.el('profile-select').options.map(o => o.value), ['', 'standard', 'lite-cuda-8gb', 'turbo']);
+assert.deepStrictEqual(h.el('profile-select').options.map(o => o.value), ['', 'standard', 'mini', 'turbo']);
 assert.strictEqual(h.el('profile-select').options[2].disabled, true);
 """)
 
@@ -442,54 +442,54 @@ const lastPreflightProfile = h => {
   return new URLSearchParams(url.split('?')[1] || '').get('profile');
 };
 // A Lite launcher (STARK_PROFILE) advertises its default; with no explicit choice the page follows it.
-const lite = createHarness({capabilities: realCapabilities({default_profile: 'lite-cpu'})});
+const lite = createHarness({capabilities: realCapabilities({default_profile: 'nano'})});
 await lite.start();
 assert.strictEqual(lite.el('profile-field').hidden, false);
 assert.strictEqual(lite.el('profile-select').value, '');
-assert.strictEqual(lite.el('profile-select').options[0].textContent, 'Server default: Lite — no graphics card');
-assert.deepStrictEqual(lite.el('profile-select').options.map(o => o.value), ['', 'standard', 'lite-cpu', 'lite-cpu-quality', 'lite-cuda-8gb']);
-assert.strictEqual(lite.app.effectiveProfile, 'lite-cpu');
-assert.strictEqual(lite.app.readForm().profile, 'lite-cpu');
+assert.strictEqual(lite.el('profile-select').options[0].textContent, 'Server default: Nano — no graphics card');
+assert.deepStrictEqual(lite.el('profile-select').options.map(o => o.value), ['', 'standard', 'nano', 'nano-quality', 'mini']);
+assert.strictEqual(lite.app.effectiveProfile, 'nano');
+assert.strictEqual(lite.app.readForm().profile, 'nano');
 assert(lite.text('profile-hint').includes("Following the operator service's default"), lite.text('profile-hint'));
-assert.strictEqual(lastPreflightProfile(lite), 'lite-cpu'); // readiness is re-checked for the advertised default
+assert.strictEqual(lastPreflightProfile(lite), 'nano'); // readiness is re-checked for the advertised default
 // A legacy persisted "full" means standard; an explicit persisted choice wins while the server offers it.
-const legacy = createHarness({storage: [['stark-operator-profile', 'full']], capabilities: realCapabilities({default_profile: 'lite-cpu'})});
+const legacy = createHarness({storage: [['stark-operator-profile', 'full']], capabilities: realCapabilities({default_profile: 'nano'})});
 await legacy.start();
 assert.strictEqual(legacy.el('profile-select').value, 'standard');
 assert.strictEqual(legacy.app.readForm().profile, 'standard');
 // A persisted choice the server no longer offers falls back to the default.
-const gone = createHarness({storage: [['stark-operator-profile', 'lite-cuda-8gb']],
-  capabilities: realCapabilities({profiles: ['standard', 'lite-cpu'], default_profile: 'lite-cpu'})});
+const gone = createHarness({storage: [['stark-operator-profile', 'mini']],
+  capabilities: realCapabilities({profiles: ['standard', 'nano'], default_profile: 'nano'})});
 await gone.start();
 assert.strictEqual(gone.el('profile-select').value, '');
-assert.strictEqual(gone.app.effectiveProfile, 'lite-cpu');
+assert.strictEqual(gone.app.effectiveProfile, 'nano');
 // Choosing a profile persists it and re-checks readiness for exactly that profile.
 const h = createHarness({capabilities: realCapabilities()});
 await h.start();
 assert.strictEqual(h.app.effectiveProfile, 'standard');
 assert.strictEqual(lastPreflightProfile(h), 'standard');
-h.el('profile-select').value = 'lite-cpu-quality';
+h.el('profile-select').value = 'nano-quality';
 await h.el('profile-select').fire('change'); await settle();
-assert.strictEqual(h.storage.get('stark-operator-profile'), 'lite-cpu-quality');
-assert.strictEqual(h.app.readForm().profile, 'lite-cpu-quality');
-assert.strictEqual(lastPreflightProfile(h), 'lite-cpu-quality');
+assert.strictEqual(h.storage.get('stark-operator-profile'), 'nano-quality');
+assert.strictEqual(h.app.readForm().profile, 'nano-quality');
+assert.strictEqual(lastPreflightProfile(h), 'nano-quality');
 assert(h.text('profile-hint').includes('Adds a slower processor-only model'), h.text('profile-hint'));
 const reloaded = createHarness({storage: [...h.storage], capabilities: realCapabilities()});
 await reloaded.start();
-assert.strictEqual(reloaded.app.readForm().profile, 'lite-cpu-quality');
+assert.strictEqual(reloaded.app.readForm().profile, 'nano-quality');
 // The preflight reply names the profile and backend it checked, in plain words.
-h.state.preflight = preflightPayload({backend: 'cpu', profile: {name: 'lite-cpu-quality', backend: 'cpu'},
-  effective_profile: {profile: 'lite-cpu-quality', backend: 'cpu', lang: 'en'}});
+h.state.preflight = preflightPayload({backend: 'cpu', profile: {name: 'nano-quality', backend: 'cpu'},
+  effective_profile: {profile: 'nano-quality', backend: 'cpu', lang: 'en'}});
 await h.app.refreshPreflight(); await settle();
-assert(h.text('preflight-meta').includes('checked for Lite quality — no graphics card, slower final captions on processor only'), h.text('preflight-meta'));
+assert(h.text('preflight-meta').includes('checked for Nano quality — no graphics card, slower final captions on processor only'), h.text('preflight-meta'));
 // A running session shows its confirmed profile; the choice returns afterwards.
-await h.setStatus({state: 'running', session_id: 's1', config: {lang: 'en', profile: 'lite-cuda-8gb'}, effective_profile: {name: 'lite-cuda-8gb'}});
-assert.strictEqual(h.el('profile-select').value, 'lite-cuda-8gb');
+await h.setStatus({state: 'running', session_id: 's1', config: {lang: 'en', profile: 'mini'}, effective_profile: {name: 'mini'}});
+assert.strictEqual(h.el('profile-select').value, 'mini');
 assert.strictEqual(h.el('profile-select').disabled, true);
 assert(h.text('profile-hint').includes('running session'));
-assert(h.text('live-language').includes('profile: Lite — 8 GB NVIDIA graphics card'));
+assert(h.text('live-language').includes('profile: Mini — 8 GB NVIDIA graphics card'));
 await h.setStatus({state: 'idle', outcome: 'completed'});
-assert.strictEqual(h.el('profile-select').value, 'lite-cpu-quality');
+assert.strictEqual(h.el('profile-select').value, 'nano-quality');
 assert.strictEqual(h.el('profile-select').disabled, false);
 // Returning to the server default persists "follow the default", not a copy of it.
 h.el('profile-select').value = '';
@@ -515,7 +515,7 @@ await c('backend').fire('change');
 c('run_ab').checked = true;
 c('diarize').checked = true;
 assert.strictEqual(h.app.readForm().backend, 'mlx');
-h.el('profile-select').value = 'lite-cpu';
+h.el('profile-select').value = 'nano';
 await h.el('profile-select').fire('change'); await settle();
 assert.strictEqual(c('backend').value, 'auto');
 for (const name of ['backend', 'engine', 'run_ab', 'diarize']) assert.strictEqual(c(name).disabled, true, name);
@@ -523,27 +523,27 @@ assert.strictEqual(c('run_ab').checked, false);
 assert.strictEqual(c('diarize').checked, false);
 assert.strictEqual(h.el('lite-note').hidden, false);
 const body = h.app.readForm();
-assert.deepStrictEqual([body.profile, body.backend, body.run_ab, body.diarize], ['lite-cpu', 'auto', false, false]);
+assert.deepStrictEqual([body.profile, body.backend, body.run_ab, body.diarize], ['nano', 'auto', false, false]);
 // Back to standard: the technical settings are editable again.
 h.el('profile-select').value = 'standard';
 await h.el('profile-select').fire('change'); await settle();
 for (const name of ['backend', 'engine', 'run_ab', 'diarize']) assert.strictEqual(c(name).disabled, false, name);
 assert.strictEqual(h.el('lite-note').hidden, true);
 // A Lite server default locks them too, without any explicit choice.
-const lite = createHarness({capabilities: realCapabilities({default_profile: 'lite-cuda-8gb'})});
+const lite = createHarness({capabilities: realCapabilities({default_profile: 'mini'})});
 await lite.start();
 const lc = name => lite.el('config-form').elements.namedItem(name);
 assert.strictEqual(lc('backend').disabled, true);
 assert.strictEqual(lite.el('lite-note').hidden, false);
 // A running session shows the confirmed values; afterwards the profile rule applies again.
-await lite.setStatus({state: 'running', config: {lang: 'en', profile: 'lite-cuda-8gb', backend: 'cuda', engine: 'llamacpp'}});
+await lite.setStatus({state: 'running', config: {lang: 'en', profile: 'mini', backend: 'cuda', engine: 'llamacpp'}});
 assert.strictEqual(lc('backend').value, 'cuda');
 assert.strictEqual(lc('backend').disabled, true);
 await lite.setStatus({state: 'idle', outcome: 'completed'});
 assert.strictEqual(lc('backend').value, 'auto');
 assert.strictEqual(lc('backend').disabled, true);
 // The server's own conflict answers are explained.
-lite.route('POST', '/api/session/start', () => response({detail: 'Profile lite-cuda-8gb requires backend cuda, not mlx'}, 422));
+lite.route('POST', '/api/session/start', () => response({detail: 'Profile mini requires backend cuda, not mlx'}, 422));
 await lite.el('start-btn').click(); await settle();
 assert.strictEqual(lite.text('attention-title'), "The selected settings can't be used together");
 """)
@@ -1061,11 +1061,11 @@ assert.strictEqual(describeState({state: 'running', connection: 'stale'}).label,
 assert.strictEqual(describeState({state: 'idle', preflightOk: true}).tone, 'ok');
 assert.strictEqual(readinessSummary(null).tone, 'pending');
 assert.strictEqual(readinessSummary({checks: [{status: 'fail'}, {status: 'fail'}]}).text, '2 problems to fix before starting.');
-same(pickProfiles({profiles: ['turbo', 'lite-cpu', 'full']}).map(p => [p.id, p.lite]), [['turbo', true], ['lite-cpu', true], ['standard', false]]);
-assert.strictEqual(pickProfiles({profiles: ['lite-cpu']})[0].label, 'Lite — no graphics card');
+same(pickProfiles({profiles: ['turbo', 'nano', 'full']}).map(p => [p.id, p.lite]), [['turbo', true], ['nano', true], ['standard', false]]);
+assert.strictEqual(pickProfiles({profiles: ['nano']})[0].label, 'Nano — no graphics card');
 assert.strictEqual(normalizeProfileId('full'), 'standard');
 assert.strictEqual(isLiteProfile('standard'), false);
-assert.strictEqual(defaultProfileId({default_profile: 'lite-cpu'}, pickProfiles({profiles: ['standard', 'lite-cpu']})), 'lite-cpu');
+assert.strictEqual(defaultProfileId({default_profile: 'nano'}, pickProfiles({profiles: ['standard', 'nano']})), 'nano');
 assert.strictEqual(defaultProfileId({default_profile: 'nope'}, pickProfiles({profiles: ['standard']})), 'standard');
 assert.strictEqual(humanPhase('warming_up_gpu'), 'warming up gpu');
 assert.strictEqual(humanPhase('input_error'), 'microphone problem — no sound can be captured');

@@ -1,16 +1,51 @@
 # Stark Translate Lite
 
 Lite is the same pipeline, operator, displays and Review data format. The
-`stark-translate-lite` entry point defaults to `lite-cpu`, including on a Mac.
+`stark-translate-lite` entry point defaults to `nano`, including on a Mac.
 Choose another profile explicitly; hardware discovery never silently upgrades a
 CPU launch to Metal or an E2B launch to a larger HF model.
 
+Profiles form a tier ladder: `nano` (with the `nano-quality` variant), `mini`,
+`standard` and `heavy`. Three old names stay accepted as aliases in the CLI,
+`STARK_PROFILE`, config files and the operator page. An alias resolves to the same
+profile as its new name and prints a one-line deprecation note.
+
+| Old name | Tier |
+| --- | --- |
+| `lite-cpu` | `nano` |
+| `lite-cpu-quality` | `nano-quality` |
+| `lite-cuda-8gb` | `mini` |
+
 | Profile | STT (EN and ES) | Provisional / final translation | Initial admission floor |
 | --- | --- | --- | --- |
-| `lite-cpu` | multilingual Whisper small, CT2 INT8, CPU | CPU Marian INT8 / CPU Marian INT8 | 4 physical cores, 8 GiB RAM |
-| `lite-cpu-quality` | same small INT8 | CPU Marian / Gemma 4 E2B Q4_K_M via CPU llama.cpp | 4 physical cores, 16 GiB RAM |
-| `lite-cuda-8gb` | Whisper Turbo, CT2 INT8_FP16, CUDA | CPU Marian / Gemma 4 E2B Q4_K_M via CUDA llama.cpp | 4 physical cores, 16 GiB RAM, 8 GB NVIDIA VRAM, sm_75+ |
+| `nano` | multilingual Whisper small, CT2 INT8, CPU | CPU Marian INT8 / CPU Marian INT8 | 4 physical cores, 8 GiB RAM |
+| `nano-quality` | same small INT8 | CPU Marian / Gemma 4 E2B Q4_K_M via CPU llama.cpp | 4 physical cores, 16 GiB RAM |
+| `mini` | Whisper Turbo, CT2 INT8_FP16, CUDA | CPU Marian / Gemma 4 E2B Q4_K_M via CUDA llama.cpp | 4 physical cores, 16 GiB RAM, 8 GB NVIDIA VRAM, sm_75+ |
 | `standard` | existing platform selection | existing platform selection | existing standard checks |
+| `heavy` | the `standard` stack | the `standard` stack | Same as `standard`; no own stack yet |
+
+## Tier budgets and admission
+
+`doctor` and preflight detect the hardware (CPU only, CUDA VRAM through
+`nvidia-smi`, or Mac unified memory). They suggest the highest tier that fits.
+A request above the hardware gives a warning, not a failure. A `heavy` request on
+hardware that fits runs the standard stack and prints that heavy has no own stack
+yet. A heavy candidate (for example Gemma 4 12B QAT) replaces that only after it
+passes its Eval v2 gate.
+
+| Tier | Admitted hardware | Memory ceiling | Latency target |
+| --- | --- | --- | --- |
+| `nano` | CPU only, 4 physical cores | 8 GiB RAM | TBD |
+| `nano-quality` | CPU only, 4 physical cores | 16 GiB RAM | TBD |
+| `mini` | 8 GB CUDA (RTX 2070 class), sm_75+ | 8 GB VRAM, 16 GiB RAM | TBD |
+| `standard` | Mac M3 18 GB, or 12 GB-class CUDA | 16 GiB unified memory, or 12 GB VRAM | Sub-second final delivery (goal, not met) |
+| `heavy` | 16 GB or larger CUDA, or a Mac with 32 GiB or more | 16 GB VRAM, or 32 GiB unified memory | TBD |
+
+Source of each limit: the old profile floors in `stark_translate/profiles.py`
+(nano, mini) and the tested hardware named in the README (standard). The heavy
+limits and the 32 GiB Mac limit are planning values until a heavy stack exists.
+A card that reports 5 percent under its label (for example 15.6 GiB for a 16 GB
+card) still fits.
 
 These are product admission floors and evaluation targets, **not certified latency
 or memory guarantees**. Original RTX 2070 (8 GB, compute capability 7.5), native

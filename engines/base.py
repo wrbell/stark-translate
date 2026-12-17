@@ -1,10 +1,16 @@
 """Abstract base classes for STT and translation engines."""
 
+import os
 import zlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 import numpy as np
+
+
+def lite_profile_selected() -> bool:
+    """True when STARK_PROFILE names a lite tier (old or new name). Keep in step with profiles.is_lite_name."""
+    return os.environ.get("STARK_PROFILE", "standard") not in ("standard", "heavy", "full")
 
 
 def text_compression_ratio(text: str) -> float:

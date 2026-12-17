@@ -27,20 +27,24 @@
       label: "Standard (full models for this computer)",
       description: "Uses the models installed for this computer's standard setup.",
     },
-    "lite-cpu": {
-      label: "Lite — no graphics card",
+    nano: {
+      label: "Nano — no graphics card",
       description: "Small speech model and fast processor-only translation for every caption. Needs about 8 GB of memory.",
     },
-    "lite-cpu-quality": {
-      label: "Lite quality — no graphics card, slower final captions",
+    "nano-quality": {
+      label: "Nano quality — no graphics card, slower final captions",
       description: "Adds a slower processor-only model that improves the final translation. Needs about 16 GB of memory.",
     },
-    "lite-cuda-8gb": {
-      label: "Lite — 8 GB NVIDIA graphics card",
+    mini: {
+      label: "Mini — 8 GB NVIDIA graphics card",
       description: "For an 8 GB NVIDIA card (original RTX 2070 class). Readiness checks the card; this hardware has not been certified yet.",
     },
+    heavy: {
+      label: "Heavy — 16 GB or larger NVIDIA card, or a high-memory Mac",
+      description: "Runs the standard models for now; heavy has no models of its own yet. Readiness checks the hardware.",
+    },
   };
-  const LEGACY_PROFILE_IDS = {full: "standard"};
+  const LEGACY_PROFILE_IDS = {full: "standard", "lite-cpu": "nano", "lite-cpu-quality": "nano-quality", "lite-cuda-8gb": "mini"};
   const LANG_TEXT = {en: "English speaker → Spanish captions", es: "Spanish speaker → English captions"};
   const CHECK_TEXT = {
     GPU: {title: "Computer hardware", pass: "Graphics acceleration is available on this computer.", warn: "No graphics acceleration was found. Captions will work but arrive more slowly."},
@@ -272,7 +276,7 @@
 
   function isLiteProfile(id) {
     const key = normalizeProfileId(id);
-    return !!key && key !== "standard";
+    return !!key && key !== "standard" && key !== "heavy";
   }
 
   function profileLabel(id) {

@@ -247,10 +247,21 @@ def main(argv: list[str] | None = None) -> int:
     p_ver = sub.add_parser("version", help="Print installed version")
     p_ver.set_defaults(func=cmd_version)
 
-    from stark_translate.profiles import PROFILE_NAMES
+    from stark_translate.profiles import ACCEPTED_PROFILE_NAMES, PROFILE_NAMES
 
     for command in (p_op, p_setup, p_doctor, p_service):
-        command.add_argument("--profile", choices=PROFILE_NAMES, default=os.environ.get("STARK_PROFILE", "standard"))
+        command.add_argument(
+            "--profile",
+            choices=ACCEPTED_PROFILE_NAMES,
+            metavar="TIER",
+            default=os.environ.get("STARK_PROFILE", "standard"),
+            help=(
+                "Tier by hardware: nano (CPU only), nano-quality, mini (8 GB CUDA), standard "
+                "(Mac M3 18 GB or 12 GB CUDA), heavy (16 GB+ CUDA or a high-memory Mac; runs the "
+                "standard stack for now). Old names lite-cpu, lite-cpu-quality and lite-cuda-8gb "
+                "still work. Choices: " + ", ".join(PROFILE_NAMES)
+            ),
+        )
     p_setup.add_argument("--offline", action="store_true", help="Use only verified prepared cache; never download")
     p_setup.add_argument("--build-native", action="store_true", help="Build pinned llama.cpp sm_75 on Linux CUDA")
     p_setup.add_argument("--converter-python", help="Separate interpreter with lite-build extra for Marian CT2 setup")
@@ -259,6 +270,10 @@ def main(argv: list[str] | None = None) -> int:
     # A double-click launcher runs the bare command. Start the operator UI then.
     args = parser.parse_args(argv or ["operator"])
     if hasattr(args, "profile"):
+        from stark_translate.profiles import announce_profile, canonical_profile_name
+
+        announce_profile(args.profile)
+        args.profile = canonical_profile_name(args.profile)
         os.environ["STARK_PROFILE"] = args.profile
     if getattr(args, "offline", False):
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -271,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def lite_main(argv: list[str] | None = None) -> int:
     """Same application, explicit CPU product default (including on a Mac)."""
-    os.environ.setdefault("STARK_PROFILE", "lite-cpu")
+    os.environ.setdefault("STARK_PROFILE", "nano")
     return main(argv)
 
 
