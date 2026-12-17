@@ -143,7 +143,7 @@ Durable rules for unattended Gemma 4 fine-tunes on the A2000 box. Keep every fil
   does not stop the queue. Status files and logs are in `/mnt/e/logs/gpu_queue/`.
   `nvidia-smi` shows no compute apps under WSL, so the runner also looks at process names
   and at GPU memory.
-- **Disk:** a run needs about 60 GB free during export. Check `df -h /mnt/e` and the
+- **Disk:** a run needs about 45 GB free during export (merged bf16, f16 GGUF and Q4 GGUF exist together). Check `df -h /mnt/e` and the
   worktrees every 3 hours; remove finished worktrees and `merged` directories.
 
 ## A6. CUDA inference on the training box

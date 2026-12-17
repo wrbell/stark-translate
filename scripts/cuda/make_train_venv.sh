@@ -28,8 +28,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 uv pip install --python "$VENV/bin/python" "torch==$TORCH_VERSION" --index-url "$TORCH_INDEX"
 uv pip install --python "$VENV/bin/python" \
     unsloth unsloth_zoo "trl>=0.29.1,<1.0" "peft>=0.20.0" bitsandbytes datasets accelerate \
-    "transformers>=5.5" sentencepiece protobuf safetensors huggingface-hub gguf numpy pyyaml
+    "transformers>=5.5" "torchao==0.14.1" sentencepiece protobuf safetensors huggingface-hub gguf numpy pyyaml
 
+# torchao 0.18 needs a newer torch than 2.9.1 (ScalingType import fails), so it is pinned to 0.14.1.
 # Import check on CPU only (no model, no CUDA call).
 CUDA_VISIBLE_DEVICES="" "$VENV/bin/python" -c "
 import torch, transformers, peft, trl, datasets, accelerate, gguf

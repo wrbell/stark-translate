@@ -29,7 +29,7 @@
 #   EVAL_PY      scoring python (evals.run)              [/mnt/e/venvs/stark-eval/bin/python]
 #   GEN_PY       python for evals.gen_mt                 [$STARK_DEV_VENV/bin/python]
 #   LLAMA_DIR    llama.cpp v1.2.0 tree                   [/mnt/e/build/llama.cpp-v1.2.0]
-#   MIN_FREE_GB  least free disk on E:                   [60]
+#   MIN_FREE_GB  least free disk on E:                   [45]
 #   SKIP_GPU_CHECK=1  skip the "no other GPU process" check (the queue runner already did it)
 #   EPOCHS, LR, LORA_R, LORA_ALPHA, PDBS, GRAD_ACCUM, MAX_SEQ   training settings (defaults below)
 #
@@ -73,7 +73,7 @@ TRAIN_PY="${TRAIN_PY:-/mnt/e/venvs/stark-train312/bin/python}"
 EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
 GEN_PY="${GEN_PY:-${STARK_DEV_VENV:-/mnt/e/venvs/stark-dev312}/bin/python}"
 LLAMA_DIR="${LLAMA_DIR:-/mnt/e/build/llama.cpp-v1.2.0}"
-MIN_FREE_GB="${MIN_FREE_GB:-60}"
+MIN_FREE_GB="${MIN_FREE_GB:-45}"
 JUDGE_ARGS="${JUDGE_ARGS:-}"
 # QLoRA settings that fit 16 GB: the repo recipe (docs/agents/training.md, run_gemma4_e4b_domain_sft.sh).
 EPOCHS="${EPOCHS:-2}"; LR="${LR:-2e-4}"; LORA_R="${LORA_R:-8}"; LORA_ALPHA="${LORA_ALPHA:-8}"
