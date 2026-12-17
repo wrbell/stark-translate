@@ -67,3 +67,11 @@ Peak VRAM is the device peak sampled with nvidia-smi during the whole run.
 
 Next: a live replay of Cohere 2.0 in the CUDA pipeline (final latency p95 with
 VAD chunking, not isolated clips), and per-tier budgets for the gate.
+
+## Correction 2026-12-17 (evening)
+
+The peak VRAM column is the peak of the whole run. For Cohere 2.0 and Cohere Nano
+that includes the batch-8 quality pass. W16 CT2 decodes one clip per call in
+both passes. The column therefore does not show the batch-1 footprint, and the
+"about 5× the VRAM" reading above compares unlike runs. The batch-1 VRAM was not
+measured in this run; the latency and WER numbers are not affected.
