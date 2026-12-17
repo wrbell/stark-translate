@@ -55,8 +55,12 @@ For each run, the runner writes these files to the output directory:
 
 The VRAM figure is the whole-GPU peak from `nvidia-smi`, with the use before the load as `baseline_mib`. Run with no other GPU job, or the figure includes that job.
 
-Use `--batch-size 1` when you need clean latency per clip. A larger batch gives
-the batch time divided by the batch size.
+Quality (WER, term recall) may use a batch (`--batch-size`). Latency is a separate pass, the same for every
+candidate and the control: batch size 1, one clip at a time, after a warm-up, on a seeded sample of
+`--latency-n` clips (default 100). The summary holds it as `latency_b1` (p50, p95, RTF) with the decoding
+settings in `decoding` (beam, batch sizes). The per-clip time of the batched pass is `batch_latency_ms`
+(batch time / batch size): do not compare it between candidates. The default `STRIDE` is 1 (the full dev
+set). A larger `STRIDE` is a smoke run and the summary then holds a `stride_warning`.
 
 Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 

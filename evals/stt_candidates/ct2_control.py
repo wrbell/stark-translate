@@ -18,6 +18,9 @@ DEFAULT_PATHS = (
 )
 
 
+BEAM = 5  # the faster-whisper default, written out so the report can record it
+
+
 def find_w16() -> str:
     env = os.environ.get("STARK_W16_CT2")
     for cand in ([env] if env else []) + list(DEFAULT_PATHS):
@@ -51,9 +54,14 @@ class W16Control(SttCandidate):
         d["model_path"] = self.path
         return d
 
+    def decoding(self) -> dict:
+        return {"beam": BEAM, "condition_on_previous_text": False, "clips_per_call": 1}
+
     def _transcribe(self, paths, lang):
         texts = []
         for p in paths:
-            segs, _ = self.model.transcribe(load_audio_16k(p), language=lang, condition_on_previous_text=False)
+            segs, _ = self.model.transcribe(
+                load_audio_16k(p), language=lang, beam_size=BEAM, condition_on_previous_text=False
+            )
             texts.append(" ".join(s.text.strip() for s in segs).strip())
         return texts, [None] * len(paths)
