@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Generate sermon en-es dev v2 outputs and full term outputs for each MT arm, then score them.
+# GPU job: the orchestrator runs it through gpu_queue.sh, with no other GPU job active. Not run on hardware yet.
+#
+# For each arm, one llama-server at a time (stopped by PID before the next arm), greedy, one request at a time:
+#   $OUT/<arm>/sermon_en_es.jsonl   $EN_ES_DEV (default dev_v2.jsonl: 866 segments, 25 sermons)
+#   $OUT/<arm>/terms_full.jsonl     every non-test item of $TERMS (the test split is never read)
+# Then, with every server stopped:
+#   python -m evals.rebaseline score   mean over references; one metric model in memory at a time
+#   python -m evals.terms              term report per arm against the control (--subset full, no neural metric)
+# Scripture and es-en are not generated: they have no dev v2.
+#
+# Arms (ARMS, space separated; the control must be one of them):
+#   control_e4b_q4km_b9022  models/gemma-4-e4b-it-q4km.gguf, llama.cpp b9022 (the production control)
+#   riva4b_q4km_us          Riva-Translate-4B Q4_K_M, Latin American tag, llama.cpp v1.2.0
+#   riva4b_q8_0_es          Riva-Translate-4B Q8_0, card Spanish tag, llama.cpp v1.2.0
+#   e4b_sft_v3, e2b_sft_v3  merged SFT v3 GGUFs in /mnt/e/data/sft_runs/20261217_*  (trained on sft_v3_dev2b)
+#   e4b_q4km_v120, e2b_q4km_v120  stock Q4_K_M on v1.2.0: the controls of overnight_sft_chain.sh (not in the default)
+#
+# Usage:  scripts/cuda/gen_dev_v2_and_terms.sh
+#         DRY=1 scripts/cuda/gen_dev_v2_and_terms.sh          # print the plan, write nothing
+#         ARMS="control_e4b_q4km_b9022 e4b_q4km_v120 e2b_q4km_v120" OUT=... scripts/cuda/gen_dev_v2_and_terms.sh
+# Settings: STARK_EVAL_DATA, OUT (new dir; the script refuses an existing arm dir), EN_ES_DEV, TERMS, CONTROL,
+#   METRICS, SCORE=0 (generate only), LIMIT (quick test, do not score), PORT, LLAMA_B9022, LLAMA_V120, EVAL_PY, GEN_PY.
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT" || exit 2
+[ -f /mnt/e/code/stark-env.sh ] && source /mnt/e/code/stark-env.sh
+
+DATA="${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}"
+OUT="${OUT:-$DATA/runs/dev_v2_${RUN_DATE:-$(date +%Y%m%d)}}"
+EN_ES_DEV="${EN_ES_DEV:-dev_v2.jsonl}"
+TERMS="${TERMS:-$DATA/terms/terms_v1.1.jsonl}"
+CONTROL="${CONTROL:-control_e4b_q4km_b9022}"
+ARMS="${ARMS:-control_e4b_q4km_b9022 riva4b_q4km_us riva4b_q8_0_es e4b_sft_v3 e2b_sft_v3}"
+METRICS="${METRICS:-chrf comet22 xcomet-xl metricx-xl-ref metricx-xl-qe cometkiwi}"
+PORT="${PORT:-8094}"
+DRY="${DRY:-0}"; SCORE="${SCORE:-1}"
+LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
+LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
+EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
+GEN_PY="${GEN_PY:-${STARK_DEV_VENV:-/mnt/e/venvs/stark-dev312}/bin/python}"
+M=/mnt/e/code/stark-translate/models; R=/mnt/e/models/riva-translate-4b-v2; S=/mnt/e/data/sft_runs
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" HF_HUB_OFFLINE=1   # pinned snapshots only
+
+die() { echo "$*" >&2; exit 2; }
+run() { if [ "$DRY" = 1 ]; then printf '    $'; printf ' %q' "$@"; printf '\n'; else "$@"; fi; }
+
+# arm_cfg <arm>: set KIND (gen = evals.gen_mt, riva = riva_translate), MODEL, SERVER, VARIANT.
+arm_cfg() {
+    KIND=gen; SERVER="$LLAMA_V120"; VARIANT=""
+    case "$1" in
+        control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
+        e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
+        e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;
+        riva4b_q4km_us) KIND=riva; VARIANT=us; MODEL=$R/riva-translate-4b-v2-Q4_K_M.gguf ;;
+        riva4b_q8_0_es) KIND=riva; VARIANT=es; MODEL=$R/riva-translate-4b-v2-Q8_0.gguf ;;
+        e4b_sft_v3) MODEL=$S/20261217_e4b_sft_v3/model-q4_k_m.gguf ;;
+        e2b_sft_v3) MODEL=$S/20261217_e2b_sft_v3/model-q4_k_m.gguf ;;
+        *) return 1 ;;
+    esac
+}
+
+# Preflight: every check runs before any GPU work.
+[ "$SCORE" = 1 ] && case " $ARMS " in *" $CONTROL "*) ;; *) die "the control $CONTROL must be one of ARMS (or set SCORE=0)" ;; esac
+for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS"; do [ -e "$f" ] || die "missing $f"; done
+for arm in $ARMS; do
+    arm_cfg "$arm" || die "unknown arm $arm"
+    [ -e "$OUT/$arm" ] && die "refusing to overwrite: $OUT/$arm exists; set OUT to a new dir"
+    [ "$DRY" = 1 ] && continue
+    for f in "$MODEL" "$SERVER"; do [ -e "$f" ] || die "missing $f (arm $arm)"; done
+done
+[ "$DRY" = 1 ] || for f in "$EVAL_PY" "$GEN_PY"; do [ -e "$f" ] || die "missing $f"; done
+[ "$DRY" = 1 ] || [ -z "$(pgrep -f llama-server)" ] || die "a llama-server is running"
+echo "run root $OUT; dev set $EN_ES_DEV; terms $TERMS; arms: $ARMS"
+[ "$DRY" = 1 ] || mkdir -p "$OUT"
+
+status=0
+for arm in $ARMS; do
+    arm_cfg "$arm"; d="$OUT/$arm"
+    echo "=== $arm ($(date +%H:%M:%S))"
+    [ "$DRY" = 1 ] || mkdir -p "$d"
+    limit=(); [ -n "${LIMIT:-}" ] && limit=(--limit "$LIMIT")
+    sets=(--set "$DATA/mt_sermon_en_es/$EN_ES_DEV" --out "$d/sermon_en_es.jsonl" --set "$TERMS" --out "$d/terms_full.jsonl")
+    if [ "$KIND" = riva ]; then
+        cmd=("$EVAL_PY" -m evals.mt_candidates.riva_translate --es-variant "$VARIANT")
+    else
+        cmd=("$GEN_PY" -m evals.gen_mt)
+    fi
+    log="$d/gen.log"; [ "$DRY" = 1 ] && log=/dev/null
+    run env STARK_SERVER_LOG="$d/server.log" "${cmd[@]}" --serve --server-bin "$SERVER" --model "$MODEL" \
+        --port "$PORT" --label "$arm" "${limit[@]}" "${sets[@]}" 2>&1 | tee -a "$log"
+    [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL generation for $arm"; status=1; }
+    [ "$DRY" = 1 ] && continue
+    for _ in $(seq 30); do   # the server is stopped by PID in the generator; wait for the VRAM to fall
+        [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)" -lt 1500 ] && break
+        sleep 2
+    done
+    nvidia-smi --query-gpu=memory.used --format=csv,noheader
+done
+
+[ "$SCORE" = 1 ] || { echo "outputs: $OUT"; exit "$status"; }
+echo "=== scoring ($(date +%H:%M:%S)) mean over references"
+# shellcheck disable=SC2086
+run env STARK_MT_DEV_FILES="sermon_en_es=$EN_ES_DEV" "$EVAL_PY" -m evals.rebaseline score --root "$OUT" \
+    --control "$CONTROL" --device cuda --ref-agg mean --metrics $METRICS || { echo "FAIL scoring"; status=1; }
+[ "$DRY" = 1 ] || nvidia-smi --query-gpu=memory.used --format=csv,noheader   # must fall back before the next job
+for arm in $ARMS; do
+    [ "$arm" = "$CONTROL" ] && continue
+    run "$EVAL_PY" -m evals.terms --items "$TERMS" --system "$OUT/$arm/terms_full.jsonl" \
+        --control "$OUT/$CONTROL/terms_full.jsonl" --subset full --out "$OUT/$arm/terms_full_report.json" \
+        || { echo "FAIL term report for $arm"; status=1; }
+done
+echo "outputs: $OUT"
+exit "$status"

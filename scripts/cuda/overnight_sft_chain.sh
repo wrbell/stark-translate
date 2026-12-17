@@ -48,6 +48,11 @@ usage() { echo "usage: $0 <e4b_sft_v3|e2b_sft_v3|e4b_qat_sft_v3|e2b_qat_sft_v3> 
 HUB="${HF_HUB_CACHE:-/mnt/e/cache/hf/hub}"
 EVAL_DATA="${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}"
 RUNS_ROOT="$EVAL_DATA/runs/rebaseline_20261216"
+# Sermon en-es is screened on dev v2 (EN_ES_DEV) and the terms on the full non-test subset. Those controls come
+# from scripts/cuda/gen_dev_v2_and_terms.sh; scripture keeps the old controls.
+RUNS_V2="${RUNS_V2:-$EVAL_DATA/runs/dev_v2_20261217}"
+EN_ES_DEV="${EN_ES_DEV:-dev_v2.jsonl}"
+TERMS="${TERMS:-$EVAL_DATA/terms/terms_v1.1.jsonl}"
 # Pinned revisions (checked 2026-12-16).
 REV_E4B=4ecc2ba63bcac23ba4a767fc87025b1450f84c9c
 REV_E2B=4adf15748de9e1a0097b6274cee9c15836c41c37
@@ -198,7 +203,9 @@ s_preflight() {
     [ -f "$BASE_DIR/config.json" ] || die "base weights not in the HF cache: $BASE_DIR"
     local c
     for c in "$CONTROL" $EXTRA_CONTROL; do
-        [ -f "$RUNS_ROOT/$c/sermon_en_es.jsonl" ] || die "control arm missing: $RUNS_ROOT/$c"
+        [ -f "$RUNS_ROOT/$c/scripture.jsonl" ] || die "control arm missing: $RUNS_ROOT/$c"
+        [ -f "$RUNS_V2/$c/sermon_en_es.jsonl" ] && [ -f "$RUNS_V2/$c/terms_full.jsonl" ] \
+            || die "control has no dev v2 or full-term outputs: $RUNS_V2/$c (run scripts/cuda/gen_dev_v2_and_terms.sh)"
     done
     local free
     free="$(df -BG --output=avail /mnt/e | tail -1 | tr -dc 0-9)"
@@ -248,20 +255,22 @@ s_gen() {
     [ "$DRY" = 1 ] || mkdir -p "$RUN/gen"
     STARK_SERVER_LOG="$RUN/logs/llama-server.log" run env -C "$REPO" PYTHONPATH="$REPO" "$GEN_PY" -m evals.gen_mt \
         --serve --server-bin "$LLAMA_DIR/build/bin/llama-server" --model "$GGUF" --port "$PORT" --label "$ARM" \
-        --set "$EVAL_DATA/mt_sermon_en_es/dev.jsonl" --out "$RUN/gen/sermon_en_es.jsonl" \
+        --set "$EVAL_DATA/mt_sermon_en_es/$EN_ES_DEV" --out "$RUN/gen/sermon_en_es.jsonl" \
         --set "$EVAL_DATA/mt_scripture/dev.jsonl" --out "$RUN/gen/scripture.jsonl" \
-        --smoke-terms --set "$EVAL_DATA/terms/terms.jsonl" --out "$RUN/gen/terms_smoke.jsonl"
+        --set "$TERMS" --out "$RUN/gen/terms_full.jsonl"
     kill_servers
 }
 
 # screen_one <control> <set name> <data dir> <judges: yes|no> <terms: yes|no>
 screen_one() {
-    local ctrl="$1" set="$2" dir="$3" judges="$4" terms="$5" out args
+    local ctrl="$1" set="$2" dir="$3" judges="$4" terms="$5" out args devf=dev.jsonl root="$RUNS_ROOT"
+    [ "$set" = sermon_en_es ] && { devf="$EN_ES_DEV"; root="$RUNS_V2"; }
     out="$RUN/screen/${ctrl}__${set}"
     [ "$DRY" = 1 ] || mkdir -p "$out"
-    args=(--tier screen --task mt --device cuda --set "$EVAL_DATA/$dir/dev.jsonl"
-          --system "$RUN/gen/$set.jsonl" --control "$RUNS_ROOT/$ctrl/$set.jsonl" --out "$out")
-    [ "$terms" = yes ] && args+=(--terms-system "$RUN/gen/terms_smoke.jsonl" --terms-control "$RUNS_ROOT/$ctrl/terms_smoke.jsonl" --term-subset smoke)
+    args=(--tier screen --task mt --device cuda --set "$EVAL_DATA/$dir/$devf"
+          --system "$RUN/gen/$set.jsonl" --control "$root/$ctrl/$set.jsonl" --out "$out")
+    [ "$terms" = yes ] && args+=(--terms-system "$RUN/gen/terms_full.jsonl" --terms-control "$root/$ctrl/terms_full.jsonl"
+                                 --terms-items "$TERMS" --term-subset full)
     # JUDGE_ARGS holds several words. No judge alias is named here.
     if [ "$judges" = yes ]; then
         local ja=()
