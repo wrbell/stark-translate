@@ -157,9 +157,9 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
 def stt_summary_side(f):
     """Gate measurement from an STT screen `<tag>.summary.json`, or None when the file is missing.
 
-    peak_mem_mb is the VRAM delta (peak minus idle baseline, in MiB), as the MT side does. The
-    `latency_b1` block's vram is preferred when it has one: it covers the single-clip pass that
-    the latency number comes from. Otherwise the top-level vram (quality pass) is used.
+    peak_mem_mb is the top-level VRAM delta (peak minus the idle baseline before the model load, in
+    MiB), as the MT side does. The `latency_b1` vram is not used: its sampler starts after the load,
+    and it read a baseline of 0 on 4 of 5 runs of 2026-12-18 (Carbon review 14:58, finding 2).
     latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
     candidates" (its own note), so it is only the fallback.
     """
@@ -167,7 +167,7 @@ def stt_summary_side(f):
         return None
     d = json.loads(Path(f).read_text())
     b1 = d.get("latency_b1") or {}
-    vram = b1.get("vram") or d.get("vram") or {}
+    vram = d.get("vram") or {}
     lat = (b1.get("latency_ms") or {}).get("p95") or (d.get("quality_pass_batch_latency_ms") or {}).get("p95")
     vals = {"latency_p95_ms": lat, "peak_mem_mb": vram.get("delta_mib")}
     return {k: v for k, v in vals.items() if v is not None}

@@ -513,3 +513,14 @@ def test_disable_expandable_segments_stops_nemo_turning_them_on():
     nemo.disable_expandable_segments(dl, torch)
     dl.maybe_set_cuda_expandable_segments(enabled=True)
     assert calls == ["expandable_segments:False"]
+
+
+def test_nemo_cuda_graphs_off_by_default_on_cuda(monkeypatch):
+    monkeypatch.setattr(nemo, "disable_expandable_segments", lambda: None)
+    monkeypatch.setattr(nemo, "run_preprocessor_on_cpu", lambda m, d: None)
+    for device, opts, calls in (("cuda", {}, 1), ("cuda", {"cuda_graphs": True}, 0), ("cpu", {}, 0)):
+        c = nemo.Parakeet()
+        c.device, c.opts, c.model = device, opts, MagicMock()
+        c._after_restore()
+        assert c.model.disable_cuda_graphs.call_count == calls
+        assert c.describe()["cuda_graphs"] == bool(opts.get("cuda_graphs", False))

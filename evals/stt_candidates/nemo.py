@@ -91,6 +91,10 @@ class _NemoBase(SttCandidate):
             run_preprocessor_on_cpu(self.model.preprocessor, self.device)
         if self.device.startswith("cuda") and not self.opts.get("expandable_segments", False):
             disable_expandable_segments()  # option `expandable_segments` (default false)
+        if self.device.startswith("cuda") and not self.opts.get("cuda_graphs", False):
+            # option `cuda_graphs` (default false): parakeet-v3 hit "an illegal memory access" in the
+            # CUDA-graph TDT greedy decoder on WSL2 (GPU queue jobs 72 and 74, 2026-12-18)
+            getattr(self.model, "disable_cuda_graphs", lambda: None)()
         self._chunk_subsampling()
 
     def _chunk_subsampling(self) -> None:
@@ -121,6 +125,7 @@ class _NemoBase(SttCandidate):
         d["subsampling_chunking"] = self.opts.get("subsampling_chunking", 1)
         d["nemo_batch_size"] = self.opts.get("nemo_batch_size")
         d["expandable_segments"] = bool(self.opts.get("expandable_segments", False))
+        d["cuda_graphs"] = bool(self.opts.get("cuda_graphs", False))
         return d
 
 
