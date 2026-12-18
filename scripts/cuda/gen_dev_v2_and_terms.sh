@@ -61,11 +61,13 @@ die() { echo "$*" >&2; exit 2; }
 run() { if [ "$DRY" = 1 ]; then printf '    $'; printf ' %q' "$@"; printf '\n'; else "$@"; fi; }
 
 # arm_cfg <arm>: set KIND (gen = evals.gen_mt, riva = riva_translate), MODEL, SERVER, VARIANT,
-# PROMPT (base or glossary). An arm named <arm>_gloss is <arm> with PROMPT=glossary.
+# PROMPT (base or glossary). An arm named <arm>_gloss is <arm> with PROMPT=glossary. <arm>_gloss2 is the
+# same after the block moved before the instruction (the first E4B _gloss arms are void: prompt echo).
 arm_cfg() {
     KIND=gen; SERVER="$LLAMA_V120"; VARIANT=""; PROMPT=base
     case "$1" in
         *_gloss) PROMPT=glossary; arm_cfg "${1%_gloss}"; PROMPT=glossary; return ;;
+        *_gloss2) arm_cfg "${1%_gloss2}"; PROMPT=glossary; return ;;
         control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
         e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
         e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;

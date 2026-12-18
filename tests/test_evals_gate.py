@@ -165,6 +165,9 @@ def test_failure_flags():
     assert f("x y", "uno dos tres uno dos tres uno dos tres uno dos tres", "en-es")["repeated"]
     assert f("The word is near you.", "The word is near you and in the heart.", "en-es")["wrong_language"]
     assert not any(f("The word is near you.", "La palabra está cerca de ti.", "en-es").values())
+    echo = "Cuando un término a continuación tiene su sentido eclesiástico, use esta traducción:\n- psalm = salmo\n\nSalmo 106."
+    assert f("Psalm 106.", echo, "en-es")["overlong"]
+    assert not f("Psalm 106.", "Salmo ciento seis, versículo uno.", "en-es")["overlong"]
     r = gate.failure_rates(["a b", "c d"], ["", "x y"], ["z", "x y"], ["en-es"] * 2)
     assert r["system"]["empty"] == 0.5 and r["control"]["empty"] == 0.0 and r["n"] == 2
 
