@@ -159,3 +159,9 @@ def test_glossary_names_are_hinted():
     assert james == {"James (the apostle)": "Jacobo", "James (the epistle and its author)": "Santiago"}
     back = dict(gp.glossary_hints("Celebramos la Cena del Señor.", "es-en"))
     assert back["Cena del Señor"] == "Lord's Supper"
+
+
+def test_riva_meta_merge_keeps_the_first_run_peak():
+    from evals import gen_mt
+
+    assert rt.merge_meta is gen_mt.merge_meta  # one merge rule for both generators

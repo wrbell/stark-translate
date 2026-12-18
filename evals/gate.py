@@ -98,7 +98,8 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
             legacy.append(f"term class '{cls}' regressed")
     for name, s in _leaves(judge):
         if "win_rate" in s:
-            rows.append(row(f"judge pairwise: {name}", s["ci_low"], PAIRWISE_MARGIN, "lower"))
+            # one-sided 5 % bound (DESIGN); reports written before it have only the stricter two-sided ci_low
+            rows.append(row(f"judge pairwise: {name}", s.get("lower_1s", s["ci_low"]), PAIRWISE_MARGIN, "lower"))
         elif "upper" in (s.get("delta") or {}):
             rows.append(row(f"judge mqm: {name}", s["delta"]["upper"], MQM_MARGIN, "upper"))
     if monitors:

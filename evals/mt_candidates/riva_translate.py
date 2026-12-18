@@ -37,6 +37,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from evals import glossary_prompt
+from evals.gen_mt import merge_meta
 
 SERVER_FLAGS = ["-ngl", "999", "-c", "1024", "-np", "1", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
@@ -347,9 +348,7 @@ def main(argv=None):
         stop_server(proc)
     meta_path = Path(a.outs[0]).parent / "meta.json"
     old = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    old.setdefault("sets", {}).update(meta.pop("sets"))
-    old.update(meta)
-    meta_path.write_text(json.dumps(old, indent=2))
+    meta_path.write_text(json.dumps(merge_meta(old, meta), indent=2))  # a scripture run keeps the sermon peak
     return 0
 
 

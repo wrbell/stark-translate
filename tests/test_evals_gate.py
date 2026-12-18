@@ -58,6 +58,10 @@ def pw(low):
 def test_pairwise_edge_each_judge_separately(cal_ok):
     kw = {}
     assert verdict(judge=pw(0.45), **kw)["verdict"] != "fail"
+    one_sided = pw(0.40)
+    for s in one_sided["report"]["judges"].values():
+        s["lower_1s"] = 0.46  # the guardrail reads the one-sided bound when the report has it
+    assert verdict(judge=one_sided, **kw)["verdict"] != "fail"
     g = verdict(judge=pw(0.449), **kw)
     assert g["verdict"] == "fail" and "hydrogen" in g["reasons"][0]
 
