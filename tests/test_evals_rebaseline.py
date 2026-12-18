@@ -302,3 +302,10 @@ def test_load_term_results_refuses_a_stemmer_report(tmp_path):
         rebaseline.load_term_results(p)
     p.write_text(json.dumps({"gate": {"name": {"n": 3}}, "lemmatizer": "spacy:es_core_news_md"}))
     assert rebaseline.load_term_results(p) == {"name": {"n": 3}}
+
+
+def test_list_arms_skips_void_folders(tmp_path):
+    for name in ("arm_a", "arm_b_gloss.void_prompt_echo"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "meta.json").write_text("{}")
+    assert rebaseline.list_arms(tmp_path) == ["arm_a"]

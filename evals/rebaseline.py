@@ -48,7 +48,8 @@ def data_path(set_name, eval_root=None):
 
 
 def list_arms(root):
-    return sorted(p.name for p in Path(root).iterdir() if (p / "meta.json").exists())
+    """Arm folders with a meta.json. A folder renamed <arm>.void_<reason> (a harness defect) is not an arm."""
+    return sorted(p.name for p in Path(root).iterdir() if (p / "meta.json").exists() and ".void" not in p.name)
 
 
 def score_arms(root, control, device="cuda", build=None, eval_root=None, metrics=METRICS):

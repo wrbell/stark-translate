@@ -177,7 +177,7 @@ def run_pairwise(
 ) -> dict:
     per = {j: summarize(items, judge_items(j, items, complete=complete), resamples) for j in judges}
     for s in per.values():
-        s["guardrail_pass"] = s["ci_low"] >= GUARDRAIL_LOW
+        s["guardrail_pass"] = s["lower_1s"] >= GUARDRAIL_LOW  # one-sided alpha 0.05 (DESIGN)
         s["promotion"] = s["win_rate"] > 0.5
     codex = None
     if codex_fraction > 0:
@@ -302,7 +302,7 @@ def run_pairwise_split(
     bad = jc.uncalibrated(families, calibrated)
     if bad:
         reasons.append("judges without a passing calibration: " + ", ".join(bad))
-    guard = combined["ci_low"] >= GUARDRAIL_LOW and all(s["direction"] != "worse" for s in fam_sum.values())
+    guard = combined["lower_1s"] >= GUARDRAIL_LOW and all(s["direction"] != "worse" for s in fam_sum.values())
     verdict = "incomplete" if reasons else ("pass" if guard else "fail")
     return {
         "n": len(items),

@@ -208,6 +208,17 @@ def test_run_pairwise_gate_fields():
     assert bad["verdict"] == "fail" and not bad["promotion"]
 
 
+def test_run_pairwise_guardrail_reads_the_one_sided_bound(monkeypatch):
+    # 2.5th percentile below the margin, 5th percentile above it: DESIGN's one-sided alpha 0.05 passes.
+    edge = {"win_rate": 0.5, "ci_low": 0.44, "ci_high": 0.56, "lower_1s": 0.46, "wins": 1, "losses": 1}
+    monkeypatch.setattr(pw, "summarize", lambda *a, **k: dict(edge))
+    rep = pw.run_pairwise(pw_items(), ("hydrogen", "neon"), codex_fraction=0, complete=fake_pair("tie"))
+    assert rep["verdict"] == "pass"
+    monkeypatch.setattr(pw, "summarize", lambda *a, **k: dict(edge, lower_1s=0.449))
+    rep = pw.run_pairwise(pw_items(), ("hydrogen", "neon"), codex_fraction=0, complete=fake_pair("tie"))
+    assert rep["verdict"] == "fail"
+
+
 # ---------------------------------------------------------------- calibration
 def P(i, src, tgt):
     return cal.Pair(i, src, tgt)
