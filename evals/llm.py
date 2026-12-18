@@ -22,14 +22,16 @@ from typing import Any
 
 AGY_BIN = os.environ.get("STARK_LLM_JUDGE_AGY", "/home/wbell/.local/bin/agy")
 
-# alias -> (backend, model id)
+# alias -> (backend, model id). agy dropped the "4" from its Gemini ids on 2026-12-18 (the old ids are
+# refused); judge_calibration.check_judges asks for a new calibration when the id changes.
 ALIASES: dict[str, tuple[str, str]] = {
-    "hydrogen": ("agy", "Gemini 4 Hydrogen (Medium)"),
-    "hydrogen-low": ("agy", "Gemini 4 Hydrogen (Low)"),
-    "hydrogen-high": ("agy", "Gemini 4 Hydrogen (High)"),
-    "neon": ("agy", "Gemini 4 Neon (Medium)"),
-    "neon-low": ("agy", "Gemini 4 Neon (Low)"),
-    "neon-high": ("agy", "Gemini 4 Neon (High)"),
+    "hydrogen": ("agy", "Gemini Hydrogen (Medium)"),
+    "hydrogen-low": ("agy", "Gemini Hydrogen (Low)"),
+    "hydrogen-high": ("agy", "Gemini Hydrogen (High)"),
+    "neon": ("agy", "Gemini Neon (Medium)"),
+    "neon-low": ("agy", "Gemini Neon (Low)"),
+    "neon-high": ("agy", "Gemini Neon (High)"),
+    "neon-xhigh": ("agy", "Gemini Neon (XHigh)"),
     "codex": ("codex", ""),
     # codex ids are "<model>:<reasoning effort>"; the effort goes to `-c model_reasoning_effort`.
     "terra": ("codex", "gpt-6.1-terra:medium"),
