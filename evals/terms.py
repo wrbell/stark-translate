@@ -285,11 +285,17 @@ def hydrogen_judge(model: str = "hydrogen", batch_size: int = 20) -> JudgeFn:
     verdict is reused whatever batch the item is in, so an arm gets the same term score in every pair.
     """
 
+    from evals import judge_calibration, llm
+
+    if problems := judge_calibration.check_judges([model]):
+        raise RuntimeError(f"term judge {model!r} has no passing calibration: {'; '.join(problems)}")
+    model_id = llm.resolve_model(model)[1]  # stored verdicts are keyed on the model id, not the alias
+
     def judge(chunk: list[dict]) -> list[dict]:
         from evals.llm import batch_json, cache_dir
 
         store = cache_dir() / "term_items"
-        keys = [_item_key(model, it) for it in chunk]
+        keys = [_item_key(model_id, it) for it in chunk]
         got = {k: json.loads((store / f"{k}.json").read_text()) for k in keys if (store / f"{k}.json").exists()}
         miss = list({k: it for k, it in zip(keys, chunk, strict=True) if k not in got}.items())
         if miss:

@@ -94,16 +94,20 @@ def score_all(task, metric_names, pairing, device="cpu", scorers=None, normalize
     return out
 
 
-def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, seed=0):
+def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, seed=0, allow_stem=False):
     """Glossary-term recall of system and control, per clip, for the STT gate (`gate_verdict` term input).
 
     Clip recall = hits / reference terms, over the clips whose reference holds a tier2 term (the same clips
     for both systems). Delta = system - control, paired by clip, bootstrap clustered by sermon (like WER).
     Returns {"all": ..., <class>: ...}. `regression` is true when the one-sided 95 % lower bound of the delta
-    (`lower_bound_1s`, the DESIGN guardrail: no Holm) is below -`margin`.
+    (`lower_bound_1s`, the DESIGN guardrail: no Holm) is below -`margin`. Spanish clips need spaCy
+    (RuntimeError otherwise) unless `allow_stem` (tests only: the stemmer is not a gate input).
     """
     from evals import stats, terms
 
+    if not allow_stem and any(s.lang_pair.startswith("es") for s in segs) and not terms.spacy_available():
+        # the fallback stemmer is not a gate input (#279): Spanish clips need spaCy es_core_news_md
+        raise RuntimeError("spaCy es_core_news_md is not installed; Spanish STT term recall needs it")
     table = table or terms.load_table()
     per_class: dict[str, list[tuple[float, float, str | None]]] = defaultdict(list)
     for s, hs, hc in zip(segs, ps.hyps, pc.hyps, strict=True):
