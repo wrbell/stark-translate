@@ -371,3 +371,44 @@ def test_direction_rows_fail_only_on_a_significant_loss():
     ev = gate.evaluate({}, term_results={"es-en:name": row, "name": row})
     names = {r["name"]: r["pass"] for r in ev["guardrails"]}
     assert names["term loss check: es-en:name"] is True and names["term accuracy: name"] is False
+
+
+def test_identical_outputs_get_the_control_verdict(tmp_path):
+    items = [item(id=f"i{k}") for k in range(3)]
+    (tmp_path / "t.jsonl").write_text("\n".join(json.dumps(i) for i in items) + "\n")
+    rows = lambda hyps: "\n".join(json.dumps({"id": f"i{k}", "hyp": h}) for k, h in enumerate(hyps)) + "\n"
+    (tmp_path / "ctl.jsonl").write_text(rows(["algo raro", "otra cosa", "nada"]))
+    (tmp_path / "sys.jsonl").write_text(rows(["algo raro", "otra cosa", "distinto"]))
+    calls = []
+
+    def batch_dependent(chunk):  # passes everything on the first call, fails everything after
+        calls.append([c["hyp"] for c in chunk])
+        return [{"pass": len(calls) == 1, "reason": "x"} for _ in chunk]
+
+    out = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "sys.jsonl", tmp_path / "ctl.jsonl", "full", batch_dependent)
+    by = out["compare"]["by_class"]["doctrine"]
+    assert calls == [
+        ["algo raro", "otra cosa", "nada"],
+        ["distinto"],
+    ]  # control first; system judges only its new output
+    assert by["acc_control"] == 1.0 and abs(by["acc_system"] - 2 / 3) < 1e-9
+
+
+def test_run_cli_refuses_terms_without_spacy(tmp_path):
+    from evals import run
+
+    for name in ("set", "sys", "ctl", "ts", "tc"):
+        (tmp_path / f"{name}.jsonl").write_text("")
+    args = ["--tier", "screen", "--task", "mt", "--set", str(tmp_path / "set.jsonl")]
+    args += [
+        "--system",
+        str(tmp_path / "sys.jsonl"),
+        "--control",
+        str(tmp_path / "ctl.jsonl"),
+        "--out",
+        str(tmp_path / "o"),
+    ]
+    args += ["--terms-system", str(tmp_path / "ts.jsonl"), "--terms-control", str(tmp_path / "tc.jsonl")]
+    with pytest.raises(SystemExit) as e:
+        run.main(args)
+    assert e.value.code == 2

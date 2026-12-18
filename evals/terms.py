@@ -299,16 +299,21 @@ def score_terms(
     hyps: Sequence[str] | dict[str, str],
     judge: JudgeFn | None = None,
     lem: Lemmatizer | None = None,
+    reuse: dict[tuple[str, str], dict] | None = None,
 ) -> list[dict]:
     """Score every item. Return one dict per item, in order.
 
     Keys: id, pass (bool), reason, decided_by ("matcher"|"judge"|"unsure_no_judge"), matched.
     With no `judge`, an unsure item counts as a fail and decided_by says so.
+    `reuse` maps (item id, hyp) to a result already scored: the same output gets the same verdict.
     """
     hl = _hyp_list(items, hyps)
     out: list[dict] = []
     pending: list[tuple[int, dict]] = []
     for i, (it, h) in enumerate(zip(items, hl, strict=True)):
+        if reuse and (it["id"], h) in reuse:
+            out.append(dict(reuse[(it["id"], h)]))
+            continue
         m = match_item(it, h, lem)
         res = {
             "id": it["id"],
@@ -523,8 +528,12 @@ def run_terms(
 ) -> dict:
     """Score a system and a control on the term items. Return the gate input and full report."""
     items = load_items(Path(items_path) if items_path else None, subset, exclude_splits)
-    rs = score_terms(items, load_hyps(system_path), judge)
-    rc = score_terms(items, load_hyps(control_path), judge)
+    hc = load_hyps(control_path)
+    # the control first, so its judge batches are the same in every pair; the system reuses its verdicts
+    # where the outputs are identical (a batch-dependent judge must not split identical outputs)
+    rc = score_terms(items, hc, judge)
+    reuse = {(it["id"], h): r for it, h, r in zip(items, _hyp_list(items, hc), rc, strict=True)}
+    rs = score_terms(items, load_hyps(system_path), judge, reuse=reuse)
     cmp = compare_systems(items, rs, rc)
     return {
         "terms_judge": judge is not None,
