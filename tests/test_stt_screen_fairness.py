@@ -85,9 +85,24 @@ def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, mo
 
     made = iter([Vram("outer", 9000), Vram("inner", 5000)])
     monkeypatch.setattr(run_stt_screen, "VramPeak", lambda: next(made))
+    monkeypatch.setattr(run_stt_screen, "release_cached_cuda", lambda: order.append("release"))
     out = tmp_path / "o"
     argv = ["--candidate", "f", "--set", str(data), "--out", str(out), "--device", "cpu", "--latency-n", "3"]
     assert run_stt_screen.main(argv) == 0
     s = json.loads((out / "f__s.summary.json").read_text())
     assert s["vram"]["max_mib"] == 9000 and s["latency_b1"]["vram"]["max_mib"] == 5000
-    assert order == ["inner", "outer"]
+    assert order == ["release", "inner", "outer"]  # the batch-8 cache is released before the batch-1 peak
+
+
+def test_release_cached_cuda_empties_only_a_loaded_torch(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    run_stt_screen.release_cached_cuda()  # no torch loaded: nothing to do, no import
+    assert "torch" not in sys.modules
+    calls = []
+    cuda = types.SimpleNamespace(is_available=lambda: True, empty_cache=lambda: calls.append(1))
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    run_stt_screen.release_cached_cuda()
+    assert calls == [1]
