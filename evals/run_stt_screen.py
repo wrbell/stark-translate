@@ -183,6 +183,16 @@ def latency_sample(rows: list[dict], n: int, seed: int = 0) -> list[dict]:
     return [r for i, r in enumerate(rows) if i in keep]
 
 
+def release_cached_cuda() -> None:
+    """Give the PyTorch CUDA cache back to the driver, so a later nvidia-smi peak does not count a freed batch-8 pool.
+
+    CTranslate2 and other runtimes keep their own pools; this releases only PyTorch's.
+    """
+    torch = sys.modules.get("torch")  # never import torch here: CPU and CT2-only runs stay torch-free
+    if torch is not None and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def run_latency_pass(cand, rows: list[dict], n: int = 100, seed: int = 0, clock=time.perf_counter) -> dict:
     """Batch size 1, one clip at a time, after a warm-up (two untimed runs of the first clip)."""
     sample = latency_sample(rows, n, seed)
@@ -306,6 +316,7 @@ def main(argv=None) -> int:
         recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
         lat_b1 = None
         if args.latency_n > 0:  # a separate peak: the batch-1 footprint, not the batch-8 quality pass
+            release_cached_cuda()
             with VramPeak() as vram_b1:
                 lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
             lat_b1["vram"] = vram_b1.result
