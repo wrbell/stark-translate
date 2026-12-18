@@ -26,7 +26,7 @@ import numpy as np
 from evals import run, schema, stats, terms
 from evals.tiers import TIERS
 
-METRICS = ["chrf", "bleu", "comet22", "metricx-xl-ref", "metricx-xl-qe"]
+METRICS = ["chrf", "bleu", "comet22", "xcomet-xl", "metricx-xl-ref", "metricx-xl-qe"]
 SETS = {"sermon_en_es": "mt_sermon_en_es", "scripture": "mt_scripture", "sermon_es_en": "mt_sermon_es_en"}
 RESAMPLES = TIERS["screen"]["resamples"]
 
@@ -121,6 +121,9 @@ def load_term_results(path):
     """Per-class term results from a report.json, or a terms json, written by evals.run / evals.terms."""
     d = json.loads(Path(path).read_text())
     d = d.get("terms", d) if isinstance(d.get("terms"), dict) else d
+    lem = d.get("lemmatizer")
+    if lem is not None and not str(lem).startswith("spacy"):  # a stemmer report is not a gate input (#279)
+        raise SystemExit(f"{path} was scored with the {lem} lemmatizer; re-score it with spaCy (stark-eval venv)")
     return d.get("gate", d)
 
 
@@ -218,6 +221,7 @@ def term_tables(root, control, items_path=None, judge=None):
 SHOW = [
     ("chrf", "chrF++"),
     ("comet22", "COMET-22"),
+    ("xcomet-xl", "XCOMET-XL"),
     ("metricx-xl-ref", "MetricX ref (lower better)"),
     ("metricx-xl-qe", "MetricX QE (lower better)"),
 ]
@@ -292,6 +296,13 @@ def judge_binding(arm, control, set_name, set_file):
 
     sha = hashlib.sha256(Path(set_file).read_bytes()).hexdigest()
     return {"arm": arm, "control": control, "set": set_name, "set_sha256": sha}
+
+
+def output_hashes(root, arms, set_name):
+    """sha256 of each arm's output file: a verdict is stale once either output is regenerated."""
+    import hashlib
+
+    return {arm: hashlib.sha256((Path(root) / arm / f"{set_name}.jsonl").read_bytes()).hexdigest() for arm in arms}
 
 
 def load_judge_verdict(path, segs, expect=None):
@@ -372,6 +383,7 @@ def main(argv=None):
         set_file = getattr(a, "set_file", None) or data_path(a.set)
         segs = schema.load_dataset(set_file)
         binding = judge_binding(a.arm, a.control, a.set, set_file)
+        binding["outputs_sha256"] = output_hashes(a.root, (a.arm, a.control), a.set)
         root = Path(a.root)
         so = schema.load_outputs(root / a.arm / f"{a.set}.jsonl")
         co = schema.load_outputs(root / a.control / f"{a.set}.jsonl")

@@ -87,7 +87,10 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
         else:
             report_only.append(m)
     for cls, t in (term_results or {}).items():
-        if t.get("lower_bound_1s") is not None:
+        if ":" in cls and t.get("upper_bound_1s") is not None:  # direction row: a significant-loss check only
+            note = "direction row: fails only when the upper bound of the loss is below 0"
+            rows.append(row(f"term loss check: {cls}", t["upper_bound_1s"], 0.0, "lower", t.get("n"), note))
+        elif t.get("lower_bound_1s") is not None:
             rows.append(
                 row(f"term accuracy: {cls}", t["lower_bound_1s"], -TERM_MARGIN, "lower", t.get("n") or t.get("n_clips"))
             )
