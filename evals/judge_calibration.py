@@ -255,6 +255,8 @@ def check_judges(names: Sequence[str], path: str | Path = DEFAULT_PATH) -> list[
             problems.append(f"judge '{n}' has no calibration")
         elif not e.get("pass"):
             problems.append(f"judge '{n}' failed calibration ({'; '.join(e.get('failures', [])[:2])})")
+        elif e.get("model") and e["model"] != (now := llm.resolve_model(n)[1]):
+            problems.append(f"judge '{n}' was calibrated as {e['model']!r}, but it now runs as {now!r}")
     return problems
 
 

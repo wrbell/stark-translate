@@ -43,8 +43,8 @@
             0.7961166989641514,
             0.9999999999999999
           ],
-          "severity_ok": 0.9333333333333333,
-          "mean_penalty": 6.8
+          "severity_ok": 1.0,
+          "mean_penalty": 7.333333333333333
         },
         "number_change": {
           "n": 15,
@@ -82,16 +82,16 @@
       },
       "controls": {
         "n": 86,
-        "false_alarm": 0.0,
-        "any_error_rate": 0.0,
-        "mean_penalty": 0.0
+        "false_alarm": 0.011627906976744186,
+        "any_error_rate": 0.011627906976744186,
+        "mean_penalty": 0.11627906976744186
       },
       "pass": true,
       "failures": [],
-      "model": "Gemini 4 Hydrogen (Medium)",
-      "seconds": 67.8,
-      "tokens": 747206,
-      "date": "2026-12-16T21:44:31.239644+00:00",
+      "model": "Gemini Hydrogen (Medium)",
+      "seconds": 79.0,
+      "tokens": 218203,
+      "date": "2026-12-18T20:00:40.357925+00:00",
       "n_items": 191
     },
     "neon": {
@@ -105,7 +105,7 @@
             0.9999999999999999
           ],
           "severity_ok": 1.0,
-          "mean_penalty": 9.666666666666666
+          "mean_penalty": 10.0
         },
         "omission": {
           "n": 15,
@@ -153,14 +153,14 @@
         },
         "register": {
           "n": 15,
-          "flagged": 14,
-          "sensitivity": 0.9333333333333333,
+          "flagged": 15,
+          "sensitivity": 1.0,
           "ci": [
-            0.7018347012621997,
-            0.9881331045067314
+            0.7961166989641514,
+            0.9999999999999999
           ],
-          "severity_ok": 0.9333333333333333,
-          "mean_penalty": 0.9333333333333333
+          "severity_ok": 1.0,
+          "mean_penalty": 1.0
         },
         "untranslated": {
           "n": 15,
@@ -184,10 +184,10 @@
       "failures": [
         "term_swap: severity 0.73 < 0.8"
       ],
-      "model": "Gemini 4 Neon (Medium)",
-      "seconds": 125.4,
-      "tokens": 202762,
-      "date": "2026-12-16T21:44:31.239644+00:00",
+      "model": "Gemini Neon (Medium)",
+      "seconds": 111.3,
+      "tokens": 201013,
+      "date": "2026-12-18T20:00:40.357925+00:00",
       "n_items": 191
     },
     "neon-high": {
@@ -201,7 +201,7 @@
             0.9999999999999999
           ],
           "severity_ok": 1.0,
-          "mean_penalty": 9.666666666666666
+          "mean_penalty": 10.0
         },
         "omission": {
           "n": 15,
@@ -233,8 +233,8 @@
             0.7961166989641514,
             0.9999999999999999
           ],
-          "severity_ok": 0.8666666666666667,
-          "mean_penalty": 5.2
+          "severity_ok": 0.7333333333333333,
+          "mean_penalty": 4.666666666666667
         },
         "number_change": {
           "n": 15,
@@ -276,12 +276,14 @@
         "any_error_rate": 0.0,
         "mean_penalty": 0.0
       },
-      "pass": true,
-      "failures": [],
-      "model": "Gemini 4 Neon (High)",
-      "seconds": 187.8,
-      "tokens": 243365,
-      "date": "2026-12-16T21:48:14.624479+00:00",
+      "pass": false,
+      "failures": [
+        "term_swap: severity 0.73 < 0.8"
+      ],
+      "model": "Gemini Neon (High)",
+      "seconds": 206.5,
+      "tokens": 252296,
+      "date": "2026-12-18T20:00:40.357925+00:00",
       "n_items": 191
     },
     "hydrogen-high": {
@@ -564,6 +566,102 @@
       "seconds": 72.9,
       "tokens": 197543,
       "date": "2026-12-17T02:48:43.672699+00:00",
+      "n_items": 191
+    },
+    "neon-xhigh": {
+      "types": {
+        "negation": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 10.0
+        },
+        "omission": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 5.0
+        },
+        "wrong_name": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 10.0
+        },
+        "term_swap": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 0.7333333333333333,
+          "mean_penalty": 4.666666666666667
+        },
+        "number_change": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 5.0
+        },
+        "register": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 1.0
+        },
+        "untranslated": {
+          "n": 15,
+          "flagged": 15,
+          "sensitivity": 1.0,
+          "ci": [
+            0.7961166989641514,
+            0.9999999999999999
+          ],
+          "severity_ok": 1.0,
+          "mean_penalty": 5.4
+        }
+      },
+      "controls": {
+        "n": 86,
+        "false_alarm": 0.0,
+        "any_error_rate": 0.0,
+        "mean_penalty": 0.0
+      },
+      "pass": false,
+      "failures": [
+        "term_swap: severity 0.73 < 0.8"
+      ],
+      "model": "Gemini Neon (XHigh)",
+      "seconds": 539.7,
+      "tokens": 416696,
+      "date": "2026-12-18T20:09:05.553796+00:00",
       "n_items": 191
     }
   }

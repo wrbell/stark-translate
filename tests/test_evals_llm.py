@@ -38,12 +38,12 @@ def patch_run(monkeypatch, fn):
 
 
 def test_alias_map(monkeypatch):
-    assert llm.resolve_model("hydrogen") == ("agy", "Gemini 4 Hydrogen (Medium)")
-    assert llm.resolve_model("neon-high") == ("agy", "Gemini 4 Neon (High)")
+    assert llm.resolve_model("hydrogen") == ("agy", "Gemini Hydrogen (Medium)")
+    assert llm.resolve_model("neon-high") == ("agy", "Gemini Neon (High)")
     assert llm.resolve_model("codex")[0] == "codex"
     assert llm.resolve_model("claude")[0] == "claude"
-    monkeypatch.setenv("STARK_LLM_JUDGE_HYDROGEN_MODEL", "Gemini 4 Hydrogen (XHigh)")
-    assert llm.resolve_model("hydrogen")[1] == "Gemini 4 Hydrogen (XHigh)"
+    monkeypatch.setenv("STARK_LLM_JUDGE_HYDROGEN_MODEL", "Gemini Hydrogen (XHigh)")
+    assert llm.resolve_model("hydrogen")[1] == "Gemini Hydrogen (XHigh)"
     with pytest.raises(ValueError):
         llm.resolve_model("bogus")
 
@@ -52,7 +52,7 @@ def test_call_shape_and_cache(monkeypatch):
     calls = patch_run(monkeypatch, lambda a, k, n: ok({"a": 1}))
     assert llm.complete_json("hydrogen-low", "p", SCHEMA) == {"a": 1}
     argv, kw = calls[0]
-    assert argv[argv.index("--model") + 1] == "Gemini 4 Hydrogen (Low)"
+    assert argv[argv.index("--model") + 1] == "Gemini Hydrogen (Low)"
     assert "--sandbox" in argv and "--json-schema" in argv
     assert isinstance(argv, list) and "shell" not in kw
     assert kw["cwd"] != "." and kw["timeout"] > 0
@@ -60,7 +60,7 @@ def test_call_shape_and_cache(monkeypatch):
     assert len(calls) == 1  # second call hit the cache
     llm.complete_json("hydrogen-low", "p", SCHEMA, cache=False)
     assert len(calls) == 2
-    s = llm.summarize_log()["Gemini 4 Hydrogen (Low)"]
+    s = llm.summarize_log()["Gemini Hydrogen (Low)"]
     assert s["calls"] == 3 and s["hits"] == 1 and s["tokens"] == 200
     assert s["hit_rate"] == pytest.approx(1 / 3)
 
@@ -88,7 +88,7 @@ def test_retry_on_error_then_success(monkeypatch):
     calls = patch_run(monkeypatch, fn)
     assert llm.complete_json("hydrogen", "p", SCHEMA)["a"] == 3
     assert len(calls) == 3
-    assert llm.summarize_log()["Gemini 4 Hydrogen (Medium)"]["errors"] == 2
+    assert llm.summarize_log()["Gemini Hydrogen (Medium)"]["errors"] == 2
 
 
 def test_gives_up_after_three(monkeypatch):

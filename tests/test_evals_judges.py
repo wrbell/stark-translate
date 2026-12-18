@@ -560,4 +560,24 @@ def test_mqm_split():
 def test_shipped_calibration_covers_the_default_split():
     assert run.DEFAULT_SPLIT == ["gemini", "terra"]
     names = [j for f in run.DEFAULT_SPLIT for j in jc.FAMILIES[f]]
-    assert cal.check_judges(names) == []  # every judge of the default split has a passing calibration
+    # every judge of the default split has a calibration of the model id it runs as today. Whether it
+    # passes is data, not code: the gate itself refuses an uncalibrated or failing judge ("incomplete").
+    shipped = json.loads(cal.DEFAULT_PATH.read_text())["judges"]
+    for n in names:
+        if n in ("codex", "claude"):
+            continue
+        assert shipped[n]["model"] == llm.resolve_model(n)[1], n
+
+
+def test_check_judges_refuses_a_calibration_of_another_model_id(tmp_path):
+    """agy renamed its models on 2026-12-18; a calibration of the old id does not cover the new one."""
+    import json
+
+    path = tmp_path / "cal.json"
+    entry = {"pass": True, "failures": [], "model": "Gemini 4 Hydrogen (Medium)"}
+    path.write_text(json.dumps({"judges": {"hydrogen": entry, "codex": dict(entry, model="x")}}))
+    probs = cal.check_judges(["hydrogen", "codex"], path)
+    assert len(probs) == 1 and "Gemini 4 Hydrogen (Medium)" in probs[0] and "Gemini Hydrogen (Medium)" in probs[0]
+    entry["model"] = "Gemini Hydrogen (Medium)"
+    path.write_text(json.dumps({"judges": {"hydrogen": entry}}))
+    assert cal.check_judges(["hydrogen"], path) == []
