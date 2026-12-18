@@ -114,11 +114,12 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
                 gain.append((k, (cv - sv) / cv))
     pair = [m for m in results if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]
     won = holm_claims(results, pair)
-    agree = all(results[m]["overall"]["delta"] >= 0 for m in pair)  # the other one must not point the other way
+    # DESIGN principle 5 ("two metric families must agree; no candidate wins on one metric alone"):
+    # both MetricX-ref and XCOMET-XL must show a significant gain, Holm across the pair
     claims.append(
         {
-            "name": "gain on MetricX/XCOMET (Holm; the other of the pair not negative)",
-            "holds": bool(won) and agree,
+            "name": "gain on MetricX and XCOMET (both significant, Holm across the pair)",
+            "holds": len(pair) == 2 and sorted(won) == sorted(pair),
             "detail": won,
         }
     )

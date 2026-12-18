@@ -103,7 +103,9 @@ def test_chrf_bleu_comet22_kiwi_are_report_only():
 
 # ---- promotion claim
 def test_verdict_names():
-    assert verdict(res(metricx_xl_ref={"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}))["verdict"] == "pass"
+    win = {"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}
+    assert verdict(res(metricx_xl_ref=win, xcomet_xl=win))["verdict"] == "pass"
+    assert verdict(res(metricx_xl_ref=win))["verdict"] == "no-promotion"  # one metric family alone never claims
     assert verdict(res(metricx_xl_ref={"delta": 0.0, "lower_1s": -0.1}))["verdict"] == "no-promotion"
     assert verdict(res(xcomet_xl={"lower_1s": -0.5}))["verdict"] == "fail"
     assert run.gate_verdict(res(), {"require_term_suite": True, "require_judge": False})["verdict"] == "incomplete"
@@ -208,12 +210,14 @@ def test_metricx_qe_is_report_only():
     assert not any("qe" in r["name"] for r in g["guardrails"])
 
 
-def test_claim_needs_the_other_of_the_pair_not_negative():
+def test_claim_needs_both_metric_families_significant():
     win = {"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}
-    # xcomet points the other way (inside its margin): no claim from metricx alone
+    # DESIGN principle 5: no candidate wins on one metric alone
     mixed = res(metricx_xl_ref=win, xcomet_xl={"delta": -0.001, "lower_1s": -0.005})
     assert verdict(mixed)["verdict"] == "no-promotion"
-    both = res(metricx_xl_ref=win, xcomet_xl={"delta": 0.0, "lower_1s": 0.0})
+    flat = res(metricx_xl_ref=win, xcomet_xl={"delta": 0.01, "lower_1s": -0.001, "p_value": 0.2})
+    assert verdict(flat)["verdict"] == "no-promotion"  # xcomet positive but not significant
+    both = res(metricx_xl_ref=win, xcomet_xl={"delta": 0.02, "lower_1s": 0.01, "p_value": 0.001})
     assert verdict(both)["verdict"] == "pass"
     qe_only = res(metricx_xl_qe=win)
     assert verdict(qe_only)["verdict"] == "no-promotion"
