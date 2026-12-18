@@ -146,3 +146,12 @@ def test_block_limits_the_rendering_to_the_church_sense():
     # the glossary maps gospel -> evangelio and fellowship -> comunión; a secular use must keep its sense
     block = gp.build_prompt_block("We met for the breaking of bread.", "en-es")
     assert block.splitlines()[0].startswith("When a term below has its church sense")
+
+
+def test_glossary_names_are_hinted():
+    hints = dict(gp.glossary_hints("We keep the Lord's Supper by the Holy Spirit.", "en-es"))
+    assert hints["Lord's Supper"] == "Cena del Señor" and hints["Holy Spirit"] == "Espíritu Santo"
+    james = dict(gp.glossary_hints("James wrote to the twelve tribes.", "en-es"))
+    assert james == {"James (the apostle)": "Jacobo", "James (the epistle and its author)": "Santiago"}
+    back = dict(gp.glossary_hints("Celebramos la Cena del Señor.", "es-en"))
+    assert back["Cena del Señor"] == "Lord's Supper"
