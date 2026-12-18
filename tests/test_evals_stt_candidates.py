@@ -246,6 +246,7 @@ def test_nemo_cpu_preprocessor_runs_features_on_cpu_and_returns_them_on_the_devi
 def test_nemo_cpu_preprocessor_option_default_on_and_switchable(monkeypatch):
     calls = []
     monkeypatch.setattr(nemo, "run_preprocessor_on_cpu", lambda m, d: calls.append(d))
+    monkeypatch.setattr(nemo, "disable_expandable_segments", lambda: None)
     for opts, expect in (({}, ["cuda"]), ({"cpu_preprocessor": False}, []), ({"cpu_preprocessor": True}, ["cuda"])):
         calls.clear()
         c = nemo.Parakeet()
@@ -488,3 +489,27 @@ def test_percentile_and_lang_id_accuracy():
     assert run_stt_screen._pct([], 50) is None
     recs = [{"lang": "en", "lang_id": "en-US"}, {"lang": "en", "lang_id": "es-ES"}, {"lang": "es", "lang_id": None}]
     assert run_stt_screen.lang_id_accuracy(recs) == {"n": 2, "accuracy": 0.5}
+
+
+def test_nemo_expandable_segments_off_by_default_on_cuda(monkeypatch):
+    calls = []
+    monkeypatch.setattr(nemo, "disable_expandable_segments", lambda: calls.append("off"))
+    monkeypatch.setattr(nemo, "run_preprocessor_on_cpu", lambda m, d: None)
+    for device, opts, expect in (("cuda", {}, ["off"]), ("cuda", {"expandable_segments": True}, []), ("cpu", {}, [])):
+        calls.clear()
+        c = nemo.Parakeet()
+        c.device, c.opts, c.model = device, opts, MagicMock()
+        c._after_restore()
+        assert calls == expect
+        assert c.describe()["expandable_segments"] == bool(opts.get("expandable_segments", False))
+
+
+def test_disable_expandable_segments_stops_nemo_turning_them_on():
+    calls = []
+    dl = types.SimpleNamespace(maybe_set_cuda_expandable_segments=lambda enabled: calls.append("nemo"))
+    torch = types.SimpleNamespace(
+        cuda=types.SimpleNamespace(memory=types.SimpleNamespace(_set_allocator_settings=calls.append))
+    )
+    nemo.disable_expandable_segments(dl, torch)
+    dl.maybe_set_cuda_expandable_segments(enabled=True)
+    assert calls == ["expandable_segments:False"]

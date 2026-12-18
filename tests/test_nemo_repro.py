@@ -81,15 +81,3 @@ def test_expandable_off_runs_cudnn_on_only_with_its_own_files(tmp_path):
     lines = r.stdout.splitlines()
     assert len(lines) == 2 and all("--cudnn on" in ln and "--expandable off" in ln for ln in lines)
     assert all("__exp-off.json" in ln.split("--out-file ")[1] for ln in lines)
-
-
-def test_disable_expandable_segments_stops_nemo_turning_them_on():
-    from types import SimpleNamespace
-
-    calls = []
-    dl = SimpleNamespace(maybe_set_cuda_expandable_segments=lambda enabled: calls.append("nemo"))
-    mem = SimpleNamespace(_set_allocator_settings=lambda s: calls.append(s))
-    torch = SimpleNamespace(cuda=SimpleNamespace(memory=mem))
-    nemo_repro.disable_expandable_segments(dl, torch)
-    dl.maybe_set_cuda_expandable_segments(enabled=True)
-    assert calls == ["expandable_segments:False"]
