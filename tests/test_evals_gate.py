@@ -325,7 +325,7 @@ def test_latency_from_stt_screen_summary(tmp_path):
 
     def arm(name, summary):
         (tmp_path / name).mkdir()
-        (tmp_path / name / "s.summary.json").write_text(json.dumps(summary))
+        (tmp_path / name / f"{name}__s.summary.json").write_text(json.dumps(summary))
         return tmp_path / name
 
     full = {
@@ -334,7 +334,8 @@ def test_latency_from_stt_screen_summary(tmp_path):
         "quality_pass_batch_latency_ms": {"p95": 927.0},
     }
     old = {"vram": {"delta_mib": 900}, "quality_pass_batch_latency_ms": {"p95": 800.0}}
-    lat = run.latency_from_meta(arm("a", full), arm("b", old), "s")
+    # system and control outputs carry their own tag: a__s.jsonl, b__s.jsonl
+    lat = run.latency_from_meta(arm("a", full), arm("b", old), "a__s", control_set_name="b__s")
     assert lat["system"] == {"latency_p95_ms": 1046.0, "peak_mem_mb": 1168}  # batch-1 p95 wins
     assert lat["control"] == {"latency_p95_ms": 800.0, "peak_mem_mb": 900}  # fallback to the quality pass
 

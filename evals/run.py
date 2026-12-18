@@ -173,26 +173,27 @@ def stt_summary_side(f):
     return {k: v for k, v in vals.items() if v is not None}
 
 
-def latency_from_meta(system_dir, control_dir, set_name):
+def latency_from_meta(system_dir, control_dir, set_name, control_set_name=None):
     """`latency` input of the gate from the arms' meta.json files, or None when either is missing.
 
     Reads `sets[set_name].latency_ms_p95` and `sets[set_name].vram_peak_gb`; the top-level
     `vram_peak_gb` is the fallback. VRAM is in GB there and in MB (x 1024) in the gate.
 
-    An STT screen writes no meta.json. It writes `<set_name>.summary.json` (see `stt_summary_side`).
+    An STT screen writes no meta.json. It writes `<tag>.summary.json` (see `stt_summary_side`);
+    the tag differs per side, so `control_set_name` names the control's (default: `set_name`).
     """
 
-    def side(arm_dir):
+    def side(arm_dir, name):
         f = Path(arm_dir) / "meta.json"
         if not f.exists():
-            return stt_summary_side(Path(arm_dir) / f"{set_name}.summary.json")
+            return stt_summary_side(Path(arm_dir) / f"{name}.summary.json")
         meta = json.loads(f.read_text())
         st = (meta.get("sets") or {}).get(set_name) or {}
         gb = st.get("vram_peak_gb", meta.get("vram_peak_gb"))
         vals = {"latency_p95_ms": st.get("latency_ms_p95"), "peak_mem_mb": gb * 1024 if gb is not None else None}
         return {k: v for k, v in vals.items() if v is not None}
 
-    s, c = side(system_dir), side(control_dir)
+    s, c = side(system_dir, set_name), side(control_dir, control_set_name or set_name)
     return None if s is None or c is None else {"system": s, "control": c}
 
 
@@ -515,7 +516,9 @@ def main(argv=None):
         judges=tuple(a.judges),
         split=split,
         overlap=a.judge_overlap,
-        latency=latency_from_meta(Path(a.system).parent, Path(a.control).parent, Path(a.system).stem),
+        latency=latency_from_meta(
+            Path(a.system).parent, Path(a.control).parent, Path(a.system).stem, Path(a.control).stem
+        ),
         hw_tier=a.hw_tier,
     )
     out = Path(a.out)
