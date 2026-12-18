@@ -116,6 +116,8 @@ def summarize(items: Sequence[PairItem], judged: dict[str, tuple], resamples: in
     seg = (o0 + o1) / 2
     groups = [i.group or i.id for i in items]
     boot = stats.paired_bootstrap(seg, np.full(len(seg), 0.5), resamples, seed, groups=groups)
+    # the guardrail bound: one-sided alpha 0.05 = the 5th percentile (DESIGN); ci_low is the two-sided 2.5th
+    low_1s = stats.paired_bootstrap(seg, np.full(len(seg), 0.5), resamples, seed, groups=groups, alpha=0.10).ci_low
     wins, losses = int((seg > 0.5).sum()), int((seg < 0.5).sum())
     verdicts = [judged[i.id][2] for i in items]
     n = len(items)
@@ -128,6 +130,7 @@ def summarize(items: Sequence[PairItem], judged: dict[str, tuple], resamples: in
         "win_rate": float(seg.mean()),
         "ci_low": boot.ci_low + 0.5,
         "ci_high": boot.ci_high + 0.5,
+        "lower_1s": low_1s + 0.5,
         "wins": wins,
         "losses": losses,
         "tied_segments": n - wins - losses,

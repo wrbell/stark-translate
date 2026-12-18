@@ -162,6 +162,17 @@ def test_pure_position_bias_gives_half_win_rate_and_full_flips():
     assert s["position_bias"]["a_share"] == 1.0 and s["sign_test_p"] == 1.0 and pw.direction(s) == "none"
 
 
+def test_guardrail_bound_is_one_sided_5_percent():
+    # DESIGN: guardrails are one-sided at alpha 0.05, the 5th percentile; ci_low stays the two-sided 2.5th.
+    items = pw_items()
+    s = pw.summarize(items, pw.judge_items("hydrogen", items, complete=fake_pair("sys")), 300)
+    assert s["lower_1s"] >= s["ci_low"]
+    many = [pw.PairItem(f"m{i}", "src", f"sys{i}", f"ctl{i}") for i in range(60)]  # 60 groups: a fine grid
+    mixed = {it.id: ((0, 0, ("B", "A")) if k % 3 == 0 else (1, 1, ("A", "B"))) for k, it in enumerate(many)}
+    m = pw.summarize(many, mixed, 2000)
+    assert m["ci_low"] < m["lower_1s"] < m["win_rate"]
+
+
 def test_ties_split():
     items = pw_items()
     s = pw.summarize(items, pw.judge_items("neon", items, complete=fake_pair("tie")), 300)
