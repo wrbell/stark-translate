@@ -415,7 +415,11 @@
       "required_for": [],
       "screen_only": true,
       "license": "NVIDIA-Open-Model-License",
-      "comment": "NVIDIA Riva-Translate 4B Instruct v2 (Mistral architecture, EN to 36 languages). MT screen only (Eval v2 Phase 3): not wired into any live path. GGUF files are local conversions (convert_hf_to_gguf.py, Q4_K_M and Q8_0) and are not pinned here."
+            "file_sha256": {
+        "riva-translate-4b-v2-Q4_K_M.gguf": "240443b6c6245265b0f30f09ba4b2a51feb6d00e772ceaa4315a056df856c6e9",
+        "riva-translate-4b-v2-Q8_0.gguf": "0b2fbac82ed12126bfc943e221145d47f6405c7a0a581ad1e9ff504c93e82666"
+      },
+      "comment": "NVIDIA Riva-Translate 4B Instruct v2 (Mistral architecture, EN to 36 languages). MT screen only (Eval v2 Phase 3): not wired into any live path. GGUF files are local conversions (convert_hf_to_gguf.py, Q4_K_M and Q8_0) in /mnt/e/models/riva-translate-4b-v2. They are not on the Hub, so file_sha256 records the converted files (sha256sum 2026-12-18)."
     },
     "xlm-roberta-xl": {
       "type": "hf-snapshot",
@@ -430,6 +434,19 @@
       ],
       "comment": "XCOMET-XL encoder config and tokenizer (its hparams name this repo). Eval metric only: not a live path. COMET loads it by name and cannot take a revision, so this entry records the snapshot used; the weights come from the XCOMET-XL checkpoint (see evals/metric_models.lock.json)."
     },
+    "xlm-roberta-large": {
+      "type": "hf-snapshot",
+      "repo_id": "xlm-roberta-large",
+      "revision": "c23d21b0620b635a76227c604d44e43a9f0ee389",
+      "subdir": "xlm-roberta-large",
+      "required_for": [],
+      "screen_only": true,
+      "required_files": [
+        "config.json",
+        "tokenizer.json"
+      ],
+      "comment": "Tokenizer and config for the COMET-22 and CometKiwi encoder (evals/gpu/download_and_selftest.sh). Eval metric only: not a live path. Revision read from the local HF cache refs/main on 2026-12-18."
+    },
     "gemma-4-e4b-it-qat-q4_0-gguf": {
       "type": "hf-snapshot",
       "repo_id": "google/gemma-4-E4B-it-qat-q4_0-gguf",
@@ -440,7 +457,10 @@
       "required_files": [
         "gemma-4-E4B_q4_0-it.gguf"
       ],
-      "comment": "Gemma 4 E4B QAT q4_0 GGUF (5154941280 bytes). MT screen arm e4b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 not recorded."
+            "file_sha256": {
+        "gemma-4-E4B_q4_0-it.gguf": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+      },
+      "comment": "Gemma 4 E4B QAT q4_0 GGUF (5154941280 bytes). MT screen arm e4b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 equals the HF LFS blob name (checked with sha256sum 2026-12-18)."
     },
     "gemma-4-e2b-it-qat-q4_0-gguf": {
       "type": "hf-snapshot",
@@ -452,7 +472,10 @@
       "required_files": [
         "gemma-4-E2B_q4_0-it.gguf"
       ],
-      "comment": "Gemma 4 E2B QAT q4_0 GGUF (3349516256 bytes). MT screen arm e2b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 not recorded."
+            "file_sha256": {
+        "gemma-4-E2B_q4_0-it.gguf": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+      },
+      "comment": "Gemma 4 E2B QAT q4_0 GGUF (3349516256 bytes). MT screen arm e2b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 equals the HF LFS blob name (checked with sha256sum 2026-12-18)."
     }
   }
 }
