@@ -318,3 +318,37 @@ def test_latency_from_meta_prefers_set_values(tmp_path):
     assert lat["system"] == {"latency_p95_ms": 900.0, "peak_mem_mb": 3.0 * 1024}
     assert lat["control"] == {"latency_p95_ms": 1000.0, "peak_mem_mb": 6.0 * 1024}  # top-level fallback
     assert run.latency_from_meta(tmp_path / "none", c, "x") is None
+
+
+def test_latency_from_stt_screen_summary(tmp_path):
+    import json
+
+    def arm(name, summary):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "s.summary.json").write_text(json.dumps(summary))
+        return tmp_path / name
+
+    full = {
+        "vram": {"delta_mib": 1168, "max_mib": 1385},
+        "latency_b1": {"latency_ms": {"p95": 1046.0}},
+        "quality_pass_batch_latency_ms": {"p95": 927.0},
+    }
+    old = {"vram": {"delta_mib": 900}, "quality_pass_batch_latency_ms": {"p95": 800.0}}
+    lat = run.latency_from_meta(arm("a", full), arm("b", old), "s")
+    assert lat["system"] == {"latency_p95_ms": 1046.0, "peak_mem_mb": 1168}  # batch-1 p95 wins
+    assert lat["control"] == {"latency_p95_ms": 800.0, "peak_mem_mb": 900}  # fallback to the quality pass
+
+
+def test_efficiency_claim_needs_latency_not_much_worse():
+    cfg = CFG | {"budgets": {"latency_p95_ms": None, "peak_mem_mb": 16384}}
+
+    def claim(sys_p95):
+        lat = {
+            "system": {"latency_p95_ms": sys_p95, "peak_mem_mb": 800},
+            "control": {"latency_p95_ms": 1000, "peak_mem_mb": 1000},
+        }
+        out = run.gate_verdict(res(), cfg, None, None, latency=lat)
+        return next(c for c in out["claims"] if c["name"].startswith("latency or memory"))["holds"]
+
+    assert claim(1040)  # memory -20 %, latency +4 %: within tolerance
+    assert not claim(1300)  # memory -20 %, latency +30 %

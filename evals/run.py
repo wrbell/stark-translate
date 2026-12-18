@@ -154,17 +154,38 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
     return results
 
 
+def stt_summary_side(f):
+    """Gate measurement from an STT screen `<tag>.summary.json`, or None when the file is missing.
+
+    peak_mem_mb is the VRAM delta (peak minus idle baseline, in MiB), as the MT side does. The
+    `latency_b1` block's vram is preferred when it has one: it covers the single-clip pass that
+    the latency number comes from. Otherwise the top-level vram (quality pass) is used.
+    latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
+    candidates" (its own note), so it is only the fallback.
+    """
+    if not Path(f).exists():
+        return None
+    d = json.loads(Path(f).read_text())
+    b1 = d.get("latency_b1") or {}
+    vram = b1.get("vram") or d.get("vram") or {}
+    lat = (b1.get("latency_ms") or {}).get("p95") or (d.get("quality_pass_batch_latency_ms") or {}).get("p95")
+    vals = {"latency_p95_ms": lat, "peak_mem_mb": vram.get("delta_mib")}
+    return {k: v for k, v in vals.items() if v is not None}
+
+
 def latency_from_meta(system_dir, control_dir, set_name):
     """`latency` input of the gate from the arms' meta.json files, or None when either is missing.
 
     Reads `sets[set_name].latency_ms_p95` and `sets[set_name].vram_peak_gb`; the top-level
     `vram_peak_gb` is the fallback. VRAM is in GB there and in MB (x 1024) in the gate.
+
+    An STT screen writes no meta.json. It writes `<set_name>.summary.json` (see `stt_summary_side`).
     """
 
     def side(arm_dir):
         f = Path(arm_dir) / "meta.json"
         if not f.exists():
-            return None
+            return stt_summary_side(Path(arm_dir) / f"{set_name}.summary.json")
         meta = json.loads(f.read_text())
         st = (meta.get("sets") or {}).get(set_name) or {}
         gb = st.get("vram_peak_gb", meta.get("vram_peak_gb"))
