@@ -432,3 +432,33 @@ def test_hydrogen_judge_keeps_one_verdict_per_item_and_output(monkeypatch, tmp_p
     same = terms.score_terms(its[:2], ["algo", "otra"], j)  # stored: no new call, same verdicts as the first time
     assert len(calls) == 2 and [r["pass"] for r in same] == [r["pass"] for r in first] == [True, True]
     assert [r["pass"] for r in again] == [False, False, False]
+
+
+def test_term_items_are_keyed_on_the_resolved_model_id(monkeypatch, tmp_path):
+    # agy renamed its Gemini ids on 2026-12-18: a verdict stored for the old model must not be reused
+    from evals import judge_calibration, llm
+
+    calls = []
+
+    def fake_batch(model, items, build_prompt, schema, batch_size=25, **kw):
+        calls.append(len(items))
+        return [{"pass": True, "reason": "ok"} for _ in items]
+
+    monkeypatch.setattr("evals.llm.batch_json", fake_batch)
+    monkeypatch.setattr(judge_calibration, "check_judges", lambda names, path=None: [])
+    monkeypatch.setenv("STARK_LLM_JUDGE_CACHE", str(tmp_path))
+    monkeypatch.setitem(llm.ALIASES, "hydrogen", ("agy", "Gemini Old"))
+    terms.score_terms([item()], ["algo"], terms.hydrogen_judge())
+    terms.score_terms([item()], ["algo"], terms.hydrogen_judge())
+    assert calls == [1]  # same model id: the stored verdict is reused
+    monkeypatch.setitem(llm.ALIASES, "hydrogen", ("agy", "Gemini New"))
+    terms.score_terms([item()], ["algo"], terms.hydrogen_judge())
+    assert calls == [1, 1]  # new model id: judged again
+
+
+def test_hydrogen_judge_refuses_a_judge_without_a_passing_calibration(monkeypatch):
+    from evals import judge_calibration
+
+    monkeypatch.setattr(judge_calibration, "check_judges", lambda names, path=None: ["judge 'hydrogen' failed"])
+    with pytest.raises(RuntimeError, match="calibration"):
+        terms.hydrogen_judge()

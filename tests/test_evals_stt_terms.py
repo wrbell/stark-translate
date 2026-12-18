@@ -80,3 +80,12 @@ def test_gate_decides_with_the_stt_term_input():
         segs, schema.pair(segs, {s.id: "x" for s in segs}, "system"), ps, resamples=100, table=TABLE
     )
     assert run.gate_verdict({}, cfg, bad)["verdict"] == "fail"
+
+
+def test_spanish_stt_term_recall_refuses_the_fallback_stemmer():
+    # #279 made the MT term path refuse to score without spaCy; the STT path must refuse too
+    segs = [schema.Segment(id="e1", stratum="s", src="a.wav", refs=("La expiación.",), lang_pair="es-en", group="g")]
+    ps, pc = schema.pair(segs, {"e1": "La expiación."}, "system"), schema.pair(segs, {"e1": "La expiación."}, "control")
+    with pytest.raises(RuntimeError, match="spaCy"):
+        run.stt_term_results(segs, ps, pc, resamples=50, table=TABLE)
+    assert run.stt_term_results(segs, ps, pc, resamples=50, table=TABLE, allow_stem=True)["doctrine"]["n_clips"] == 1
