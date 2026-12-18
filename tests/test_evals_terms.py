@@ -250,9 +250,23 @@ def test_terms_cli_writes_a_full_subset_report(tmp_path):
     from unittest import mock
 
     with mock.patch.object(terms, "run_terms", fake):
-        rc = terms.main(["--items", str(p), "--system", "s", "--control", "c", "--subset", "full", "--out", str(out)])
+        rc = terms.main(
+            [
+                "--items",
+                str(p),
+                "--system",
+                "s",
+                "--control",
+                "c",
+                "--subset",
+                "full",
+                "--allow-stem",
+                "--out",
+                str(out),
+            ]
+        )
     assert rc == 0 and calls == {"subset": "full", "excl": ("test",), "items": str(p)}
-    assert json.loads(out.read_text()) == {"gate": {}}
+    assert json.loads(out.read_text()) == {"gate": {}, "lemmatizer": "es_stem"}
 
 
 def test_compare_systems_clusters_with_singleton_fallback():
@@ -310,9 +324,11 @@ def test_terms_cli_terms_judge_flag_passes_hydrogen_judge(tmp_path):
 
     sentinel = object()
     with mock.patch.object(terms, "run_terms", fake), mock.patch.object(terms, "hydrogen_judge", lambda: sentinel):
-        terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "a.json"), "--terms-judge"])
+        terms.main(
+            ["--system", "s", "--control", "c", "--out", str(tmp_path / "a.json"), "--terms-judge", "--allow-stem"]
+        )
         assert got["judge"] is sentinel
-        terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json")])
+        terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json"), "--allow-stem"])
         assert got["judge"] is None
 
 
@@ -327,3 +343,14 @@ def test_direction_rows_never_set_improvement():
     assert not any(r["improvement"] for k, r in cmp["by_class"].items() if ":" in k)
     # the pooled row alone decides the claim; Holm over pooled classes is unchanged
     assert cmp["by_class"]["name"]["improvement"] is True
+
+
+def test_cli_refuses_the_stemmer_unless_asked(tmp_path):
+    from unittest import mock
+
+    with mock.patch.object(terms, "run_terms", lambda *a, **k: {"gate": {}}):
+        with pytest.raises(SystemExit) as e:
+            terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "a.json")])
+        assert e.value.code == 2
+        assert terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json"), "--allow-stem"]) == 0
+    assert json.loads((tmp_path / "b.json").read_text())["lemmatizer"] == "es_stem"

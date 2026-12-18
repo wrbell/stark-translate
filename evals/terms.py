@@ -538,10 +538,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--subset", choices=("smoke", "full"), default="full")
     ap.add_argument("--include-test", action="store_true", help="score the test split too (release tier only)")
     ap.add_argument("--terms-judge", action="store_true", help="hydrogen decides items the matcher is unsure about")
+    ap.add_argument(
+        "--allow-stem", action="store_true", help="score without spaCy (fallback stemmer; not a gate input)"
+    )
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
+    if not spacy_available() and not a.allow_stem:
+        ap.error(
+            "spaCy es_core_news_md is not installed in this interpreter (use the stark-eval venv) or pass --allow-stem"
+        )
     judge = hydrogen_judge() if a.terms_judge else None
     rep = run_terms(a.items, a.system, a.control, a.subset, judge, exclude_splits=() if a.include_test else ("test",))
+    rep["lemmatizer"] = "spacy:es_core_news_md" if spacy_available() else "es_stem"
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"terms {a.subset}: gate input -> {a.out}")
