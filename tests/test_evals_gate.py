@@ -122,8 +122,92 @@ def test_claim_holm_across_claimed_metrics_only():
     assert g(0.01, 0.04) == "pass"  # Holm: 0.02, 0.04
 
 
+# ---- family-wise control (Holm across the claims that can promote alone)
+TERM_WIN = {"improvement": True, "delta": 0.05, "p_value": 0.002}  # two-sided p; one-sided 0.001
+WER_WIN = {"delta": 0.01, "lower_1s": 0.002}
+
+
+def wer_p(two_sided):
+    return res(wer=WER_WIN | {"p_value": two_sided})
+
+
+def test_two_claims_at_one_sided_003_do_not_promote():
+    # WER one-sided p 0.03 and term gain one-sided p 0.03: Holm over two claims gives 0.06 each
+    t = {"all": TERM_WIN | {"p_value": 0.06}}
+    assert verdict(wer_p(0.06), terms_=t)["verdict"] == "no-promotion"
+
+
+def test_one_claim_at_001_promotes_with_another_at_003():
+    t = {"all": TERM_WIN | {"p_value": 0.06}}
+    assert verdict(wer_p(0.02), terms_=t)["verdict"] == "pass"  # Holm: 0.02 and 0.06 -> 0.02 < 0.05
+
+
+def test_wer_alone_in_family_still_promotes_at_003():
+    assert verdict(wer_p(0.06))["verdict"] == "pass"
+
+
+def test_term_gain_on_one_of_eight_classes_at_004_does_not_promote():
+    cls = ["all", "name", "book", "doctrine", "place", "title", "verse", "other"]
+    t = {c: {"delta": 0.0, "p_value": 0.9, "n": 50} for c in cls}
+    t["name"] = TERM_WIN | {"p_value": 0.08, "n": 50}  # one-sided 0.04, Holm over 8 classes: 0.32
+    assert verdict(terms_=t)["verdict"] == "no-promotion"
+
+
+def test_term_gain_flag_without_p_value_does_not_promote():
+    assert verdict(terms_={"doctrine": {"improvement": True, "delta": 0.1, "n": 50}})["verdict"] == "no-promotion"
+
+
+def test_wer_claim_needs_a_p_value():
+    assert verdict(res(wer=WER_WIN | {"p_value": None}))["verdict"] == "no-promotion"
+
+
+def test_pair_counts_once_with_the_larger_holm_p():
+    win = {"delta": 1.0, "lower_1s": 0.5}
+    pair = res(metricx_xl_ref=win | {"p_value": 0.001}, xcomet_xl=win | {"p_value": 0.03})
+    assert verdict(pair)["verdict"] == "pass"  # pair p = max(0.002, 0.03) = 0.03 alone in family
+    both = verdict(pair | wer_p(0.06), terms_={"all": TERM_WIN | {"p_value": 0.06}})
+    assert both["verdict"] == "no-promotion"  # three claims near 0.03: Holm 0.09
+
+
+def _term_claim(term_results):
+    ev = gate_evaluate(term_results)
+    return next(c for c in ev["claims"] if c["name"] == "gain on term accuracy")
+
+
+def gate_evaluate(term_results):
+    return gate.evaluate(res(), term_results)
+
+
+def _compare_gain():
+    items = [{"id": f"i{k}", "cls": "doctrine", "dir": "en-es", "doc": f"d{k % 5}"} for k in range(40)]
+    a = [{"pass": True}] * 40
+    b = [{"pass": k >= 20} for k in range(40)]  # control misses 20 items the system gets
+    return terms.compare_systems(items, a, b)
+
+
+def test_mt_term_gain_survives_gate_results_end_to_end():
+    shaped = terms.gate_results(_compare_gain())
+    assert shaped["doctrine"]["p_value"] < 0.001
+    assert _term_claim(shaped)["holds"] is True
+
+
+def test_direction_rows_alone_never_hold_the_term_claim():
+    shaped = {c: r for c, r in terms.gate_results(_compare_gain()).items() if ":" in c}
+    assert shaped and _term_claim(shaped)["holds"] is False
+
+
+def test_latency_claim_is_outside_the_family():
+    cfg = CFG | {"budgets": {"latency_p95_ms": 900, "peak_mem_mb": 9000}}
+    lat = {
+        "system": {"latency_p95_ms": 680, "peak_mem_mb": 8000},
+        "control": {"latency_p95_ms": 800, "peak_mem_mb": 8000},
+    }
+    g = run.gate_verdict(wer_p(0.06) | {}, cfg, {"all": TERM_WIN | {"p_value": 0.06}}, None, latency=lat)
+    assert g["verdict"] == "pass"  # the deterministic claim still promotes alone
+
+
 def test_claim_from_terms_judge_and_latency(cal_ok):
-    assert verdict(terms_={"doctrine": {"lower_bound_1s": 0.01, "improvement": True, "n": 50}})["verdict"] == "pass"
+    assert verdict(terms_={"doctrine": TERM_WIN | {"lower_bound_1s": 0.01, "n": 50}})["verdict"] == "pass"
     assert verdict(judge=pw(0.45) | {"report": {"judges": {"hydrogen": {"win_rate": 0.7, "ci_low": 0.55}}}})["verdict"] == "pass"  # fmt: skip
     cfg = CFG | {"budgets": {"latency_p95_ms": 900, "peak_mem_mb": 9000}}
     lat = lambda s: {"system": s, "control": {"latency_p95_ms": 800, "peak_mem_mb": 8000}}
@@ -188,7 +272,7 @@ def test_wer_margin_edge_and_raw_wer_report_only():
 
 
 def test_wer_claim_is_one_sided_significant_reduction():
-    assert verdict(res(wer={"delta": 0.01, "lower_1s": 0.002}))["verdict"] == "pass"
+    assert verdict(res(wer={"delta": 0.01, "lower_1s": 0.002, "p_value": 0.02}))["verdict"] == "pass"
     assert verdict(res(wer={"delta": 0.01, "lower_1s": -0.001}))["verdict"] == "no-promotion"
 
 

@@ -3,7 +3,8 @@
 DESIGN.md "Automatic default gate": guardrails are one-sided non-inferiority tests at alpha 0.05 with
 no Holm correction; a promotion claim says the candidate is better at something. Metrics without a
 margin in DESIGN (chrF++, BLEU, COMET-22, CometKiwi, WER) are report-only: they never fail the gate.
-Bounds come from the paired bootstrap, clustered by sermon where the data has a group.
+A candidate promotes if any claim holds, so the claims that can promote alone (MetricX+XCOMET pair, WER, term
+gain) are Holm-controlled together at alpha 0.05 (`apply_family`). Bounds come from the paired bootstrap, clustered by sermon where the data has a group.
 """
 
 from __future__ import annotations
@@ -45,6 +46,39 @@ def holm_claims(results, names):
         return []
     adj = stats.holm([results[m]["overall"]["p_value"] for m in names])
     return [m for m, p in zip(names, adj, strict=True) if p < ALPHA and results[m]["overall"]["delta"] > 0]
+
+
+def one_sided_p(stat):
+    """One-sided p of a gain from a stored two-sided bootstrap p (same resamples as `lower_1s`); None if unknown."""
+    p, d = stat.get("p_value"), stat.get("delta")
+    if p is None or d is None:
+        return None
+    return min(1.0, p / 2) if d > 0 else 1.0
+
+
+def term_claim_p(term_results):
+    """Smallest Holm-adjusted one-sided p over the pooled term classes (direction rows never claim)."""
+    cls = [c for c, t in (term_results or {}).items() if ":" not in c and one_sided_p(t) is not None]
+    if not cls:
+        return None
+    ps = [one_sided_p(term_results[c]) for c in cls]
+    return min(stats.holm(ps))
+
+
+def apply_family(entries):
+    """Holm across the claims that can promote alone: a claim holds only if it held and its adjusted p < ALPHA.
+
+    `entries` is [(claim, p)]; p is None when the claim has no usable p-value, so it cannot hold. Only ever
+    turns `holds` from true to false.
+    """
+    live = [(c, p) for c, p in entries if p is not None]
+    adj = dict(zip((id(c) for c, _ in live), stats.holm([p for _, p in live]), strict=True)) if live else {}
+    for c, p in entries:
+        c["p_family"] = adj.get(id(c))
+        if c["holds"] and not (c["p_family"] is not None and c["p_family"] < ALPHA):
+            c["holds"] = False
+            c["detail"] = []
+            c["note"] = "not significant after Holm across the promotion claims" if p is not None else "no p-value"
 
 
 def required_metrics(tier_cfg, task):
@@ -120,18 +154,29 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
     won = holm_claims(results, pair)
     # DESIGN principle 5 ("two metric families must agree; no candidate wins on one metric alone"):
     # both MetricX-ref and XCOMET-XL must show a significant gain, Holm across the pair
-    claims.append(
-        {
-            "name": "gain on MetricX and XCOMET (both significant, Holm across the pair)",
-            "holds": len(pair) == 2 and sorted(won) == sorted(pair),
-            "detail": won,
-        }
-    )
-    if "wer" in results:  # one-sided significant reduction (alone among STT claims, so no Holm)
+    family = []  # (claim, p): the claims that can promote alone; Holm runs over them (apply_family)
+    pair_claim = {
+        "name": "gain on MetricX and XCOMET (both significant, Holm across the pair)",
+        "holds": len(pair) == 2 and sorted(won) == sorted(pair),
+        "detail": won,
+    }
+    claims.append(pair_claim)
+    if len(pair) == 2:  # one claim: its p is the larger Holm p of the pair (two-sided, so conservative)
+        padj = stats.holm([results[m]["overall"]["p_value"] for m in pair])
+        family.append((pair_claim, max(padj)))
+    else:
+        family.append((pair_claim, None))
+    if "wer" in results:
         w = results["wer"]["overall"]
-        claims.append({"name": "significant WER reduction (one-sided)", "holds": w["lower_1s"] > 0, "detail": []})
+        wer_claim = {"name": "significant WER reduction (one-sided)", "holds": w["lower_1s"] > 0, "detail": []}
+        claims.append(wer_claim)
+        family.append((wer_claim, one_sided_p(w)))
+    # term gain: Holm across the pooled classes inside the claim, then across the family
     t_won = [c for c, t in (term_results or {}).items() if t.get("improvement")]
-    claims.append({"name": "gain on term accuracy", "holds": bool(t_won), "detail": t_won})
+    term_claim = {"name": "gain on term accuracy", "holds": bool(t_won), "detail": t_won}
+    claims.append(term_claim)
+    family.append((term_claim, term_claim_p(term_results)))
+    apply_family(family)
     wins = [(n, s) for n, s in _leaves(judge) if "win_rate" in s]
     comb = [(n, s) for n, s in wins if n == "combined"]
     use = comb or wins  # one judge's slice of a split run cannot promote alone

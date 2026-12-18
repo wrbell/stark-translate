@@ -273,3 +273,37 @@ Before this change, the gate used the mean of the per-clip WER values. A short
 clip with many inserted words then dominated the result. STT gate results
 written before this addendum used the per-clip mean. They are not comparable
 with corpus WER. Do not compare the two.
+
+## Addendum 2026-12-18 (night): promotion claims are Holm-controlled
+
+The gate promotes a candidate when any one promotion claim holds. Before this
+change, two of these claims were not corrected for that choice. The WER claim
+used a one-sided bound with no Holm. The term claim held if any term class
+showed a gain. The family-wise false-promotion rate was therefore above 5 %.
+
+The gate now applies Holm at alpha 0.05 across the claims that can promote
+alone:
+
+- WER reduction. Its p-value is the stored two-sided bootstrap p halved, when
+  the delta is positive.
+- Term gain. The p-value is the smallest Holm-adjusted one-sided p over the
+  pooled term classes. Direction rows (`en-es:...`) never count. Holm across
+  the classes is inside the claim, so one good class out of eight does not
+  promote.
+- MetricX and XCOMET together count as one claim. Its p-value is the larger
+  Holm p of the pair (two-sided, so it is conservative).
+
+A claim holds only if it held before and its adjusted p is below 0.05. A claim
+with no usable p-value does not hold. The change can only make promotion
+harder. Guardrails did not change.
+
+Two claims stay outside the family. The latency and memory claim is
+deterministic (a 15 % gain on a measured value), so it has no p-value. The
+judge win-rate claim has a bootstrap lower bound and no p-value in the report,
+so it is unchanged. It still promotes alone. Adding a p-value to the judge
+report is open work.
+
+A claim that is present but does not hold still counts in the Holm family
+size. For an STT run with the term suite, the WER claim now needs a
+one-sided p below 0.025 when the term claim is also scored, unless the term
+p is small. Results written before this addendum are not comparable.
