@@ -415,7 +415,7 @@
       "required_for": [],
       "screen_only": true,
       "license": "NVIDIA-Open-Model-License",
-            "file_sha256": {
+      "file_sha256": {
         "riva-translate-4b-v2-Q4_K_M.gguf": "240443b6c6245265b0f30f09ba4b2a51feb6d00e772ceaa4315a056df856c6e9",
         "riva-translate-4b-v2-Q8_0.gguf": "0b2fbac82ed12126bfc943e221145d47f6405c7a0a581ad1e9ff504c93e82666"
       },
@@ -457,7 +457,7 @@
       "required_files": [
         "gemma-4-E4B_q4_0-it.gguf"
       ],
-            "file_sha256": {
+      "file_sha256": {
         "gemma-4-E4B_q4_0-it.gguf": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
       },
       "comment": "Gemma 4 E4B QAT q4_0 GGUF (5154941280 bytes). MT screen arm e4b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 equals the HF LFS blob name (checked with sha256sum 2026-12-18)."
@@ -472,7 +472,7 @@
       "required_files": [
         "gemma-4-E2B_q4_0-it.gguf"
       ],
-            "file_sha256": {
+      "file_sha256": {
         "gemma-4-E2B_q4_0-it.gguf": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
       },
       "comment": "Gemma 4 E2B QAT q4_0 GGUF (3349516256 bytes). MT screen arm e2b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 equals the HF LFS blob name (checked with sha256sum 2026-12-18)."
