@@ -17,8 +17,15 @@ uv pip install --python "$PY" -q sacrebleu jiwer scipy numpy pyyaml whisper-norm
     unbabel-comet transformers 'sentencepiece==0.2.0' 'protobuf<5' 'setuptools<81' torch huggingface_hub
 
 if [ "$MODE" = "download" ]; then
+    cd "$(git rev-parse --show-toplevel)"
     "$PY" - <<'PY'
+import json
+from pathlib import Path
 from huggingface_hub import snapshot_download
+# Every revision comes from a lock file: metric_models.lock.json, else models.lock.json.
+METRIC = {k: v for k, v in json.loads(Path("evals/metric_models.lock.json").read_text()).items() if "/" in k}
+MODELS = {e["repo_id"]: e["revision"] for e in
+          json.loads(Path("models.lock.json").read_text())["models"].values() if e.get("repo_id")}
 # MetricX needs only the mT5 tokenizer; a full mT5 snapshot is tens of GB.
 TOK = ["*.json", "*.model", "*.txt"]
 JOBS = [("Unbabel/wmt22-comet-da", None), ("Unbabel/XCOMET-XL", None),
@@ -30,7 +37,7 @@ JOBS = [("Unbabel/wmt22-comet-da", None), ("Unbabel/XCOMET-XL", None),
 failed = []
 for m, pat in JOBS:
     try:
-        snapshot_download(m, allow_patterns=pat)
+        snapshot_download(m, revision=METRIC.get(m) or MODELS[m], allow_patterns=pat)
         print("OK", m, flush=True)
     except Exception as e:  # gated repos need an accepted licence and a token
         failed.append(m)
