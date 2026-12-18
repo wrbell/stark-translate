@@ -44,24 +44,23 @@ def _taggers() -> dict[str, Tagger]:
     glossary = json.loads((ROOT / GLOSSARY_REL).read_text(encoding="utf-8"))
     reverse: dict[str, str] = {}
     for en, es in glossary.items():
-        if not en[0].isupper():
+        if "(" not in en:  # names too; a sense note such as "James (the apostle)" has no single reverse
             reverse.setdefault(es, en)
     return {"en": Tagger(glossary), "es": Tagger(reverse)}
 
 
 def glossary_hints(src: str, direction: str) -> list[tuple[str, str]]:
-    """Return (source term, target rendering) for each glossary term in `src`, in order, no repeats."""
+    """Return (source term, target rendering) for each glossary term or name in `src`, in order, no repeats."""
     lang = direction.split("-")[0]
     if lang not in ("en", "es"):
         raise ValueError(f"direction must be en-es or es-en, not {direction!r}")
     tagger = _taggers()[lang]
     out: list[tuple[str, str]] = []
-    for term in tagger.term_hits(src):
-        target = tagger.term_map[term]
+    # glossary_for: terms and capitalized names (Lord's Supper, Holy Spirit, books); James gives both senses
+    for term, target in tagger.glossary_for(src).items():
         english = term if lang == "en" else target
-        if english.lower() in COMMON_TERMS or (term, target) in out:
-            continue
-        out.append((term, target))
+        if english.lower() not in COMMON_TERMS:
+            out.append((term, target))
     return out
 
 
