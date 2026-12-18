@@ -72,3 +72,37 @@ def test_gen_adds_arms_to_an_existing_root_with_its_control(tmp_path):
     r = gen(tmp_path, ARMS="e4b_qat_v120")
     assert r.returncode == 0, r.stderr
     assert r.stdout.count(" --serve ") == 1 and "--label control_e4b_q4km_b9022" not in r.stdout
+
+
+def test_gen_scripture_set_is_opt_in(tmp_path):
+    arms = {"ARMS": "e2b_sft_v3 riva4b_q4km_us", "SCORE": "0"}
+    assert "scripture.jsonl" not in gen(tmp_path, **arms).stdout
+    r = gen(tmp_path, SETS_EXTRA="scripture", **arms)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("mt_scripture/dev.jsonl") == 2 and r.stdout.count("scripture.jsonl") == 2
+    assert r.stdout.count("--set") == 6 and r.stdout.count("--out") == 6  # three sets per arm, paired
+
+
+def test_gen_rejects_an_unknown_extra_set(tmp_path):
+    assert gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="nope").returncode == 2
+
+
+def test_gen_adds_scripture_to_an_existing_arm_dir(tmp_path):
+    arm = tmp_path / "run" / "e2b_sft_v3"
+    arm.mkdir(parents=True)
+    for f in ("sermon_en_es.jsonl", "terms_full.jsonl", "meta.json"):
+        (arm / f).write_text("{}")
+    r = gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="scripture")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count(" --serve ") == 1 and "scripture.jsonl" in r.stdout
+    assert "sermon_en_es.jsonl" not in r.stdout and "terms_full.jsonl" not in r.stdout  # present: never regenerated
+    assert gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0").returncode == 2  # without the flag the dir is still refused
+
+
+def test_gen_skips_an_arm_that_already_has_every_set(tmp_path):
+    arm = tmp_path / "run" / "e2b_sft_v3"
+    arm.mkdir(parents=True)
+    for f in ("sermon_en_es.jsonl", "terms_full.jsonl", "scripture.jsonl"):
+        (arm / f).write_text("{}")
+    r = gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="scripture")
+    assert r.returncode == 0 and " --serve " not in r.stdout and "nothing to generate" in r.stdout

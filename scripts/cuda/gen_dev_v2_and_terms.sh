@@ -8,7 +8,9 @@
 # Then, with every server stopped:
 #   python -m evals.rebaseline score   mean over references; one metric model in memory at a time
 #   python -m evals.terms              term report per arm against the control (--subset full, no neural metric)
-# Scripture and es-en are not generated: they have no dev v2.
+# Scripture (en-es, $DATA/mt_scripture/dev.jsonl, 200 verses) is opt-in: SETS_EXTRA=scripture also writes
+#   $OUT/<arm>/scripture.jsonl. es-en is not generated. Score covers every set that has an output file
+#   (rebaseline score_arms picks sets by the presence of <arm>/<set>.jsonl); it keeps metrics already scored.
 #
 # Arms (ARMS, space separated; the control must be one of them):
 #   control_e4b_q4km_b9022  models/gemma-4-e4b-it-q4km.gguf, llama.cpp b9022 (the production control)
@@ -20,13 +22,16 @@
 #   riva4b_q4km_us_gloss, e4b_q4km_v120_gloss, e4b_qat_v120_gloss  the same configs with --prompt-variant glossary
 #     (only the glossary terms found in each sentence, plus fixed examples; evals/glossary_prompt.py)
 #   e4b_q4km_spike_v120, e4b_q4km_imatrix_v120  E4B Q4_K_M spike and imatrix builds, v1.2.0
-# Add arms to an existing run root: set OUT to it. An existing ARM dir is still refused. The control is not
-# generated again when $OUT/$CONTROL/meta.json exists; score then covers every arm in the root.
+# Add arms to an existing run root: set OUT to it. An existing ARM dir is refused, unless SETS_EXTRA is set: then
+# only the sets whose output file is absent are generated (a file is never overwritten; an arm with none left is
+# skipped). meta.json is merged by the generators. The control is not generated again when $OUT/$CONTROL/meta.json
+# exists; score then covers every arm in the root. A term report that exists is kept.
 #
 # Usage:  scripts/cuda/gen_dev_v2_and_terms.sh
 #         DRY=1 scripts/cuda/gen_dev_v2_and_terms.sh          # print the plan, write nothing
 #         ARMS="control_e4b_q4km_b9022 e4b_q4km_v120 e2b_q4km_v120" OUT=... scripts/cuda/gen_dev_v2_and_terms.sh
-# Settings: STARK_EVAL_DATA, OUT (new dir; the script refuses an existing arm dir), EN_ES_DEV, TERMS, CONTROL,
+#         SETS_EXTRA=scripture OUT=<run root> ARMS="<existing arms>" CONTROL=<control> scripture only, then score
+# Settings: STARK_EVAL_DATA, OUT (new dir; the script refuses an existing arm dir), SETS_EXTRA, EN_ES_DEV, TERMS, CONTROL,
 #   METRICS, SCORE=0 (generate only), LIMIT (quick test, do not score), PORT, LLAMA_B9022, LLAMA_V120, EVAL_PY, GEN_PY.
 
 set -uo pipefail
@@ -43,7 +48,7 @@ CONTROL="${CONTROL:-control_e4b_q4km_b9022}"
 ARMS="${ARMS:-control_e4b_q4km_b9022 riva4b_q4km_us riva4b_q8_0_es e4b_sft_v3 e2b_sft_v3}"
 METRICS="${METRICS:-chrf comet22 xcomet-xl metricx-xl-ref metricx-xl-qe cometkiwi}"
 PORT="${PORT:-8094}"
-DRY="${DRY:-0}"; SCORE="${SCORE:-1}"
+DRY="${DRY:-0}"; SCORE="${SCORE:-1}"; SETS_EXTRA="${SETS_EXTRA:-}"
 LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
 LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
 EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
@@ -76,13 +81,26 @@ arm_cfg() {
     esac
 }
 
+# arm_sets <arm>: SETS = "--set <file> --out <file>" words for the sets of this arm whose output is absent.
+# With SETS_EXTRA, an existing arm dir keeps its files; without it the preflight refuses an existing dir.
+arm_sets() {
+    local d="$OUT/$1" name f
+    SETS=(); PENDING=()
+    for spec in "sermon_en_es:$DATA/mt_sermon_en_es/$EN_ES_DEV" "terms_full:$TERMS" ${SETS_EXTRA:+scripture:$DATA/mt_scripture/dev.jsonl}; do
+        name=${spec%%:*}; f=${spec#*:}
+        [ -e "$d/$name.jsonl" ] || { SETS+=(--set "$f" --out "$d/$name.jsonl"); PENDING+=("$name"); }
+    done
+}
+
 # Preflight: every check runs before any GPU work.
 # The control is an ARM, or an earlier arm already in the run root (then it is not generated again).
 [ "$SCORE" = 1 ] && case " $ARMS " in *" $CONTROL "*) ;; *) [ -e "$OUT/$CONTROL/meta.json" ] || die "the control $CONTROL must be one of ARMS or have $OUT/$CONTROL/meta.json (or set SCORE=0)" ;; esac
-for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS"; do [ -e "$f" ] || die "missing $f"; done
+for x in $SETS_EXTRA; do [ "$x" = scripture ] || die "unknown SETS_EXTRA entry $x (only scripture)"; done
+for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS" ${SETS_EXTRA:+"$DATA/mt_scripture/dev.jsonl"}; do [ -e "$f" ] || die "missing $f"; done
 for arm in $ARMS; do
     arm_cfg "$arm" || die "unknown arm $arm"
-    [ -e "$OUT/$arm" ] && die "refusing to overwrite: $OUT/$arm exists; set OUT to a new dir"
+    [ -e "$OUT/$arm" ] && [ -z "$SETS_EXTRA" ] && die "refusing to overwrite: $OUT/$arm exists; set OUT to a new dir"
+    [ -e "$OUT/$arm/server_$SETS_EXTRA.log" ] && die "refusing to overwrite: $OUT/$arm/server_$SETS_EXTRA.log exists"
     [ "$DRY" = 1 ] && continue
     for f in "$MODEL" "$SERVER"; do [ -e "$f" ] || die "missing $f (arm $arm)"; done
 done
@@ -93,11 +111,12 @@ echo "run root $OUT; dev set $EN_ES_DEV; terms $TERMS; arms: $ARMS"
 
 status=0
 for arm in $ARMS; do
-    arm_cfg "$arm"; d="$OUT/$arm"
-    echo "=== $arm ($(date +%H:%M:%S))"
+    arm_cfg "$arm"; d="$OUT/$arm"; arm_sets "$arm"
+    echo "=== $arm ($(date +%H:%M:%S)) sets: ${PENDING[*]:-none}"
+    [ "${#SETS[@]}" -gt 0 ] || { echo "nothing to generate for $arm: every output exists"; continue; }
+    slog="$d/server.log"; [ -e "$slog" ] && slog="$d/server_$SETS_EXTRA.log"
     [ "$DRY" = 1 ] || mkdir -p "$d"
     limit=(); [ -n "${LIMIT:-}" ] && limit=(--limit "$LIMIT")
-    sets=(--set "$DATA/mt_sermon_en_es/$EN_ES_DEV" --out "$d/sermon_en_es.jsonl" --set "$TERMS" --out "$d/terms_full.jsonl")
     if [ "$KIND" = riva ]; then
         cmd=("$EVAL_PY" -m evals.mt_candidates.riva_translate --es-variant "$VARIANT")
     else
@@ -105,8 +124,8 @@ for arm in $ARMS; do
     fi
     [ "$PROMPT" = base ] || cmd+=(--prompt-variant "$PROMPT")
     log="$d/gen.log"; [ "$DRY" = 1 ] && log=/dev/null
-    run env STARK_SERVER_LOG="$d/server.log" "${cmd[@]}" --serve --server-bin "$SERVER" --model "$MODEL" \
-        --port "$PORT" --label "$arm" "${limit[@]}" "${sets[@]}" 2>&1 | tee -a "$log"
+    run env STARK_SERVER_LOG="$slog" "${cmd[@]}" --serve --server-bin "$SERVER" --model "$MODEL" \
+        --port "$PORT" --label "$arm" "${limit[@]}" "${SETS[@]}" 2>&1 | tee -a "$log"
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "FAIL generation for $arm"; status=1; }
     [ "$DRY" = 1 ] && continue
     for _ in $(seq 30); do   # the server is stopped by PID in the generator; wait for the VRAM to fall
@@ -124,6 +143,7 @@ run env STARK_MT_DEV_FILES="sermon_en_es=$EN_ES_DEV" "$EVAL_PY" -m evals.rebasel
 [ "$DRY" = 1 ] || nvidia-smi --query-gpu=memory.used --format=csv,noheader   # must fall back before the next job
 for arm in $ARMS; do
     [ "$arm" = "$CONTROL" ] && continue
+    [ -e "$OUT/$arm/terms_full_report.json" ] && { echo "keep $OUT/$arm/terms_full_report.json"; continue; }
     run "$EVAL_PY" -m evals.terms --items "$TERMS" --system "$OUT/$arm/terms_full.jsonl" \
         --control "$OUT/$CONTROL/terms_full.jsonl" --subset full --out "$OUT/$arm/terms_full_report.json" \
         || { echo "FAIL term report for $arm"; status=1; }
