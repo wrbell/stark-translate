@@ -252,7 +252,9 @@ def build_parser():
 
 
 class GlossaryEngine:
-    """Wrap a LlamaCppEngine: put the glossary block between the instruction and the text. engines/ is not edited.
+    """Wrap a LlamaCppEngine: put the glossary block before the instruction. engines/ is not edited.
+
+    Between the instruction and the text, E4B translated the block into its output (14 of 866 dev_v2 rows).
 
     The engine builds its prompt through `llamacpp_user_content`; during one call that name is swapped for a
     function that adds the block. Requests run one at a time, so the swap is safe.
@@ -271,14 +273,26 @@ class GlossaryEngine:
         orig = le.llamacpp_user_content
 
         def with_block(t, **kw):
-            head, sep, body = orig(t, **kw).partition("\n\n")
-            return f"{head}{sep}{block}\n\n{body}" if block else head + sep + body
+            return f"{block}\n\n{orig(t, **kw)}" if block else orig(t, **kw)
 
         le.llamacpp_user_content = with_block
         try:
             return self._engine.translate(text, source_lang=source_lang, target_lang=target_lang)
         finally:
             le.llamacpp_user_content = orig
+
+
+def merge_meta(old, new):
+    """Add one run's meta to an arm's meta.json. The top-level keys stay those of the first run; each set
+    keeps the VRAM peak of the run that wrote it (a scripture run must not replace the sermon peak)."""
+    out = dict(old)
+    sets = out.setdefault("sets", {})
+    for name, st in new.get("sets", {}).items():
+        sets[name] = {**st, "vram_peak_gb": new.get("vram_peak_gb")}
+    for k, v in new.items():
+        if k != "sets":
+            out.setdefault(k, v)
+    return out
 
 
 def wrap_prompt_variant(engine, variant):
@@ -339,9 +353,7 @@ def main(argv=None):
         stop_server(proc)
     meta_path = Path(a.outs[0]).parent / "meta.json"
     old = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    old.setdefault("sets", {}).update(meta.pop("sets"))
-    old.update(meta)
-    meta_path.write_text(json.dumps(old, indent=2))
+    meta_path.write_text(json.dumps(merge_meta(old, meta), indent=2))
     return 0
 
 

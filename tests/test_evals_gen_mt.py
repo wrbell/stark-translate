@@ -113,3 +113,11 @@ def test_vram_sampler_reports_peak_above_baseline():
 
         time.sleep(0.05)
     assert s.peak_gb == pytest.approx((5120 - 1000) / 1024, abs=1e-3)
+
+
+def test_merge_meta_keeps_the_first_run_and_gives_each_set_its_peak():
+    first = gen_mt.merge_meta({}, {"model": "m", "vram_peak_gb": 5.1, "sets": {"sermon_en_es": {"n": 2}}})
+    assert first == {"model": "m", "vram_peak_gb": 5.1, "sets": {"sermon_en_es": {"n": 2, "vram_peak_gb": 5.1}}}
+    both = gen_mt.merge_meta(first, {"model": "m", "vram_peak_gb": 3.0, "sets": {"scripture": {"n": 1}}})
+    assert both["vram_peak_gb"] == 5.1  # a later set does not replace the earlier run's top-level numbers
+    assert both["sets"]["sermon_en_es"]["vram_peak_gb"] == 5.1 and both["sets"]["scripture"]["vram_peak_gb"] == 3.0

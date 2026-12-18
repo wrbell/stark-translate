@@ -208,7 +208,9 @@ def _words(text):
 
 
 def failure_flags(src, hyp, lang_pair):
-    """Heuristic 4-bit failure flags for one output: empty, truncated, repeated n-grams, wrong language."""
+    """Heuristic 4-bit failure flags for one output: empty, truncated, repeated n-grams, wrong language, overlong.
+
+    Overlong (more than 2x the source + 40 characters) catches a prompt echo or invented text."""
     w = _words(hyp)
     tgt = lang_pair.split("-")[1]
     other = "es" if tgt == "en" else "en"
@@ -219,6 +221,7 @@ def failure_flags(src, hyp, lang_pair):
         "truncated": bool(hyp.strip()) and len(hyp.strip()) < 0.4 * len(src.strip()),
         "repeated": any(grams.count(g) >= 3 for g in set(grams)),
         "wrong_language": n_o >= 3 and n_o > n_t,
+        "overlong": len(hyp.strip()) > 2 * len(src.strip()) + 40,
     }
 
 
@@ -229,6 +232,6 @@ def failure_rates(srcs, sys_hyps, ctl_hyps, lang_pairs):
         flags = [failure_flags(s, h, p) for s, h, p in zip(srcs, hyps, lang_pairs, strict=True)]
         out[side] = {
             k: sum(f[k] for f in flags) / max(1, len(flags))
-            for k in ("empty", "truncated", "repeated", "wrong_language")
+            for k in ("empty", "truncated", "repeated", "wrong_language", "overlong")
         }
     return out

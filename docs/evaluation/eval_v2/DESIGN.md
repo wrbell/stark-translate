@@ -213,3 +213,18 @@ Carbon review 20261217_2057, which noted that two arms failed a direction row
 Open: the pooled `place` class (66 items) and `office` class (115 items) may
 also be too small for the −2 pp margin. They keep the margin until a dated
 addendum changes it.
+
+## Addendum 2026-12-18 (morning): overlong monitor and glossary block order
+
+- A fifth 4-bit failure monitor, "overlong", flags an output longer than twice
+  its source plus 40 characters. It has the same guardrail as the other monitors
+  (not above the control rate + 0.5 pp).
+- Reason: in the first glossary screen (dev_v2, job 57) the glossary block sat
+  between the instruction and the source text. E4B translated the block into its
+  output on 14 of 866 sermon rows (E4B QAT: 1 of 866). The four monitors did not
+  flag these rows. "Overlong" flags all 15, and 0 rows of the clean arms.
+- The glossary block now comes before the instruction, as in the Riva prompt (0
+  echo rows).
+- The two E4B glossary arms of that screen are void (harness defect, not a
+  rejection). Their folders keep the suffix `.void_prompt_echo`. The re-run uses
+  new arm names. The Riva glossary arm stays valid.

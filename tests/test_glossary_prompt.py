@@ -112,12 +112,14 @@ def test_gemma_base_prompt_is_byte_identical(monkeypatch):
     )
 
 
-def test_gemma_glossary_block_sits_between_instruction_and_text(monkeypatch):
+def test_gemma_glossary_block_comes_before_the_instruction(monkeypatch):
+    # Between the instruction and the text, E4B translated the block into its output (14/866 dev_v2 rows).
     text = "We met for the breaking of bread."
     got = _capture_gemma(monkeypatch, "glossary", text)
     head = "Translate the following English text to Spanish. Output only the translation, nothing else.\n\n"
-    assert got.startswith(head) and got.endswith("\n\n" + text)
-    assert "breaking of bread = partimiento del pan" in got
+    block, sep, rest = got.partition("\n\n" + head)
+    assert sep and rest == text
+    assert "breaking of bread = partimiento del pan" in block
     plain = _capture_gemma(monkeypatch, "glossary", "The weather was cold.")
     assert plain == head + "The weather was cold."
 
@@ -127,7 +129,9 @@ def test_cli_flag_defaults_to_base():
     assert rt.build_parser().parse_args(["--set", "a", "--out", "b"]).prompt_variant == "base"
 
 
-@pytest.mark.parametrize("arm", ["riva4b_q4km_us_gloss", "e4b_q4km_v120_gloss", "e4b_qat_v120_gloss"])
+@pytest.mark.parametrize(
+    "arm", ["riva4b_q4km_us_gloss", "e4b_q4km_v120_gloss", "e4b_qat_v120_gloss", "e4b_q4km_v120_gloss2"]
+)
 def test_gloss_arms_resolve_in_the_script(tmp_path, arm):
     env = {**os.environ, "DRY": "1", "OUT": str(tmp_path / "run"), "ARMS": arm, "CONTROL": "control_x", "SCORE": "0"}
     r = subprocess.run(["bash", str(GEN)], env=env, capture_output=True, text=True, check=False)
