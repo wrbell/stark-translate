@@ -17,6 +17,8 @@
 #   e4b_sft_v3, e2b_sft_v3  merged SFT v3 GGUFs in /mnt/e/data/sft_runs/20261217_*  (trained on sft_v3_dev2b)
 #   e4b_q4km_v120, e2b_q4km_v120  stock Q4_K_M on v1.2.0: the controls of overnight_sft_chain.sh (not in the default)
 #   e4b_qat_v120, e2b_qat_v120  Google QAT q4_0 GGUFs (HF cache snapshots), v1.2.0
+#   riva4b_q4km_us_gloss, e4b_q4km_v120_gloss, e4b_qat_v120_gloss  the same configs with --prompt-variant glossary
+#     (only the glossary terms found in each sentence, plus fixed examples; evals/glossary_prompt.py)
 #   e4b_q4km_spike_v120, e4b_q4km_imatrix_v120  E4B Q4_K_M spike and imatrix builds, v1.2.0
 # Add arms to an existing run root: set OUT to it. An existing ARM dir is still refused. The control is not
 # generated again when $OUT/$CONTROL/meta.json exists; score then covers every arm in the root.
@@ -53,10 +55,12 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" HF_HUB_OFFLINE=1   # pinned
 die() { echo "$*" >&2; exit 2; }
 run() { if [ "$DRY" = 1 ]; then printf '    $'; printf ' %q' "$@"; printf '\n'; else "$@"; fi; }
 
-# arm_cfg <arm>: set KIND (gen = evals.gen_mt, riva = riva_translate), MODEL, SERVER, VARIANT.
+# arm_cfg <arm>: set KIND (gen = evals.gen_mt, riva = riva_translate), MODEL, SERVER, VARIANT,
+# PROMPT (base or glossary). An arm named <arm>_gloss is <arm> with PROMPT=glossary.
 arm_cfg() {
-    KIND=gen; SERVER="$LLAMA_V120"; VARIANT=""
+    KIND=gen; SERVER="$LLAMA_V120"; VARIANT=""; PROMPT=base
     case "$1" in
+        *_gloss) PROMPT=glossary; arm_cfg "${1%_gloss}"; PROMPT=glossary; return ;;
         control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
         e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
         e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;
@@ -99,6 +103,7 @@ for arm in $ARMS; do
     else
         cmd=("$GEN_PY" -m evals.gen_mt)
     fi
+    [ "$PROMPT" = base ] || cmd+=(--prompt-variant "$PROMPT")
     log="$d/gen.log"; [ "$DRY" = 1 ] && log=/dev/null
     run env STARK_SERVER_LOG="$d/server.log" "${cmd[@]}" --serve --server-bin "$SERVER" --model "$MODEL" \
         --port "$PORT" --label "$arm" "${limit[@]}" "${sets[@]}" 2>&1 | tee -a "$log"
