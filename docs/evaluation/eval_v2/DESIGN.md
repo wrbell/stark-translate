@@ -259,3 +259,17 @@ addendum changes it.
 - Open point: the VRAM budgets are whole-card ceilings. The measurements are the
   delta of one component (the MT server or the STT model alone). The memory check
   is lax until per-component budgets exist. This is a decision for Willem.
+
+## Addendum 2026-12-18 (late): STT WER is corpus WER
+
+The STT gate now reports corpus WER for `wer` and `raw_wer`. Corpus WER is the
+total word errors divided by the total reference words. The point estimates
+`system_mean` and `control_mean` use it, also for each stratum. The paired
+bootstrap resamples segments (or sermon groups) and recomputes the ratio. The
+delta is still control minus system, so an improvement is positive. The margins
+did not change.
+
+Before this change, the gate used the mean of the per-clip WER values. A short
+clip with many inserted words then dominated the result. STT gate results
+written before this addendum used the per-clip mean. They are not comparable
+with corpus WER. Do not compare the two.
