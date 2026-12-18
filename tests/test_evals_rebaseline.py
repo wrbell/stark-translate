@@ -255,13 +255,16 @@ def test_judge_verdict_is_bound_to_its_pair_and_set_file(tmp_path, monkeypatch):
     jv = tmp_path / "j.json"
     argv = ["--root", str(root), "--control", "ctl", "--arm", "sys"]
     assert rebaseline.main(["judge", *argv, "--set-file", str(full), "--out", str(jv)]) == 0
-    assert json.loads(jv.read_text())["judge_binding"] == rebaseline.judge_binding("sys", "ctl", "sermon_en_es", full)
+    outs = rebaseline.output_hashes(root, ("sys", "ctl"), "sermon_en_es")
+    bind = lambda arm, ctl, f: rebaseline.judge_binding(arm, ctl, "sermon_en_es", f) | {"outputs_sha256": outs}
+    assert json.loads(jv.read_text())["judge_binding"] == bind("sys", "ctl", full)
     segs = [type("S", (), {"id": i}) for i in ids]
-    good = rebaseline.judge_binding("sys", "ctl", "sermon_en_es", full)
+    good = bind("sys", "ctl", full)
     assert rebaseline.load_judge_verdict(jv, segs, good)["verdict"] == "pass"
     for other in (
-        rebaseline.judge_binding("ctl", "sys", "sermon_en_es", full),  # swapped pair
-        rebaseline.judge_binding("sys", "ctl", "sermon_en_es", sub),  # judged on the subset file
+        bind("ctl", "sys", full),  # swapped pair
+        bind("sys", "ctl", sub),  # judged on the subset file
+        good | {"outputs_sha256": {**outs, "sys": "0" * 64}},  # the arm's outputs were regenerated
     ):
         got = rebaseline.load_judge_verdict(jv, segs, other)
         assert got["verdict"] == "incomplete" and "re-run the judge" in got["report"]["reasons"][0]
@@ -290,3 +293,12 @@ def test_screen_tier_requires_judge_for_mt_only():
     mt = run.gate_verdict({}, cfg, None, None, task="mt")
     assert "judge" in mt["missing_inputs"] and mt["verdict"] == "incomplete"
     assert "judge" not in run.gate_verdict({}, cfg, None, None, task="stt")["missing_inputs"]
+
+
+def test_load_term_results_refuses_a_stemmer_report(tmp_path):
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps({"gate": {"name": {"n": 3}}, "lemmatizer": "es_stem"}))
+    with pytest.raises(SystemExit, match="spaCy"):
+        rebaseline.load_term_results(p)
+    p.write_text(json.dumps({"gate": {"name": {"n": 3}}, "lemmatizer": "spacy:es_core_news_md"}))
+    assert rebaseline.load_term_results(p) == {"name": {"n": 3}}

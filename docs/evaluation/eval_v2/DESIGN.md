@@ -193,3 +193,23 @@ guardrail on normalized WER: the one-sided 95 % upper bound of the delta
 10 % relative to the W16 control's 5.19 %. A significant one-sided WER reduction
 is a promotion claim. Raw WER stays report-only. The orchestrator decided this;
 no screen produced it.
+
+## Addendum 2026-12-17 (night): term rows per direction
+
+The term report also has a row for each class in each direction (`en-es:<class>`
+and `es-en:<class>`). These rows came after the original design (#277). They
+exist because SFT v3 trains en-es only and one Gemma model serves both
+directions. Each direction row holds about half of the class items (33 to 376
+on the dev term suite), which is too few to show non-inferiority at −2 pp.
+A direction row therefore fails only on a significant loss: the one-sided 95 %
+upper bound of the delta (candidate − control) is below 0. Direction rows never
+make a promotion claim. The pooled class rows and the ambiguity set keep the
+−2 pp margin from the guardrail table.
+
+This rule was set before any dev_v2 term gate ran. The trigger was the Gemini
+Carbon review 20261217_2057, which noted that two arms failed a direction row
+(`es-en:office`, n = 57) on unjudged outputs with a positive delta.
+
+Open: the pooled `place` class (66 items) and `office` class (115 items) may
+also be too small for the −2 pp margin. They keep the margin until a dated
+addendum changes it.

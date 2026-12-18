@@ -399,6 +399,11 @@ def consistency(items: Sequence[dict], results: Sequence[dict]) -> dict:
     return out
 
 
+def _bounds(br) -> dict:
+    """One-sided 95 % bounds of the paired delta, from a two-sided 90 % bootstrap interval."""
+    return {"lower_bound_1s": br.ci_low, "upper_bound_1s": br.ci_high}
+
+
 def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequence[dict], alpha: float = 0.05) -> dict:
     """Paired exact McNemar per class and overall. A is the system, B the control.
 
@@ -428,7 +433,7 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
             "acc_system": sum(a_ok) / len(a_ok),
             "acc_control": sum(b_ok) / len(b_ok),
             "delta": (sum(a_ok) - sum(b_ok)) / len(a_ok),
-            "lower_bound_1s": stats.paired_bootstrap(a_ok, b_ok, 2000, 0, groups=docs[c], alpha=2 * alpha).ci_low,
+            **_bounds(stats.paired_bootstrap(a_ok, b_ok, 2000, 0, groups=docs[c], alpha=2 * alpha)),
             "clustered": any(not g.startswith("id:") for g in docs[c]),
             "n_clusters": len(set(docs[c])),
             **mc,
@@ -441,7 +446,12 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
         adj = stats.holm([rows[c]["p_value"] for c in fam])
         for c, p in zip(fam, adj, strict=True):
             rows[c]["p_holm"] = p
-            rows[c]["regression"] = bool(rows[c]["lower_bound_1s"] < -gate.TERM_MARGIN)
+            # pooled classes: non-inferiority at -2 pp (DESIGN). Direction rows hold about half the items, too few
+            # to show non-inferiority, so they fail only on a significant loss (DESIGN addendum 2026-12-17, night).
+            if ":" in c:
+                rows[c]["regression"] = bool(rows[c]["upper_bound_1s"] < 0)
+            else:
+                rows[c]["regression"] = bool(rows[c]["lower_bound_1s"] < -gate.TERM_MARGIN)
             # direction rows are guardrails only: they never add a chance to make the promotion claim
             rows[c]["improvement"] = bool(":" not in c and rows[c]["delta"] > 0 and p < alpha)
     a_all = [r["pass"] for r in res_a]
@@ -457,7 +467,7 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
 
 def gate_results(compare: dict) -> dict:
     """Shape `compare_systems` output for `evals.run.gate_verdict` (`--term-results`)."""
-    keys = ("regression", "improvement", "delta", "p_holm", "lower_bound_1s", "n")
+    keys = ("regression", "improvement", "delta", "p_holm", "lower_bound_1s", "upper_bound_1s", "n")
     return {c: {k: r[k] for k in keys} for c, r in compare["by_class"].items()}  # fmt: skip
 
 

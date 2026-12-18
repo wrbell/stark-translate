@@ -354,3 +354,20 @@ def test_cli_refuses_the_stemmer_unless_asked(tmp_path):
         assert e.value.code == 2
         assert terms.main(["--system", "s", "--control", "c", "--out", str(tmp_path / "b.json"), "--allow-stem"]) == 0
     assert json.loads((tmp_path / "b.json").read_text())["lemmatizer"] == "es_stem"
+
+
+def test_direction_rows_fail_only_on_a_significant_loss():
+    from evals import gate
+
+    # 20 of 60 es-en items flip each way: delta 0, a wide interval, no significant loss
+    its = [item(id=f"s{i}", cls="name", d="es-en", doc=None) for i in range(60)]
+    a = [{"pass": i % 3 != 0} for i in range(60)]
+    b = [{"pass": i % 3 != 1} for i in range(60)]
+    row = terms.compare_systems(its, a, b)["by_class"]["es-en:name"]
+    assert row["lower_bound_1s"] < -gate.TERM_MARGIN <= 0 <= row["upper_bound_1s"]
+    assert row["regression"] is False
+    loss = terms.compare_systems(its, [{"pass": False}] * 60, [{"pass": True}] * 60)["by_class"]["es-en:name"]
+    assert loss["upper_bound_1s"] < 0 and loss["regression"] is True
+    ev = gate.evaluate({}, term_results={"es-en:name": row, "name": row})
+    names = {r["name"]: r["pass"] for r in ev["guardrails"]}
+    assert names["term loss check: es-en:name"] is True and names["term accuracy: name"] is False
