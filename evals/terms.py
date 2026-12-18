@@ -505,7 +505,7 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
 
 def gate_results(compare: dict) -> dict:
     """Shape `compare_systems` output for `evals.run.gate_verdict` (`--term-results`)."""
-    keys = ("regression", "improvement", "delta", "p_holm", "lower_bound_1s", "upper_bound_1s", "n")
+    keys = ("regression", "improvement", "delta", "p_value", "p_holm", "lower_bound_1s", "upper_bound_1s", "n")
     return {c: {k: r[k] for k in keys} for c, r in compare["by_class"].items()}  # fmt: skip
 
 

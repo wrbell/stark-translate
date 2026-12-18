@@ -169,6 +169,33 @@ def test_pair_counts_once_with_the_larger_holm_p():
     assert both["verdict"] == "no-promotion"  # three claims near 0.03: Holm 0.09
 
 
+def _term_claim(term_results):
+    ev = gate_evaluate(term_results)
+    return next(c for c in ev["claims"] if c["name"] == "gain on term accuracy")
+
+
+def gate_evaluate(term_results):
+    return gate.evaluate(res(), term_results)
+
+
+def _compare_gain():
+    items = [{"id": f"i{k}", "cls": "doctrine", "dir": "en-es", "doc": f"d{k % 5}"} for k in range(40)]
+    a = [{"pass": True}] * 40
+    b = [{"pass": k >= 20} for k in range(40)]  # control misses 20 items the system gets
+    return terms.compare_systems(items, a, b)
+
+
+def test_mt_term_gain_survives_gate_results_end_to_end():
+    shaped = terms.gate_results(_compare_gain())
+    assert shaped["doctrine"]["p_value"] < 0.001
+    assert _term_claim(shaped)["holds"] is True
+
+
+def test_direction_rows_alone_never_hold_the_term_claim():
+    shaped = {c: r for c, r in terms.gate_results(_compare_gain()).items() if ":" in c}
+    assert shaped and _term_claim(shaped)["holds"] is False
+
+
 def test_latency_claim_is_outside_the_family():
     cfg = CFG | {"budgets": {"latency_p95_ms": 900, "peak_mem_mb": 9000}}
     lat = {
