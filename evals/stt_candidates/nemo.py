@@ -49,6 +49,21 @@ def run_preprocessor_on_cpu(preprocessor, device) -> None:
     preprocessor.register_forward_hook(lambda mod, args, out: _to_device(out, device))
 
 
+def disable_expandable_segments(dl_module=None, torch_module=None) -> None:
+    """Keep PyTorch expandable segments off for NeMo `transcribe` on CUDA.
+
+    NeMo's lhotse dataloader turns them on for every `transcribe` call. On WSL2 that gave
+    `RuntimeError: CUDA driver error: unknown error` in the encoder, also with cuDNN off; with them
+    off the same clip transcribed (repro 2026-12-18, /mnt/e/data/stt_screen/nemo_repro_20261218).
+    """
+    if dl_module is None:
+        from nemo.collections.common.data.lhotse import dataloader as dl_module
+    if torch_module is None:
+        import torch as torch_module
+    dl_module.maybe_set_cuda_expandable_segments = lambda enabled: None
+    torch_module.cuda.memory._set_allocator_settings("expandable_segments:False")
+
+
 class _NemoBase(SttCandidate):
     def __init__(self) -> None:
         super().__init__()
@@ -74,6 +89,8 @@ class _NemoBase(SttCandidate):
                     "run on the CPU, features move to " + self.device if on else "run on " + self.device)  # fmt: skip
         if on:
             run_preprocessor_on_cpu(self.model.preprocessor, self.device)
+        if self.device.startswith("cuda") and not self.opts.get("expandable_segments", False):
+            disable_expandable_segments()  # option `expandable_segments` (default false)
         self._chunk_subsampling()
 
     def _chunk_subsampling(self) -> None:
@@ -103,6 +120,7 @@ class _NemoBase(SttCandidate):
         d["cpu_preprocessor"] = bool(self.opts.get("cpu_preprocessor", True))
         d["subsampling_chunking"] = self.opts.get("subsampling_chunking", 1)
         d["nemo_batch_size"] = self.opts.get("nemo_batch_size")
+        d["expandable_segments"] = bool(self.opts.get("expandable_segments", False))
         return d
 
 

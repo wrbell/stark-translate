@@ -36,12 +36,6 @@ def find_clip(set_path: str, clip_id: str) -> dict:
     raise KeyError(f"clip {clip_id!r} not in {set_path}")
 
 
-def disable_expandable_segments(dl_module, torch_module) -> None:
-    """Stop NeMo turning on expandable segments, and set them off in the PyTorch allocator."""
-    dl_module.maybe_set_cuda_expandable_segments = lambda enabled: None
-    torch_module.cuda.memory._set_allocator_settings("expandable_segments:False")
-
-
 def run_repro(cand, device: str, clip: dict, opts: dict, clock=time.perf_counter) -> dict:
     """Load, then transcribe one clip. Any exception is recorded, not raised."""
     rec: dict = {"candidate": cand.name, "clip": clip["id"], "audio": clip["audio"], "status": "ok"}
@@ -80,17 +74,16 @@ def main(argv=None) -> int:
     import torch
 
     torch.backends.cudnn.enabled = args.cudnn == "on"
-    if args.expandable == "off":
-        from nemo.collections.common.data.lhotse import dataloader as nemo_dl
-
-        disable_expandable_segments(nemo_dl, torch)
     from evals.run_stt_screen import VramPeak
     from evals.stt_candidates import get_candidate
 
     clip = find_clip(args.set, args.clip_id)
     cand = get_candidate(args.candidate)
     with VramPeak() as vram:
-        rec = run_repro(cand, args.device, clip, {"nemo_batch_size": 1})
+        # the candidate turns expandable segments off unless told to keep NeMo's choice
+        rec = run_repro(
+            cand, args.device, clip, {"nemo_batch_size": 1, "expandable_segments": args.expandable == "nemo"}
+        )
     rec.update(
         cudnn_requested=args.cudnn,
         expandable_requested=args.expandable,
