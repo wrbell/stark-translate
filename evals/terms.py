@@ -267,13 +267,40 @@ def _judge_prompt(chunk: Sequence[dict]) -> str:
     return "\n".join(parts)
 
 
+TERM_JUDGE_VERSION = 1  # bump when the prompt or the schema changes: stored verdicts are keyed on it
+
+
+def _item_key(model: str, it: dict) -> str:
+    import hashlib
+
+    keep = {k: it.get(k) for k in ("id", "dir", "src", "hyp", "term", "accepted", "forbidden", "why")}
+    blob = json.dumps({"v": TERM_JUDGE_VERSION, "model": model, **keep}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
 def hydrogen_judge(model: str = "hydrogen", batch_size: int = 20) -> JudgeFn:
-    """Return a judge function that uses `evals.llm.batch_json` (cached)."""
+    """Return a judge function that uses `evals.llm.batch_json` (cached).
+
+    Each verdict is also stored per item (item fields + output) under `<llm cache>/term_items/`. A stored
+    verdict is reused whatever batch the item is in, so an arm gets the same term score in every pair.
+    """
 
     def judge(chunk: list[dict]) -> list[dict]:
-        from evals.llm import batch_json
+        from evals.llm import batch_json, cache_dir
 
-        return batch_json(model, chunk, _judge_prompt, JUDGE_SCHEMA, batch_size=batch_size)
+        store = cache_dir() / "term_items"
+        keys = [_item_key(model, it) for it in chunk]
+        got = {k: json.loads((store / f"{k}.json").read_text()) for k in keys if (store / f"{k}.json").exists()}
+        miss = list({k: it for k, it in zip(keys, chunk, strict=True) if k not in got}.items())
+        if miss:
+            res = batch_json(model, [it for _, it in miss], _judge_prompt, JUDGE_SCHEMA, batch_size=batch_size)
+            store.mkdir(parents=True, exist_ok=True)
+            for (k, _), r in zip(miss, res, strict=True):
+                tmp = store / f"{k}.json.tmp"
+                tmp.write_text(json.dumps(r, ensure_ascii=False))
+                tmp.replace(store / f"{k}.json")
+                got[k] = r
+        return [got[k] for k in keys]
 
     return judge
 

@@ -109,7 +109,7 @@ def test_score_terms_judge_length_mismatch_raises():
         terms.score_terms([item()], ["Dios prometió algo."], judge=lambda c: [])
 
 
-def test_hydrogen_judge_uses_batch_json(monkeypatch):
+def test_hydrogen_judge_uses_batch_json(monkeypatch, tmp_path):
     seen = {}
 
     def fake_batch(model, items, build_prompt, schema, batch_size=25, **kw):
@@ -117,6 +117,7 @@ def test_hydrogen_judge_uses_batch_json(monkeypatch):
         return [{"pass": False, "reason": "wrong sense"} for _ in items]
 
     monkeypatch.setattr("evals.llm.batch_json", fake_batch)
+    monkeypatch.setenv("STARK_LLM_JUDGE_CACHE", str(tmp_path))
     res = terms.score_terms([item()], ["Dios prometió algo."], terms.hydrogen_judge())
     assert res[0]["pass"] is False and seen["model"] == "hydrogen"
     assert "accepted" in seen["prompt"] and "Dios prometió algo." in seen["prompt"]
@@ -412,3 +413,22 @@ def test_run_cli_refuses_terms_without_spacy(tmp_path):
     with pytest.raises(SystemExit) as e:
         run.main(args)
     assert e.value.code == 2
+
+
+def test_hydrogen_judge_keeps_one_verdict_per_item_and_output(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_batch(model, items, build_prompt, schema, batch_size=25, **kw):
+        calls.append([it["hyp"] for it in items])
+        return [{"pass": len(calls) == 1, "reason": f"call {len(calls)}"} for _ in items]  # batch-dependent
+
+    monkeypatch.setattr("evals.llm.batch_json", fake_batch)
+    monkeypatch.setenv("STARK_LLM_JUDGE_CACHE", str(tmp_path))
+    j = terms.hydrogen_judge()
+    its = [item(id=f"i{k}") for k in range(3)]
+    first = terms.score_terms(its[:2], ["algo", "otra"], j)
+    again = terms.score_terms(its, ["otra", "algo", "nada"], j)  # i0/i1 outputs changed; only "algo" of i0 is new
+    assert calls == [["algo", "otra"], ["otra", "algo", "nada"]]
+    same = terms.score_terms(its[:2], ["algo", "otra"], j)  # stored: no new call, same verdicts as the first time
+    assert len(calls) == 2 and [r["pass"] for r in same] == [r["pass"] for r in first] == [True, True]
+    assert [r["pass"] for r in again] == [False, False, False]
