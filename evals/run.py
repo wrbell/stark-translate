@@ -440,6 +440,8 @@ def main(argv=None):
             ap.error("--terms-system and --terms-control go together")
         from evals import terms
 
+        if not terms.spacy_available():  # the stemmer fallback is not a gate input (#279)
+            ap.error("spaCy es_core_news_md is not installed in this interpreter; use the stark-eval venv")
         term_report = terms.run_terms(
             a.terms_items,
             a.terms_system,

@@ -216,6 +216,7 @@ def test_run_term_subset_flag_overrides_the_tier(monkeypatch, tmp_path):
         raise Stop
 
     monkeypatch.setattr(terms, "run_terms", fake_run_terms)
+    monkeypatch.setattr(terms, "spacy_available", lambda: True)
     for name in ("set", "sys", "ctl", "ts", "tc"):
         (tmp_path / f"{name}.jsonl").write_text("")
     args = ["--tier", "screen", "--task", "mt", "--set", str(tmp_path / "set.jsonl")]
