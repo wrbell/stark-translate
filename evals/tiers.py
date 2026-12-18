@@ -1,5 +1,7 @@
 """Tier configs. Override any tier with `--tier-config file.yaml` (same keys)."""
 
+from stark_translate.profiles import TIER_BUDGETS
+
 TIERS: dict[str, dict] = {
     # Smoke: cheap checks, at most 5 min on the A2000 for the standard smoke set.
     "smoke": {
@@ -39,3 +41,15 @@ TIERS: dict[str, dict] = {
         "judge_n": 300,
     },
 }
+
+
+# Hardware tiers (`--hw-tier`): the gate checks the arm against the budget of the tier it must fit.
+# VRAM comes from the profile ceilings in stark_translate/profiles.py. Latency p95 has no agreed number:
+# None means report-only (DESIGN addendum 2026-12-18, tier budgets).
+DEFAULT_HW_TIER = "heavy"  # the 16 GB A2000 we run on
+
+
+def hw_budgets(hw_tier: str) -> dict:
+    """Gate budgets of a hardware tier: keys match `gate.evaluate` (`peak_mem_mb`, `latency_p95_ms`)."""
+    gb = TIER_BUDGETS[hw_tier].min_vram_gb
+    return {"peak_mem_mb": gb * 1024 if gb else None, "latency_p95_ms": None}

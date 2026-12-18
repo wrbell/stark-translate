@@ -111,6 +111,8 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
             sv, cv = latency["system"].get(k), latency["control"].get(k)
             if budgets and sv is not None and budgets.get(k) is not None:
                 rows.append(row(k, sv, budgets[k], "upper"))
+            if sv is not None and budgets and budgets.get(k) is None:
+                report_only.append(f"{k} (no budget set: report only)")
             if sv is not None and cv:
                 gain.append((k, (cv - sv) / cv))
     pair = [m for m in results if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]

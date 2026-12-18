@@ -42,6 +42,7 @@ from evals import (
     metrics_stt,
     schema,
     stats,
+    tiers,
 )
 from evals.gate import TERM_MARGIN
 from evals.tiers import TIERS
@@ -153,6 +154,27 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
     return results
 
 
+def latency_from_meta(system_dir, control_dir, set_name):
+    """`latency` input of the gate from the arms' meta.json files, or None when either is missing.
+
+    Reads `sets[set_name].latency_ms_p95` and `sets[set_name].vram_peak_gb`; the top-level
+    `vram_peak_gb` is the fallback. VRAM is in GB there and in MB (x 1024) in the gate.
+    """
+
+    def side(arm_dir):
+        f = Path(arm_dir) / "meta.json"
+        if not f.exists():
+            return None
+        meta = json.loads(f.read_text())
+        st = (meta.get("sets") or {}).get(set_name) or {}
+        gb = st.get("vram_peak_gb", meta.get("vram_peak_gb"))
+        vals = {"latency_p95_ms": st.get("latency_ms_p95"), "peak_mem_mb": gb * 1024 if gb is not None else None}
+        return {k: v for k, v in vals.items() if v is not None}
+
+    s, c = side(system_dir), side(control_dir)
+    return None if s is None or c is None else {"system": s, "control": c}
+
+
 def gate_verdict(
     results, tier_cfg, term_results=None, judge=None, calibration_path=None, monitors=None, latency=None, task=None
 ):
@@ -185,8 +207,9 @@ def gate_verdict(
         f"metric {m} (a guardrail the tier scores)" for m in gate.required_metrics(tier_cfg, task) if m not in results
     ]
     budgets = tier_cfg.get("budgets")
-    if budgets and latency is None:
-        missing.append("latency and memory (the tier sets budgets; no measurement given)")
+    for k, limit in (budgets or {}).items():  # a budget of None is report-only: nothing is missing
+        if limit is not None and ((latency or {}).get("system") or {}).get(k) is None:
+            missing.append(f"latency and memory ({k}: the tier sets a budget; no measurement given)")
     ev = gate.evaluate(results, term_results, usable, monitors, latency, budgets)
     reasons += ev["legacy"]
     for r in ev["guardrails"]:
@@ -362,8 +385,11 @@ def run_eval(
     split=None,
     overlap=judge_common.DEFAULT_OVERLAP,
     latency=None,
+    hw_tier=None,
 ):
     cfg = tier_cfg or TIERS[tier]
+    if hw_tier:
+        cfg = {**cfg, "budgets": tiers.hw_budgets(hw_tier)}
     if cfg.get("max_segments"):
         segs = segs[: cfg["max_segments"]]
     names = cfg["stt_metrics" if task == "stt" else "mt_metrics"]
@@ -384,6 +410,7 @@ def run_eval(
     )
     return {
         "tier": tier,
+        **({"hw_tier": hw_tier} if hw_tier else {}),
         "task": task,
         "n": len(segs),
         "resamples": cfg["resamples"],
@@ -424,6 +451,8 @@ def main(argv=None):
     ap.add_argument("--judge-overlap", type=float, default=judge_common.DEFAULT_OVERLAP,
                     help="fraction of segments that every family judges")  # fmt: skip
     ap.add_argument("--judge-n", type=int, help="segments for the judge (default: tier setting)")
+    ap.add_argument("--hw-tier", choices=sorted(tiers.TIER_BUDGETS), default=tiers.DEFAULT_HW_TIER,
+                    help="hardware tier whose VRAM budget gates the arm (meta.json beside each --system/--control file)")  # fmt: skip
     a = ap.parse_args(argv)
     cfg = dict(TIERS[a.tier])
     split = DEFAULT_SPLIT if a.judge_split is None else [f for f in a.judge_split.split(",") if f and f != "none"]
@@ -465,6 +494,8 @@ def main(argv=None):
         judges=tuple(a.judges),
         split=split,
         overlap=a.judge_overlap,
+        latency=latency_from_meta(Path(a.system).parent, Path(a.control).parent, Path(a.system).stem),
+        hw_tier=a.hw_tier,
     )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

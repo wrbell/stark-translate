@@ -228,3 +228,20 @@ addendum changes it.
 - The two E4B glossary arms of that screen are void (harness defect, not a
   rejection). Their folders keep the suffix `.void_prompt_echo`. The re-run uses
   new arm names. The Riva glossary arm stays valid.
+
+## Addendum 2026-12-18 (afternoon): tier budgets
+
+- The gate now checks peak VRAM against the budget of a hardware tier. Use
+  `--hw-tier` (default `heavy`, the 16 GB A2000). The report records the tier.
+- VRAM budgets come from the ceilings in `stark_translate/profiles.py`
+  (mini 8 GB, standard 12 GB, heavy 16 GB). A tier with no ceiling has no
+  VRAM budget.
+- Latency p95 budgets are not set. No one has agreed numbers. The latency row
+  is report-only until Willem sets a budget. It does not fail the gate and it
+  does not make the verdict incomplete.
+- The "latency or memory gain >= 15 %" claim is unchanged. It can hold only
+  when all guardrails hold, because a failed guardrail gives a "fail" verdict.
+- Input: `meta.json` of each arm folder. The gate reads
+  `sets.<set>.latency_ms_p95` and `sets.<set>.vram_peak_gb`. If the set has no
+  VRAM value, it reads the top-level `vram_peak_gb`. A missing VRAM value with a
+  configured budget gives "incomplete", not a crash.

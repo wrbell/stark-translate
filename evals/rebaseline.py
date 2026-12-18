@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from evals import run, schema, stats, terms
+from evals import run, schema, stats, terms, tiers
 from evals.tiers import TIERS
 
 METRICS = ["chrf", "bleu", "comet22", "xcomet-xl", "metricx-xl-ref", "metricx-xl-qe"]
@@ -364,6 +364,7 @@ def main(argv=None):
             p.add_argument("--arm", required=True)
             p.add_argument("--set", default="sermon_en_es", choices=list(SETS))
             p.add_argument("--judge-n", type=int, default=200)
+            p.add_argument("--hw-tier", choices=sorted(tiers.TIER_BUDGETS), default=tiers.DEFAULT_HW_TIER)
     a = ap.parse_args(argv)
     if a.cmd == "score":
         from evals import metrics_mt
@@ -411,6 +412,8 @@ def main(argv=None):
             do_judges=a.cmd == "judge",
             judge=saved,
             term_results=tr,
+            latency=run.latency_from_meta(root / a.arm, root / a.control, a.set),
+            hw_tier=a.hw_tier,
         )
         rep["score_sources"] = {arm: m[1] for arm, m in merged.items()}
         if a.cmd == "judge":
