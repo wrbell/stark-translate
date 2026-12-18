@@ -43,3 +43,30 @@ neon-high now fails calibration, so every gate that needs the Gemini judges is
 
 hydrogen-high, terra and terra-high keep their older entries. hydrogen-high
 is refused as calibrated under the old id until it is calibrated again.
+
+## Addendum 2026-12-18 (night): which term-swap items neon rates minor
+
+Source: the judge cache `/mnt/e/cache/llm_judge/` (the result files that hold
+`:term_swap` ids, written 15:02–15:17). Each file is assigned to a run by its
+time window in `/mnt/e/logs/judge_recal_20261218.log` and
+`judge_recal_xhigh_20261218.log`.
+
+- In all three neon runs (Medium, High, XHigh), the 4 items below major are
+  the same: c020, c021, c022 and c023. Every other term-swap item gets major
+  or critical.
+- Those 4 items are one perturbation: `Jacobo` → `Santiago` for James the son
+  of Zebedee ("Jesus called James and his brother John", "Herod put James to
+  death with the sword"). The fixture has 8 of its 15 term-swap items from the
+  `Jacobo`/`Santiago` pair (`evals/judge_calibration.py` `_TERMS`, first 15 by
+  id). The reverse swap (`Santiago` → `Jacobo` for the epistle, c024–c027) is
+  rated major by neon.
+- The MQM prompt (`evals/judge_mqm.py`, `build_prompt`) defines minor as "a
+  small flaw, the meaning is kept". "Santiago" is a common Spanish name for
+  this apostle. The listener still knows which person is meant, so a minor
+  rating agrees with the prompt. The calibration requires major for every
+  term-swap item (`MIN_SEVERITY`).
+- So the neon failure comes from a conflict between the fixture and the
+  rubric, not from missed errors. Neon flags all 15 items (sensitivity 1.00).
+
+No calibration result changes here. The choice of the second Gemini judge is
+still open for Willem.
