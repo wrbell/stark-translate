@@ -245,3 +245,17 @@ addendum changes it.
   `sets.<set>.latency_ms_p95` and `sets.<set>.vram_peak_gb`. If the set has no
   VRAM value, it reads the top-level `vram_peak_gb`. A missing VRAM value with a
   configured budget gives "incomplete", not a crash.
+
+## Addendum 2026-12-18 (evening): STT measurements and the efficiency claim
+
+- An STT screen writes `<tag>.summary.json`, not `meta.json`. The gate now reads
+  it when `meta.json` is missing. `peak_mem_mb` is `vram.delta_mib` (the
+  `latency_b1` block's vram if it has one). `latency_p95_ms` is the batch-1 p95.
+  The batch-8 quality-pass p95 is only a fallback.
+- The claim "latency or memory gain >= 15 %" now needs a latency check. It
+  fails when the system p95 is worse than the control p95 by more than
+  max(5 %, 100 ms). This applies only when both latencies are known. The rule
+  makes promotion harder. It never fails a guardrail.
+- Open point: the VRAM budgets are whole-card ceilings. The measurements are the
+  delta of one component (the MT server or the STT model alone). The memory check
+  is lax until per-component budgets exist. This is a decision for Willem.

@@ -22,6 +22,7 @@ WER_MARGIN = (
 )
 MQM_MARGIN = 0.5  # upper bound of the severity-weighted score delta
 MONITOR_MARGIN = 0.005  # candidate failure rate <= control rate + 0.5 pp
+LATENCY_TOL, LATENCY_TOL_MS = 0.05, 100.0  # identity-screen tolerance: max(5 %, 100 ms)
 GAIN_MIN = 0.15  # latency or memory gain needed for a promotion claim
 SMALL_N = 30
 _EPS = 1e-12
@@ -138,6 +139,9 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
     claims.append({"name": "judge pairwise win rate > 0.5 (lower bound)", "holds": bool(j_won), "detail": j_won})
     if latency:
         g_won = [f"{k} {g:.0%}" for k, g in gain if g >= GAIN_MIN]
+        sl, cl = latency["system"].get("latency_p95_ms"), latency["control"].get("latency_p95_ms")
+        if g_won and sl is not None and cl and sl - cl > max(LATENCY_TOL * cl, LATENCY_TOL_MS):
+            g_won = []  # a memory gain does not count when the system is clearly slower
         claims.append({"name": "latency or memory gain >= 15 %", "holds": bool(g_won), "detail": g_won})
     return {"guardrails": rows, "claims": claims, "report_only": report_only, "legacy": legacy}
 
