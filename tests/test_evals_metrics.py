@@ -175,8 +175,11 @@ def test_runner_gate_pass_and_fail():
 
 def test_gate_term_judge_and_incomplete(tmp_path):
     segs, good, bad = _mt_fixture(20)
-    scorers = {"xcomet-xl": FakeScorer("xcomet-xl", lambda h: 1.0 if h == "good" else 0.0)}
-    cfg = {**TIERS["release"], "mt_metrics": ["xcomet-xl"], "resamples": 200}
+    scorers = {  # the metric claim needs MetricX and XCOMET both significant (#286)
+        "xcomet-xl": FakeScorer("xcomet-xl", lambda h: 1.0 if h == "good" else 0.0),
+        "metricx-xl-ref": FakeScorer("metricx-xl-ref", lambda h: 2.0 if h == "bad" else 1.0, hib=False),
+    }
+    cfg = {**TIERS["release"], "mt_metrics": ["xcomet-xl", "metricx-xl-ref"], "resamples": 200}
     r = run.run_eval("mt", "release", segs, good, bad, scorers=scorers, tier_cfg=cfg)
     assert r["gate"]["verdict"] == "incomplete" and r["gate"]["missing_inputs"] == ["term_suite", "judge"]
     cal = tmp_path / "calibration.json"

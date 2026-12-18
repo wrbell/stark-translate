@@ -309,3 +309,14 @@ def test_list_arms_skips_void_folders(tmp_path):
         (tmp_path / name).mkdir()
         (tmp_path / name / "meta.json").write_text("{}")
     assert rebaseline.list_arms(tmp_path) == ["arm_a"]
+
+
+def test_regate_records_hw_tier_and_reads_meta(tmp_path, monkeypatch):
+    def extra(root, rescored):
+        for arm, gb in (("ctl", 14.0), ("sys", 9.0)):
+            (root / arm / "meta.json").write_text(json.dumps({"vram_peak_gb": gb}))
+        return ["--hw-tier", "standard", "--scores-root", str(root), "--scores-root", str(rescored)]
+
+    rep, _ = _regate(tmp_path, monkeypatch, extra)
+    assert rep["hw_tier"] == "standard"
+    assert any(r["name"] == "peak_mem_mb" and r["pass"] for r in rep["gate"]["guardrails"])  # 9 GB <= 12 GB

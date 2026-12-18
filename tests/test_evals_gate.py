@@ -250,3 +250,71 @@ def test_one_judge_slice_cannot_promote(cal_ok):
     assert verdict(judge=split_judge(0.6, 0.55))["verdict"] == "pass"
     assert verdict(judge=split_judge(0.6))["verdict"] == "no-promotion"  # no combined: every judge must clear 0.5
     assert verdict(judge=split_judge(0.6, 0.48))["guardrails"]  # guardrails still check each judge
+
+
+# ---- hardware-tier budgets (DESIGN addendum 2026-12-18, tier budgets)
+def _lat(sys_vram, ctl_vram=10.0, sys_p95=None, ctl_p95=None):
+    side = lambda v, p: {k: x for k, x in (("peak_mem_mb", v), ("latency_p95_ms", p)) if x is not None}
+    return {"system": side(sys_vram, sys_p95), "control": side(ctl_vram, ctl_p95)}
+
+
+def test_vram_budget_comes_from_profiles():
+    from evals import tiers
+    from stark_translate import profiles
+
+    for name, b in profiles.TIER_BUDGETS.items():
+        want = b.min_vram_gb * 1024 if b.min_vram_gb else None
+        assert tiers.hw_budgets(name)["peak_mem_mb"] == want
+        assert tiers.hw_budgets(name)["latency_p95_ms"] is None  # no agreed latency number
+    assert tiers.DEFAULT_HW_TIER == "heavy"
+
+
+def _gv(latency, hw="standard"):
+    from evals import tiers
+
+    return run.gate_verdict(res(), CFG | {"budgets": tiers.hw_budgets(hw)}, None, None, latency=latency)
+
+
+def test_vram_over_budget_fails_and_under_passes():
+    over = _gv(_lat(13 * 1024))  # standard = 12 GB
+    assert over["verdict"] == "fail"
+    assert "peak_mem_mb" in names(over, False)
+    ok = _gv(_lat(11 * 1024))
+    assert ok["verdict"] == "no-promotion"
+    assert "peak_mem_mb" in names(ok, True)
+
+
+def test_latency_without_budget_is_report_only():
+    g = _gv(_lat(1000, sys_p95=5000.0, ctl_p95=100.0))  # far worse latency: no row, no failure
+    assert g["verdict"] == "no-promotion"
+    assert not any(r["name"] == "latency_p95_ms" for r in g["guardrails"])
+    assert any("latency_p95_ms" in x for x in g["report_only"])
+    assert g["missing_inputs"] == []
+
+
+def test_gain_claim_fires_only_with_guardrails_held():
+    assert _gv(_lat(8 * 1024, ctl_vram=11 * 1024))["verdict"] == "pass"  # 27 % lower memory
+    assert _gv(_lat(10.5 * 1024, ctl_vram=11 * 1024))["verdict"] == "no-promotion"  # 5 % only
+    bad = _gv(_lat(8 * 1024, ctl_vram=11 * 1024), hw="mini")  # 8 GB tier: 8 GB is at the ceiling
+    assert bad["verdict"] != "fail"
+    assert _gv(_lat(13 * 1024, ctl_vram=20 * 1024))["verdict"] == "fail"  # gain 35 %, over budget
+
+
+def test_missing_measurement_is_incomplete_not_a_crash():
+    assert _gv(None)["missing_inputs"]
+    g = _gv({"system": {}, "control": {}})
+    assert g["verdict"] == "incomplete"
+
+
+def test_latency_from_meta_prefers_set_values(tmp_path):
+    def arm(name, meta):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "meta.json").write_text(__import__("json").dumps(meta))
+        return tmp_path / name
+
+    s = arm("s", {"vram_peak_gb": 5.0, "sets": {"x": {"latency_ms_p95": 900.0, "vram_peak_gb": 3.0}}})
+    c = arm("c", {"vram_peak_gb": 6.0, "sets": {"x": {"latency_ms_p95": 1000.0}}})
+    lat = run.latency_from_meta(s, c, "x")
+    assert lat["system"] == {"latency_p95_ms": 900.0, "peak_mem_mb": 3.0 * 1024}
+    assert lat["control"] == {"latency_p95_ms": 1000.0, "peak_mem_mb": 6.0 * 1024}  # top-level fallback
+    assert run.latency_from_meta(tmp_path / "none", c, "x") is None
