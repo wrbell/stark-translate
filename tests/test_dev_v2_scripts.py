@@ -1,5 +1,6 @@
 """The MT screen scripts use the dev v2 sermon set and the full term subset. Dry runs only: no GPU, no model."""
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -106,3 +107,24 @@ def test_gen_skips_an_arm_that_already_has_every_set(tmp_path):
         (arm / f).write_text("{}")
     r = gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="scripture")
     assert r.returncode == 0 and " --serve " not in r.stdout and "nothing to generate" in r.stdout
+
+
+LOCK = json.loads((ROOT / "models.lock.json").read_text())["models"]
+EVAL_ONLY = {
+    "xlm-roberta-xl": "facebook/xlm-roberta-xl",
+    "gemma-4-e4b-it-qat-q4_0-gguf": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+    "gemma-4-e2b-it-qat-q4_0-gguf": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+}
+
+
+def test_eval_only_models_are_pinned_in_the_lock():
+    for key, repo in EVAL_ONLY.items():
+        e = LOCK[key]
+        assert e["repo_id"] == repo and len(e["revision"]) == 40
+        assert e["screen_only"] is True and e["required_for"] == []
+
+
+def test_gen_script_qat_paths_use_the_locked_revisions():
+    text = GEN.read_text()
+    for key in ("gemma-4-e4b-it-qat-q4_0-gguf", "gemma-4-e2b-it-qat-q4_0-gguf"):
+        assert f"snapshots/{LOCK[key]['revision']}/" in text

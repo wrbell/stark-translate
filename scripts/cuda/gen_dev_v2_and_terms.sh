@@ -71,6 +71,7 @@ arm_cfg() {
         control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
         e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
         e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;
+        # QAT revisions are pinned in models.lock.json (gemma-4-e4b/e2b-it-qat-q4_0-gguf).
         e4b_qat_v120) MODEL=$HUB/models--google--gemma-4-E4B-it-qat-q4_0-gguf/snapshots/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf ;;
         e2b_qat_v120) MODEL=$HUB/models--google--gemma-4-E2B-it-qat-q4_0-gguf/snapshots/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf ;;
         e4b_q4km_spike_v120) MODEL=$M/gemma-4-e4b-it-q4km-spike.gguf ;;
