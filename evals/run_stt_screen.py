@@ -98,9 +98,12 @@ class VramPeak:
 
     `baseline_mib` is the use before the model loads; `delta_mib` is peak minus baseline. Any other
     process on the GPU adds to both, so run the screens with no other GPU job.
+
+    `baseline_mib` (optional) fixes the baseline instead of reading it on enter: the batch-1 pass
+    passes the whole run's pre-load baseline, because its own enter happens after the model load.
     """
 
-    def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None):
+    def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None, baseline_mib: int | None = None):
         if sampler_cls is None:
             try:
                 sys.path.insert(0, str(ROOT))
@@ -110,12 +113,17 @@ class VramPeak:
                 sampler_cls = None
         self._s = sampler_cls(interval_s=interval_s) if sampler_cls else None
         self._used = used_fn
+        self.interval_s = interval_s
+        self._fixed_baseline = baseline_mib
         self._baseline = 0
         self.result: dict = {"available": False}
 
     def __enter__(self):
         if self._s:
-            self._baseline = self._used() if self._used else 0
+            if self._fixed_baseline is not None:
+                self._baseline = self._fixed_baseline
+            else:
+                self._baseline = self._used() if self._used else 0
             self._s.start()
         return self
 
@@ -130,6 +138,20 @@ class VramPeak:
                 "delta_mib": max(0, peak - self._baseline),
             }
         return False
+
+
+B1_MIN_SAMPLES = 10
+VRAM_INTERVAL_S = 0.2  # one sampler interval for the whole run and the batch-1 pass
+VRAM_SCHEMA = 2  # 2: latency_b1.vram uses the whole run's pre-load baseline and has batch1_valid
+
+
+def batch1_vram_valid(result: dict, preload_baseline: int) -> bool:
+    """True when the batch-1 footprint is usable: enough samples and the pre-load baseline (not 0)."""
+    return (
+        result.get("n_samples", 0) >= B1_MIN_SAMPLES
+        and preload_baseline > 0
+        and result.get("baseline_mib") == preload_baseline
+    )
 
 
 def _pct(values: list[float], q: float) -> float | None:
@@ -183,14 +205,19 @@ def latency_sample(rows: list[dict], n: int, seed: int = 0) -> list[dict]:
     return [r for i, r in enumerate(rows) if i in keep]
 
 
-def release_cached_cuda() -> None:
+def release_cached_cuda() -> int | None:
     """Give the PyTorch CUDA cache back to the driver, so a later nvidia-smi peak does not count a freed batch-8 pool.
 
-    CTranslate2 and other runtimes keep their own pools; this releases only PyTorch's.
+    Returns the PyTorch reserved MiB before the release (None without torch+cuda).
+    CTranslate2 has no equivalent call and keeps its own pools; this releases only PyTorch's.
     """
     torch = sys.modules.get("torch")  # never import torch here: CPU and CT2-only runs stay torch-free
     if torch is not None and torch.cuda.is_available():
+        reserved_fn = getattr(torch.cuda, "memory_reserved", None)
+        reserved = int(reserved_fn() // (1024 * 1024)) if reserved_fn else None
         torch.cuda.empty_cache()
+        return reserved
+    return None
 
 
 def run_latency_pass(cand, rows: list[dict], n: int = 100, seed: int = 0, clock=time.perf_counter) -> dict:
@@ -311,15 +338,20 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     cand = get_candidate(args.candidate)
-    with VramPeak() as vram:
+    with VramPeak(interval_s=VRAM_INTERVAL_S) as vram:
         cand.load(args.device, batch_size=args.batch_size, **parse_opts(args.opt))
         recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
         lat_b1 = None
         if args.latency_n > 0:  # a separate peak: the batch-1 footprint, not the batch-8 quality pass
-            release_cached_cuda()
-            with VramPeak() as vram_b1:
+            reserved_before = release_cached_cuda()
+            # same pre-load baseline and sampler interval as the whole run; own samples for this pass only
+            with VramPeak(interval_s=VRAM_INTERVAL_S, baseline_mib=vram._baseline) as vram_b1:
                 lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
-            lat_b1["vram"] = vram_b1.result
+            lat_b1["vram"] = {
+                **vram_b1.result,
+                "reserved_before_mib": reserved_before,
+                "batch1_valid": batch1_vram_valid(vram_b1.result, vram._baseline),
+            }
         stream_results = {}
         for ms in args.stream_ms:
             if not getattr(cand, "supports_stream", False):
@@ -332,7 +364,12 @@ def main(argv=None) -> int:
     for ms, (finals, events) in stream_results.items():
         write_jsonl(out / f"{tag}@{ms}ms.jsonl", finals)
         write_jsonl(out / f"{tag}@{ms}ms.events.jsonl", events)
-    extra: dict = {"stream_ms": list(stream_results), "stride": args.stride, "set_rows_total": total_rows}
+    extra: dict = {
+        "vram_schema": VRAM_SCHEMA,
+        "stream_ms": list(stream_results),
+        "stride": args.stride,
+        "set_rows_total": total_rows,
+    }
     if lat_b1:
         write_jsonl(out / f"{tag}.latency_b1.jsonl", lat_b1.pop("clips"))
         extra["latency_b1"] = lat_b1

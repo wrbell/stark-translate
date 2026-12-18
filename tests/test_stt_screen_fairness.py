@@ -74,7 +74,7 @@ def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, mo
 
     class Vram:
         def __init__(self, name, peak):
-            self.name, self.peak, self.result = name, peak, {}
+            self.name, self.peak, self.result, self._baseline = name, peak, {}, 0
 
         def __enter__(self):
             return self
@@ -84,7 +84,7 @@ def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, mo
             self.result = {"max_mib": self.peak}
 
     made = iter([Vram("outer", 9000), Vram("inner", 5000)])
-    monkeypatch.setattr(run_stt_screen, "VramPeak", lambda: next(made))
+    monkeypatch.setattr(run_stt_screen, "VramPeak", lambda **kw: next(made))
     monkeypatch.setattr(run_stt_screen, "release_cached_cuda", lambda: order.append("release"))
     out = tmp_path / "o"
     argv = ["--candidate", "f", "--set", str(data), "--out", str(out), "--device", "cpu", "--latency-n", "3"]
@@ -106,3 +106,73 @@ def test_release_cached_cuda_empties_only_a_loaded_torch(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
     run_stt_screen.release_cached_cuda()
     assert calls == [1]
+
+
+class _FakeSampler:
+    def __init__(self, interval_s=1.0, n=12, peak=7000):
+        self.interval_s, self._n, self._peak = interval_s, n, peak
+
+    def start(self):
+        pass
+
+    def stop(self):
+        return {"max_mib": self._peak, "n_samples": self._n}
+
+
+def test_vrampeak_uses_a_given_preload_baseline_and_the_same_interval():
+    seen = []
+
+    def mk(interval_s):
+        seen.append(interval_s)
+        return _FakeSampler(interval_s)
+
+    with run_stt_screen.VramPeak(interval_s=0.2, sampler_cls=mk, used_fn=lambda: 3000, baseline_mib=216) as v:
+        pass
+    assert v.result["baseline_mib"] == 216 and v.result["delta_mib"] == 7000 - 216
+    assert seen == [0.2]
+
+
+_REAL_VRAMPEAK = run_stt_screen.VramPeak
+
+
+def _real_vrampeak(kw, used_fn):
+    return _REAL_VRAMPEAK(sampler_cls=lambda interval_s: _FakeSampler(interval_s), used_fn=used_fn, **kw)
+
+
+def test_main_batch1_vram_uses_the_preload_baseline_and_is_valid(tmp_path, wavs, monkeypatch):  # noqa: F811
+    data = tmp_path / "s.jsonl"
+    _write_set(data, [{"id": f"r{i}", "audio": w, "ref": "x", "lang": "en"} for i, w in enumerate(wavs)])
+    monkeypatch.setattr("evals.stt_candidates.get_candidate", lambda name: FakeCandidate())
+    used = iter([216, 9999, 9999])  # only the first read (before the load) may set the baseline
+    monkeypatch.setattr(run_stt_screen, "VramPeak", lambda **kw: _real_vrampeak(kw, lambda: next(used)))
+    monkeypatch.setattr(run_stt_screen, "release_cached_cuda", lambda: 4096)
+    out = tmp_path / "o"
+    argv = ["--candidate", "f", "--set", str(data), "--out", str(out), "--device", "cpu", "--latency-n", "3"]
+    assert run_stt_screen.main(argv) == 0
+    s = json.loads((out / "f__s.summary.json").read_text())
+    b1 = s["latency_b1"]["vram"]
+    assert b1["baseline_mib"] == 216 and b1["delta_mib"] == 7000 - 216
+    assert b1["n_samples"] == 12 and b1["batch1_valid"] is True
+    assert b1["reserved_before_mib"] == 4096
+    assert s["vram_schema"] == 2
+
+
+def test_batch1_invalid_when_too_few_samples_or_no_preload_baseline():
+    ok = {"n_samples": 12, "baseline_mib": 216}
+    assert run_stt_screen.batch1_vram_valid(ok, 216) is True
+    assert run_stt_screen.batch1_vram_valid({**ok, "n_samples": 3}, 216) is False
+    assert run_stt_screen.batch1_vram_valid({**ok, "baseline_mib": 0}, 0) is False
+    assert run_stt_screen.batch1_vram_valid({**ok, "baseline_mib": 300}, 216) is False
+
+
+def test_release_cached_cuda_returns_reserved_mib(monkeypatch):
+    import sys
+    import types
+
+    cuda = types.SimpleNamespace(
+        is_available=lambda: True, empty_cache=lambda: None, memory_reserved=lambda: 5 * 1024 * 1024
+    )
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    assert run_stt_screen.release_cached_cuda() == 5
+    monkeypatch.delitem(sys.modules, "torch")
+    assert run_stt_screen.release_cached_cuda() is None
