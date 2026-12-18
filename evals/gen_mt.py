@@ -30,6 +30,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from evals import glossary_prompt
+
 SERVER_FLAGS = ["-ngl", "999", "-c", "512", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
 
@@ -229,7 +231,7 @@ def make_engine(kind, url, direction=None, ct2_root="adapters/marian_ct2"):
     return eng
 
 
-def main(argv=None):
+def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", dest="sets", action="append", required=True)
     ap.add_argument("--out", dest="outs", action="append", required=True)
@@ -239,16 +241,68 @@ def main(argv=None):
     ap.add_argument("--serve", action="store_true", help="start and stop llama-server here")
     ap.add_argument("--server-bin", help="llama-server binary (build is recorded)")
     ap.add_argument("--port", type=int, default=8090)
+    ap.add_argument("--prompt-variant", choices=glossary_prompt.VARIANTS, default="base")
     ap.add_argument("--smoke-terms", action="store_true", help="term files: only the smoke subset")
     ap.add_argument("--lang-pair", choices=["en-es", "es-en"])
     ap.add_argument("--ct2-root", default="/mnt/e/code/stark-translate/adapters/marian_ct2")
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--sha-cache", default=os.environ.get("STARK_BIG_TMP", "/tmp") + "/gguf_sha256.json")
+    return ap
+
+
+class GlossaryEngine:
+    """Wrap a LlamaCppEngine: put the glossary block between the instruction and the text. engines/ is not edited.
+
+    The engine builds its prompt through `llamacpp_user_content`; during one call that name is swapped for a
+    function that adds the block. Requests run one at a time, so the swap is safe.
+    """
+
+    def __init__(self, engine):
+        self._engine = engine
+
+    def __getattr__(self, name):
+        return getattr(self._engine, name)
+
+    def translate(self, text, *, source_lang="en", target_lang="es"):
+        from engines import llamacpp_engine as le
+
+        block = glossary_prompt.build_prompt_block(text, f"{source_lang}-{target_lang}")
+        orig = le.llamacpp_user_content
+
+        def with_block(t, **kw):
+            head, sep, body = orig(t, **kw).partition("\n\n")
+            return f"{head}{sep}{block}\n\n{body}" if block else head + sep + body
+
+        le.llamacpp_user_content = with_block
+        try:
+            return self._engine.translate(text, source_lang=source_lang, target_lang=target_lang)
+        finally:
+            le.llamacpp_user_content = orig
+
+
+def wrap_prompt_variant(engine, variant):
+    if variant not in glossary_prompt.VARIANTS:
+        raise ValueError(f"prompt variant must be one of {glossary_prompt.VARIANTS}, not {variant!r}")
+    if variant == "base":
+        return engine
+    if not hasattr(engine, "_model_family"):
+        raise ValueError("the glossary variant needs the llamacpp engine")
+    return GlossaryEngine(engine)
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
     if len(a.sets) != len(a.outs):
         ap.error("give one --out for each --set")
-    meta = {"label": a.label, "engine": a.engine, "model": a.model, "server_bin": a.server_bin}
+    meta = {
+        "label": a.label,
+        "prompt_variant": a.prompt_variant,
+        "engine": a.engine,
+        "model": a.model,
+        "server_bin": a.server_bin,
+    }
     if a.model:
         meta["model_sha256"] = sha256_file(a.model, a.sha_cache)
     if a.server_bin:
@@ -261,7 +315,9 @@ def main(argv=None):
             if a.serve:
                 if not (a.server_bin and a.model):
                     ap.error("--serve needs --server-bin and --model")
-                proc = start_server(a.server_bin, a.model, a.port)
+                # the glossary block needs room: -c 512 of the base flags is too small
+                extra = ("-c", "1024", "-np", "1") if a.prompt_variant == "glossary" else ()
+                proc = start_server(a.server_bin, a.model, a.port, extra)
                 meta["server_pid"] = proc.pid
                 wait_health(url, proc)
             engines = {}
@@ -272,7 +328,9 @@ def main(argv=None):
                     items = items[: a.limit]
                 key = "all" if a.engine == "llamacpp" else items[0]["lang_pair"]
                 if key not in engines:
-                    engines[key] = make_engine(a.engine, url, items[0]["lang_pair"], a.ct2_root)
+                    engines[key] = wrap_prompt_variant(
+                        make_engine(a.engine, url, items[0]["lang_pair"], a.ct2_root), a.prompt_variant
+                    )
                 st = generate(engines[key], items, out)
                 meta["sets"][Path(out).stem] = st
                 print(f"{out}: {st}", flush=True)

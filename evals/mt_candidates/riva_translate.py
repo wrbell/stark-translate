@@ -36,6 +36,8 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
+from evals import glossary_prompt
+
 SERVER_FLAGS = ["-ngl", "999", "-c", "1024", "-np", "1", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
 BOS_ID = 1
@@ -53,17 +55,18 @@ def lang_tag(source, target, es_variant="es"):
     return f"en-{es}" if source == "en" else f"{es}-en"
 
 
-def build_prompt(text, source, target, es_variant="es", style="card"):
+def build_prompt(text, source, target, es_variant="es", style="card", block=""):
     """Return the exact prompt string of the model card's chat template (generation prompt added)."""
     lang_tag(source, target, es_variant)  # validates the pair and the variant
     names = {"en": LANG_NAMES["en"], "es": LANG_NAMES[es_variant]}
     src_name, tgt_name = names[source], names[target]
     text = text.strip()
+    note = f"{block}\n\n" if block else ""  # glossary variant only; empty keeps the card prompt as is
     if style == "card":
-        return f"<s>System\n</s>\n<s>User\nTranslate this into {tgt_name}: {text}</s>\n<s>Assistant\n"
+        return f"<s>System\n</s>\n<s>User\n{note}Translate this into {tgt_name}: {text}</s>\n<s>Assistant\n"
     if style == "legacy":
         system = f"You are an expert at translating text from {src_name} to {tgt_name}."
-        return f"<s>System\n{system}</s>\n<s>User\n{text}</s>\n<s>Assistant\n"
+        return f"<s>System\n{system}</s>\n<s>User\n{note}{text}</s>\n<s>Assistant\n"
     raise ValueError(f"style must be one of {STYLES}, not {style!r}")
 
 
@@ -76,7 +79,18 @@ def _post(url, payload, timeout):
 class RivaLlamaCppEngine:
     """Translate through a llama-server that holds the Riva-Translate GGUF."""
 
-    def __init__(self, server_url="http://127.0.0.1:8090", es_variant="es", style="card", n_predict=384, timeout=120):
+    def __init__(
+        self,
+        server_url="http://127.0.0.1:8090",
+        es_variant="es",
+        style="card",
+        n_predict=384,
+        timeout=120,
+        prompt_variant="base",
+    ):
+        if prompt_variant not in glossary_prompt.VARIANTS:
+            raise ValueError(f"prompt_variant must be one of {glossary_prompt.VARIANTS}, not {prompt_variant!r}")
+        self.prompt_variant = prompt_variant
         self.url, self.es_variant, self.style = server_url.rstrip("/"), es_variant, style
         self.n_predict, self.timeout = n_predict, timeout
         build_prompt("x", "en", "es", es_variant, style)  # validate the options early
@@ -94,7 +108,10 @@ class RivaLlamaCppEngine:
         return self
 
     def translate(self, text, *, source_lang="en", target_lang="es"):
-        prompt = build_prompt(text, source_lang, target_lang, self.es_variant, self.style)
+        block = ""
+        if self.prompt_variant == "glossary":
+            block = glossary_prompt.build_prompt_block(text, f"{source_lang}-{target_lang}")
+        prompt = build_prompt(text, source_lang, target_lang, self.es_variant, self.style, block)
         t0 = time.perf_counter()
         body = {
             "prompt": self.tokenize(prompt),
@@ -274,7 +291,7 @@ def stop_server(proc):
             proc.wait()
 
 
-def main(argv=None):
+def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", dest="sets", action="append", required=True)
     ap.add_argument("--out", dest="outs", action="append", required=True)
@@ -285,16 +302,22 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--es-variant", choices=["es", "us"], default="es")
     ap.add_argument("--style", choices=STYLES, default="card")
+    ap.add_argument("--prompt-variant", choices=glossary_prompt.VARIANTS, default="base")
     ap.add_argument("--smoke-terms", action="store_true", help="term files: only the smoke subset")
     ap.add_argument("--lang-pair", choices=["en-es", "es-en"])
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--sha-cache", default=os.environ.get("STARK_BIG_TMP", "/tmp") + "/gguf_sha256.json")
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
     if len(a.sets) != len(a.outs):
         ap.error("give one --out for each --set")
     meta = {"label": a.label, "engine": "riva-llamacpp", "model": a.model, "server_bin": a.server_bin}
-    meta["prompt"] = {"style": a.style, "es_variant": a.es_variant, "decoding": "greedy"}
+    meta["prompt"] = {"style": a.style, "es_variant": a.es_variant, "decoding": "greedy", "variant": a.prompt_variant}
     if a.model:
         meta["model_sha256"] = sha256_file(a.model, a.sha_cache)
     if a.server_bin:
@@ -310,7 +333,7 @@ def main(argv=None):
                 proc = start_server(a.server_bin, a.model, a.port)
                 meta["server_pid"] = proc.pid
                 wait_health(url, proc)
-            engine = RivaLlamaCppEngine(url, a.es_variant, a.style).load()
+            engine = RivaLlamaCppEngine(url, a.es_variant, a.style, prompt_variant=a.prompt_variant).load()
             meta["sets"] = {}
             for path, out in zip(a.sets, a.outs, strict=True):
                 items = read_items(path, only_smoke=a.smoke_terms and "terms" in path, lang_pair=a.lang_pair)
