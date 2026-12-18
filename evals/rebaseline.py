@@ -286,15 +286,31 @@ def pair_table(root, ref, arms, set_name, resamples=RESAMPLES, eval_root=None):
     return "\n".join(head + rows) + "\n"
 
 
-def load_judge_verdict(path, segs):
+def judge_binding(arm, control, set_name, set_file):
+    """The pair and dataset a judge verdict belongs to. `set_sha256` hashes the dataset file bytes."""
+    import hashlib
+
+    sha = hashlib.sha256(Path(set_file).read_bytes()).hexdigest()
+    return {"arm": arm, "control": control, "set": set_name, "set_sha256": sha}
+
+
+def load_judge_verdict(path, segs, expect=None):
     """Read a saved judge slot: a bare slot or a full report (its `judge` key).
 
     Return an "incomplete" slot, with the reason, when the slot is missing, has no judged segment ids
-    (a file from before ids were saved) or judged segments that are not in the set being gated.
+    (a file from before ids were saved) or judged segments that are not in the set being gated. With
+    `expect` (a `judge_binding`), the full report must carry the same `judge_binding`: a verdict from
+    another pair, or from a subset file such as dev.jsonl gated on dev_v2.jsonl, is incomplete.
     """
-    slot = json.loads(Path(path).read_text())
+    raw = json.loads(Path(path).read_text())
+    slot = raw
     if isinstance(slot, dict) and "judge" in slot and "verdict" not in slot:
         slot = slot["judge"]
+    if expect is not None:
+        got = raw.get("judge_binding") if isinstance(raw, dict) else None
+        if got != expect:
+            reason = f"{path} was judged for {got}, not {expect}; re-run the judge for this pair and set"
+            return {"verdict": "incomplete", "judges": [], "report": {"reasons": [reason]}}
 
     def bad(reason):
         return {"verdict": "incomplete", "judges": [], "report": {"reasons": [reason]}}
@@ -353,7 +369,9 @@ def main(argv=None):
         rep["terms"] = term_tables(a.root, a.control, judge=terms.hydrogen_judge() if a.terms_judge else None)
         Path(a.out).write_text(json.dumps(rep, indent=1))
     else:
-        segs = schema.load_dataset(getattr(a, "set_file", None) or data_path(a.set))
+        set_file = getattr(a, "set_file", None) or data_path(a.set)
+        segs = schema.load_dataset(set_file)
+        binding = judge_binding(a.arm, a.control, a.set, set_file)
         root = Path(a.root)
         so = schema.load_outputs(root / a.arm / f"{a.set}.jsonl")
         co = schema.load_outputs(root / a.control / f"{a.set}.jsonl")
@@ -367,7 +385,7 @@ def main(argv=None):
             m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co}) for m in present
         }
         tr = load_term_results(a.terms_report) if getattr(a, "terms_report", None) else None
-        saved = load_judge_verdict(a.judge_verdict, segs) if getattr(a, "judge_verdict", None) else None
+        saved = load_judge_verdict(a.judge_verdict, segs, binding) if getattr(a, "judge_verdict", None) else None
         rep = run.run_eval(
             "mt",
             "screen",
@@ -382,6 +400,8 @@ def main(argv=None):
             term_results=tr,
         )
         rep["score_sources"] = {arm: m[1] for arm, m in merged.items()}
+        if a.cmd == "judge":
+            rep["judge_binding"] = binding
         Path(a.out).write_text(json.dumps(rep, indent=1))
         if a.cmd == "regate":
             Path(a.out).with_suffix(".md").write_text(run.render_md(rep))

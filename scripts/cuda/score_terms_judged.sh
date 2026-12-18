@@ -14,7 +14,7 @@ CONTROL="$2"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 2
 [ -f /mnt/e/code/stark-env.sh ] && source /mnt/e/code/stark-env.sh
-PY="${EVAL_PY:-${VENV_ROOT:-/mnt/e/venvs}/stark-dev312/bin/python}"
+PY="${EVAL_PY:-${VENV_ROOT:-/mnt/e/venvs}/stark-eval/bin/python}"  # stark-eval has spaCy es_core_news_md
 ITEMS="${TERMS_ITEMS:-${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}/terms/terms_v1.1.jsonl}"
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 

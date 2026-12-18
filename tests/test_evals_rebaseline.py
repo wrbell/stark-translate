@@ -219,7 +219,7 @@ def test_regate_rejects_judge_from_another_set(tmp_path, monkeypatch):
     jv.write_text(json.dumps({"judge": _judge_slot(["old1", "old2"])}))
     rep, _ = _regate(tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--judge-verdict", str(jv)])
     assert rep["gate"]["verdict"] == "incomplete"
-    assert any("judge" in m and "not in the gated set" in m for m in rep["gate"]["missing_inputs"])
+    assert any("judge" in m and "re-run the judge" in m for m in rep["gate"]["missing_inputs"])
 
 
 def test_judge_command_takes_set_file(tmp_path, monkeypatch):
@@ -239,6 +239,35 @@ def test_judge_command_takes_set_file(tmp_path, monkeypatch):
     argv = ["judge", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(out)]
     assert rebaseline.main([*argv, "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl")]) == 0
     assert seen["n"] == 8
+
+
+def test_judge_verdict_is_bound_to_its_pair_and_set_file(tmp_path, monkeypatch):
+    from evals import run
+
+    ids = [f"s{i}" for i in range(8)]
+    monkeypatch.setattr(run, "run_judges", lambda *a, **k: _judge_slot(ids))
+    root, data = _setup(tmp_path, monkeypatch)
+    full = data / "mt_sermon_en_es" / "dev.jsonl"
+    sub = data / "mt_sermon_en_es" / "dev_sub.jsonl"  # a subset file: its ids are all inside the full set
+    sub.write_text("".join(full.read_text().splitlines(keepends=True)[:4]))
+    for arm, base in (("ctl", 0.5), ("sys", 0.6)):
+        _write_scores(root, arm, chrf=[base + i / 100 for i in range(8)])
+    jv = tmp_path / "j.json"
+    argv = ["--root", str(root), "--control", "ctl", "--arm", "sys"]
+    assert rebaseline.main(["judge", *argv, "--set-file", str(full), "--out", str(jv)]) == 0
+    assert json.loads(jv.read_text())["judge_binding"] == rebaseline.judge_binding("sys", "ctl", "sermon_en_es", full)
+    segs = [type("S", (), {"id": i}) for i in ids]
+    good = rebaseline.judge_binding("sys", "ctl", "sermon_en_es", full)
+    assert rebaseline.load_judge_verdict(jv, segs, good)["verdict"] == "pass"
+    for other in (
+        rebaseline.judge_binding("ctl", "sys", "sermon_en_es", full),  # swapped pair
+        rebaseline.judge_binding("sys", "ctl", "sermon_en_es", sub),  # judged on the subset file
+    ):
+        got = rebaseline.load_judge_verdict(jv, segs, other)
+        assert got["verdict"] == "incomplete" and "re-run the judge" in got["report"]["reasons"][0]
+    bare = tmp_path / "bare.json"  # no binding at all
+    bare.write_text(json.dumps(_judge_slot(ids)))
+    assert rebaseline.load_judge_verdict(bare, segs, good)["verdict"] == "incomplete"
 
 
 def test_judge_sample_is_fixed_and_run_judges_records_ids(monkeypatch):
