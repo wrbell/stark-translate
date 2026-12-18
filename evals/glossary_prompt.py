@@ -71,7 +71,7 @@ def build_prompt_block(src: str, direction: str) -> str:
     if not hints:
         return ""
     swap = direction == "es-en"
-    lines = ["Use these renderings for the terms in the text below:"]
+    lines = ["When a term below has its church sense in the text, use this rendering; keep a secular sense as it is:"]
     lines += [f"- {a} = {b}" for a, b in hints]
     lines.append("Examples of correct use:")
     for en, es in EXAMPLES:

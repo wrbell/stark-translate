@@ -44,7 +44,7 @@ def test_spanish_source_direction_reverses_the_pair():
     assert "partimiento del pan = breaking of bread" in block
 
 
-def test_examples_are_not_in_the_term_suite_files():
+def test_examples_are_fixed_hand_written_pairs():
     # The examples are written by hand; the guard is that they are fixed constants, not read from data.
     assert all(isinstance(e, tuple) and len(e) == 2 for e in gp.EXAMPLES)
 
@@ -140,3 +140,9 @@ def test_base_arms_do_not_get_the_flag(tmp_path):
     env = {**os.environ, "DRY": "1", "OUT": str(tmp_path / "run"), "ARMS": "riva4b_q4km_us", "SCORE": "0"}
     r = subprocess.run(["bash", str(GEN)], env=env, capture_output=True, text=True, check=False)
     assert "--prompt-variant" not in r.stdout
+
+
+def test_block_limits_the_rendering_to_the_church_sense():
+    # the glossary maps gospel -> evangelio and fellowship -> comunión; a secular use must keep its sense
+    block = gp.build_prompt_block("We met for the breaking of bread.", "en-es")
+    assert block.splitlines()[0].startswith("When a term below has its church sense")
