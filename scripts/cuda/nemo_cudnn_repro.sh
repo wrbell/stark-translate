@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Queue line: echo 'bash /mnt/e/code/stark-wt/nemo-repro/scripts/cuda/nemo_cudnn_repro.sh' >> /mnt/e/tmp/gpu_queue/queue.txt
+# Queue line: echo 'cd /mnt/e/code/stark-translate && git pull -q --ff-only && bash scripts/cuda/nemo_cudnn_repro.sh' >> /mnt/e/tmp/gpu_queue/queue.txt
 #
 # GPU job (the orchestrator runs it alone). One clip, two NeMo models, cuDNN on and off: 4 runs,
 # each in its own process. It tells whether cuDNN causes the conv2d crash in the STT screen.
