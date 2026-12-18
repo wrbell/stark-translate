@@ -187,9 +187,11 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
 def stt_summary_side(f):
     """Gate measurement from an STT screen `<tag>.summary.json`, or None when the file is missing.
 
-    peak_mem_mb is the top-level VRAM delta (peak minus the idle baseline before the model load, in
-    MiB), as the MT side does. The `latency_b1` vram is not used: its sampler starts after the load,
-    and it read a baseline of 0 on 4 of 5 runs of 2026-12-18 (Carbon review 14:58, finding 2).
+    peak_mem_mb is a VRAM delta (peak minus the idle baseline before the model load, in MiB), as the
+    MT side does. It is `latency_b1.vram.delta_mib` (batch-1 footprint, as the CT2 control decodes)
+    only when that block has `batch1_valid` true (pre-load baseline, >= 10 samples). Older summaries
+    lack the flag: their batch-1 sampler started after the load (baseline 0 on 4 of 5 runs of
+    2026-12-18, Carbon review 14:58, finding 2), so they fall back to the whole-run `vram.delta_mib`.
     latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
     candidates" (its own note), so it is only the fallback.
     """
@@ -199,7 +201,9 @@ def stt_summary_side(f):
     b1 = d.get("latency_b1") or {}
     vram = d.get("vram") or {}
     lat = (b1.get("latency_ms") or {}).get("p95") or (d.get("quality_pass_batch_latency_ms") or {}).get("p95")
-    vals = {"latency_p95_ms": lat, "peak_mem_mb": vram.get("delta_mib")}
+    b1_vram = b1.get("vram") or {}
+    mem = b1_vram.get("delta_mib") if b1_vram.get("batch1_valid") is True else vram.get("delta_mib")
+    vals = {"latency_p95_ms": lat, "peak_mem_mb": mem}
     return {k: v for k, v in vals.items() if v is not None}
 
 

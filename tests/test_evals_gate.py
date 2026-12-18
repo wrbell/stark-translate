@@ -465,3 +465,16 @@ def test_stt_compare_reports_corpus_wer_not_clip_mean():
     assert o["control_mean"] == pytest.approx(11 / 33)  # per-clip mean would be (11/3 + 0) / 2
     assert o["system_mean"] == 0.0
     assert o["delta"] == pytest.approx(11 / 33)
+
+
+def test_stt_summary_prefers_valid_batch1_vram_else_whole_run(tmp_path):
+    import json
+
+    b1 = {"latency_ms": {"p95": 500.0}, "vram": {"baseline_mib": 216, "delta_mib": 3100, "batch1_valid": True}}
+    d = {"vram": {"baseline_mib": 216, "max_mib": 6761, "delta_mib": 6545}, "latency_b1": b1}
+    f = tmp_path / "x.summary.json"
+    f.write_text(json.dumps(d))
+    assert run.stt_summary_side(f) == {"latency_p95_ms": 500.0, "peak_mem_mb": 3100}
+    b1["vram"]["batch1_valid"] = False
+    f.write_text(json.dumps(d))
+    assert run.stt_summary_side(f)["peak_mem_mb"] == 6545
