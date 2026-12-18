@@ -81,3 +81,15 @@ def test_min_detectable_effect():
     assert stats.min_detectable_effect(2.0, 100) == pytest.approx(2.8016 * 2 / 10, abs=1e-3)
     assert stats.min_detectable_effect(1.0, 400) == pytest.approx(stats.min_detectable_effect(1.0, 100) / 2)
     assert not math.isnan(stats.min_detectable_effect(1.0, 5, alpha=0.01, power=0.9))
+
+
+def test_ratio_bootstrap_is_corpus_ratio_and_matches_mean_with_equal_weights():
+    # control 1+0+6 = 7 errors, system 1+0+0 = 1 error, 3+3+20 = 26 reference words
+    ctl, sysm, w = [1, 0, 6], [1, 0, 0], [3, 3, 20]
+    r = stats.paired_ratio_bootstrap(ctl, sysm, w, 200)
+    assert r.delta == pytest.approx((sum(ctl) - sum(sysm)) / sum(w))
+    eq = stats.paired_ratio_bootstrap([1, 4, 2, 0], [0, 1, 2, 3], [5, 5, 5, 5], 300, seed=3)
+    ref = stats.paired_bootstrap([0.2, 0.8, 0.4, 0.0], [0.0, 0.2, 0.4, 0.6], 300, seed=3)
+    assert (eq.delta, eq.ci_low, eq.ci_high) == pytest.approx(
+        (ref.delta, ref.ci_low, ref.ci_high)
+    )  # p differs only by float ties at 0

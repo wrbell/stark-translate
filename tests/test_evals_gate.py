@@ -365,3 +365,19 @@ def test_stt_summary_vram_is_the_whole_run_not_the_batch1_pass(tmp_path):
         "latency_b1": {"latency_ms": {"p95": 500.0}, "vram": {"baseline_mib": 2959, "max_mib": 3375, "delta_mib": 416}},
     }))  # fmt: skip
     assert run.stt_summary_side(f) == {"latency_p95_ms": 500.0, "peak_mem_mb": 6545}
+
+
+def test_stt_compare_reports_corpus_wer_not_clip_mean():
+    segs = [
+        type("S", (), {"group": "g", "stratum": "a", "refs": [r], "lang_pair": "en-en"})()
+        for r in ("a b c", "d e f " * 10)
+    ]
+    hyps_sys = ["a b c", "d e f " * 10]
+    hyps_ctl = ["a b c x y z w v u t s r q p", "d e f " * 10]  # 11 insertions in the 3-word clip
+    ident = lambda t: t
+    s = run.score_all("stt", ["wer"], type("P", (), {"segments": segs, "hyps": hyps_sys})(), normalizer=ident)
+    c = run.score_all("stt", ["wer"], type("P", (), {"segments": segs, "hyps": hyps_ctl})(), normalizer=ident)
+    o = run.compare("stt", ["wer"], segs, s, c, 100)["wer"]["overall"]
+    assert o["control_mean"] == pytest.approx(11 / 33)  # per-clip mean would be (11/3 + 0) / 2
+    assert o["system_mean"] == 0.0
+    assert o["delta"] == pytest.approx(11 / 33)

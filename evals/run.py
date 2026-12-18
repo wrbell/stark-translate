@@ -50,10 +50,27 @@ from evals.tiers import TIERS
 ALPHA = 0.05
 
 
+class CorpusScores(list):
+    """Per-clip WER values that also carry (errors, reference words) per clip.
+
+    The gate reports corpus WER (sum of errors / sum of reference words), not the per-clip mean.
+    """
+
+    errors: list[int]
+    words: list[int]
+
+
 def _stt_scores(name, segs, hyps, normalizer):
     refs = [s.refs[0] for s in segs]
     norm = normalizer if name == "wer" else None
-    return metrics_stt.per_segment_wer(refs, hyps, norm)
+    out = CorpusScores(metrics_stt.per_segment_wer(refs, hyps, norm))
+    pairs = [metrics_stt.segment_errors(r, h, norm) for r, h in zip(refs, hyps, strict=True)]
+    out.errors, out.words = [e for e, _ in pairs], [w for _, w in pairs]
+    return out
+
+
+def _corpus(sv, idx):
+    return sum(sv.errors[i] for i in idx) / max(1, sum(sv.words[i] for i in idx))
 
 
 def score_all(task, metric_names, pairing, device="cpu", scorers=None, normalizer=None):
@@ -120,6 +137,14 @@ def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, se
     return out
 
 
+def _boot(sv, cv, a, b, idx, groups, resamples, seed, alpha=ALPHA):
+    """Paired bootstrap over `idx`: corpus WER for STT scores, mean of `a - b` otherwise."""
+    if hasattr(sv, "errors") and hasattr(cv, "errors"):  # control first: delta = control - system
+        num_c, num_s = [cv.errors[i] for i in idx], [sv.errors[i] for i in idx]
+        return stats.paired_ratio_bootstrap(num_c, num_s, [sv.words[i] for i in idx], resamples, seed, groups, alpha)
+    return stats.paired_bootstrap([a[i] for i in idx], [b[i] for i in idx], resamples, seed, groups, alpha)
+
+
 def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0):
     """Paired bootstrap per metric, overall and per stratum. Deltas are 'improvement positive'."""
     groups = [s.group for s in segs] if all(s.group for s in segs) else None
@@ -130,22 +155,23 @@ def compare(task, metric_names, segs, sys_scores, ctl_scores, resamples, seed=0)
         sign = 1.0 if hib else -1.0
         a = [sign * x for x in sv]
         b = [sign * x for x in cv]
-        overall = stats.paired_bootstrap(a, b, resamples, seed, groups=groups).as_dict()
+        corpus = hasattr(sv, "errors") and hasattr(cv, "errors")
+
+        everyone = list(range(len(segs)))
+        overall = _boot(sv, cv, a, b, everyone, groups, resamples, seed).as_dict()
         strata = {}
         by = defaultdict(list)
         for i, s in enumerate(segs):
             by[s.stratum].append(i)
         for st, idx in sorted(by.items()):
             g = [groups[i] for i in idx] if groups else None
-            strata[st] = stats.paired_bootstrap(
-                [a[i] for i in idx], [b[i] for i in idx], resamples, seed, groups=g
-            ).as_dict()
-            strata[st]["system_mean"] = sum(sv[i] for i in idx) / len(idx)
-            strata[st]["control_mean"] = sum(cv[i] for i in idx) / len(idx)
+            strata[st] = _boot(sv, cv, a, b, idx, g, resamples, seed).as_dict()
+            strata[st]["system_mean"] = _corpus(sv, idx) if corpus else sum(sv[i] for i in idx) / len(idx)
+            strata[st]["control_mean"] = _corpus(cv, idx) if corpus else sum(cv[i] for i in idx) / len(idx)
         # one-sided alpha 0.05 = the 5th percentile = the low end of a 90 % interval (no Holm)
-        overall["lower_1s"] = stats.paired_bootstrap(a, b, resamples, seed, groups=groups, alpha=0.10).ci_low
-        overall["system_mean"] = sum(sv) / len(sv)
-        overall["control_mean"] = sum(cv) / len(cv)
+        overall["lower_1s"] = _boot(sv, cv, a, b, everyone, groups, resamples, seed, 0.10).ci_low
+        overall["system_mean"] = _corpus(sv, everyone) if corpus else sum(sv) / len(sv)
+        overall["control_mean"] = _corpus(cv, everyone) if corpus else sum(cv) / len(cv)
         overall["higher_is_better"] = hib
         results[name] = {"overall": overall, "strata": strata}
     adj = stats.holm([results[m]["overall"]["p_value"] for m in metric_names])

@@ -70,6 +70,47 @@ def paired_bootstrap(
     return BootstrapResult(float(d.mean()), float(lo), float(hi), p, n, m)
 
 
+def paired_ratio_bootstrap(
+    num_a,
+    num_b,
+    den,
+    n_resamples: int = 2000,
+    seed: int = 0,
+    groups=None,
+    alpha: float = 0.05,
+) -> BootstrapResult:
+    """Paired bootstrap of sum(num_a) / sum(den) - sum(num_b) / sum(den).
+
+    For corpus WER: `num` is the word errors per segment, `den` the reference words. The
+    resampling unit is the segment, or the group when `groups` is set. Same convention and
+    p-value as `paired_bootstrap`. With every `den` equal it matches the mean-based result.
+    """
+    na, nb, w = (np.asarray(x, dtype=float) for x in (num_a, num_b, den))
+    n = w.size
+    if n == 0:
+        raise ValueError("no segments")
+    if groups is None:
+        idx, m = np.arange(n), n
+    else:
+        if len(groups) != n:
+            raise ValueError("groups must have one key per segment")
+        keys: dict = {}
+        idx = np.array([keys.setdefault(g, len(keys)) for g in groups])
+        m = len(keys)
+    sa, sb, sw = (np.bincount(idx, weights=x, minlength=m) for x in (na, nb, w))
+    rng = np.random.default_rng(seed)
+    draws = rng.integers(0, m, size=(n_resamples, m))
+    total = sw[draws].sum(axis=1)
+    diff = sa[draws].sum(axis=1) - sb[draws].sum(axis=1)
+    boot = np.divide(diff, total, out=np.zeros(n_resamples), where=total > 0)
+    lo, hi = np.quantile(boot, [alpha / 2, 1 - alpha / 2])
+    p_le = (np.sum(boot <= 0) + 1) / (n_resamples + 1)
+    p_ge = (np.sum(boot >= 0) + 1) / (n_resamples + 1)
+    p = float(min(1.0, 2 * min(p_le, p_ge)))
+    delta = float((na.sum() - nb.sum()) / w.sum()) if w.sum() > 0 else 0.0
+    return BootstrapResult(delta, float(lo), float(hi), p, n, m)
+
+
 def holm(p_values) -> list[float]:
     """Holm-Bonferroni adjusted p-values, in the input order."""
     p = np.asarray(p_values, dtype=float)
