@@ -353,3 +353,15 @@ def test_efficiency_claim_needs_latency_not_much_worse():
 
     assert claim(1040)  # memory -20 %, latency +4 %: within tolerance
     assert not claim(1300)  # memory -20 %, latency +30 %
+
+
+def test_stt_summary_vram_is_the_whole_run_not_the_batch1_pass(tmp_path):
+    """The batch-1 sampler starts after the model load (or reads 0): its delta is not a footprint."""
+    import json
+
+    f = tmp_path / "x.summary.json"
+    f.write_text(json.dumps({
+        "vram": {"baseline_mib": 216, "max_mib": 6761, "delta_mib": 6545},
+        "latency_b1": {"latency_ms": {"p95": 500.0}, "vram": {"baseline_mib": 2959, "max_mib": 3375, "delta_mib": 416}},
+    }))  # fmt: skip
+    assert run.stt_summary_side(f) == {"latency_p95_ms": 500.0, "peak_mem_mb": 6545}
