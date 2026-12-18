@@ -3,6 +3,8 @@
 Why: in the Phase 2 STT screen, parakeet-v3 and canary-v2 raised `RuntimeError: CUDA driver error:
 unknown error` inside `F.conv2d` (FastConformer subsampling) on CUDA, also at batch 1. This run
 tells whether cuDNN is the cause. One process per run, so the cuDNN switch is clean.
+The 2026-12-18 run showed cuDNN is not the cause. `--expandable off` tests the next suspect: NeMo's
+lhotse dataloader turns on PyTorch expandable segments (cuMemCreate/cuMemMap) on each transcribe call.
 
 Run it with the stark-nemo python from `scripts/cuda/nemo_cudnn_repro.sh`. It writes one JSON file
 (never overwrites) with status, exception class and first line, transcript, wall time, peak VRAM.
@@ -34,6 +36,12 @@ def find_clip(set_path: str, clip_id: str) -> dict:
     raise KeyError(f"clip {clip_id!r} not in {set_path}")
 
 
+def disable_expandable_segments(dl_module, torch_module) -> None:
+    """Stop NeMo turning on expandable segments, and set them off in the PyTorch allocator."""
+    dl_module.maybe_set_cuda_expandable_segments = lambda enabled: None
+    torch_module.cuda.memory._set_allocator_settings("expandable_segments:False")
+
+
 def run_repro(cand, device: str, clip: dict, opts: dict, clock=time.perf_counter) -> dict:
     """Load, then transcribe one clip. Any exception is recorded, not raised."""
     rec: dict = {"candidate": cand.name, "clip": clip["id"], "audio": clip["audio"], "status": "ok"}
@@ -61,6 +69,7 @@ def main(argv=None) -> int:
     ap.add_argument("--set", default=DEFAULT_SET)
     ap.add_argument("--clip-id", default=DEFAULT_CLIP)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--expandable", default="nemo", choices=["nemo", "off"], help="nemo: leave NeMo's choice (on)")
     args = ap.parse_args(argv)
 
     out = Path(args.out_file)
@@ -71,6 +80,10 @@ def main(argv=None) -> int:
     import torch
 
     torch.backends.cudnn.enabled = args.cudnn == "on"
+    if args.expandable == "off":
+        from nemo.collections.common.data.lhotse import dataloader as nemo_dl
+
+        disable_expandable_segments(nemo_dl, torch)
     from evals.run_stt_screen import VramPeak
     from evals.stt_candidates import get_candidate
 
@@ -80,6 +93,7 @@ def main(argv=None) -> int:
         rec = run_repro(cand, args.device, clip, {"nemo_batch_size": 1})
     rec.update(
         cudnn_requested=args.cudnn,
+        expandable_requested=args.expandable,
         cudnn_enabled=bool(torch.backends.cudnn.enabled),
         cudnn_version=torch.backends.cudnn.version(),
         torch_version=torch.__version__,
