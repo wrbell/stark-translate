@@ -1,4 +1,4 @@
-"""vram_sampler.py — continuous nvidia-smi polling.
+"""vram_sampler.py — continuous nvidia-smi sampling.
 
 Extracted from ``bench_translate_t1_t4.py`` so multiple benchmarks (translation,
 STT) can share one source of truth.
@@ -14,6 +14,7 @@ from __future__ import annotations
 import statistics
 import subprocess
 import threading
+import time
 
 
 def nvidia_smi_used_mib(gpu_index: int = 0) -> int:
@@ -36,7 +37,12 @@ def nvidia_smi_used_mib(gpu_index: int = 0) -> int:
 
 
 class VramSampler:
-    """Background thread polling nvidia-smi at a fixed interval, tracking running max.
+    """Samples nvidia-smi at a fixed interval, tracking the samples and their health.
+
+    Mode ``lms`` (default): one long-running ``nvidia-smi -lms`` child process; a reader thread
+    parses its lines. A blocking ``readline`` releases the GIL and nvidia-smi keeps its own cadence,
+    so a busy Python process does not drop samples. If the child cannot start, mode ``poll`` runs one
+    ``nvidia-smi`` per interval in a thread (the old behavior).
 
     Use as a context manager *or* explicit start/stop pair:
 
@@ -51,7 +57,9 @@ class VramSampler:
         ...
         result = sampler.stop()
 
-    Result dict keys: ``max_mib``, ``max_gb``, ``n_samples``, ``median_mib``.
+    Result dict keys: ``max_mib``, ``max_gb``, ``n_samples``, ``median_mib``. After ``start()`` the
+    ``stop()`` result and a ``window()`` between two ``mark()`` calls also hold the health keys
+    ``n_failed``, ``elapsed_s``, ``interval_s``, ``expected_samples`` and ``mode``.
     """
 
     def __init__(self, interval_s: float = 1.0, gpu_index: int = 0):
@@ -59,22 +67,86 @@ class VramSampler:
         self._gpu_index = gpu_index
         self._max_mib = 0
         self._samples: list[int] = []
+        self._n_failed = 0
+        self._mode = "lms"
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._proc: subprocess.Popen | None = None
+        self._t0: float | None = None
+        self._marks: dict[int, float] = {}
         self.last_result: dict | None = None
 
-    def start(self) -> None:
-        def _loop() -> None:
-            while not self._stop.is_set():
-                m = nvidia_smi_used_mib(self._gpu_index)
-                if m > 0:
-                    self._samples.append(m)
-                    if m > self._max_mib:
-                        self._max_mib = m
-                self._stop.wait(self._interval)
+    def _add(self, m: int) -> None:
+        self._samples.append(m)
+        if m > self._max_mib:
+            self._max_mib = m
 
-        self._thread = threading.Thread(target=_loop, daemon=True)
+    def _poll_loop(self) -> None:
+        while not self._stop.is_set():
+            m = nvidia_smi_used_mib(self._gpu_index)
+            if m > 0:
+                self._add(m)
+            else:
+                self._n_failed += 1
+            self._stop.wait(self._interval)
+
+    def _read_loop(self, proc: subprocess.Popen) -> None:
+        for raw in proc.stdout:  # blocking read: releases the GIL
+            line = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                m = int(line.splitlines()[0])
+            except ValueError:
+                m = 0
+            if m > 0:
+                self._add(m)
+            else:
+                self._n_failed += 1
+
+    def start(self) -> None:
+        self._t0 = time.monotonic()
+        try:
+            self._proc = subprocess.Popen(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=memory.used",
+                    "--format=csv,noheader,nounits",
+                    "-i",
+                    str(self._gpu_index),
+                    "-lms",
+                    str(max(1, round(self._interval * 1000))),
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+            self._mode = "lms"
+            target = self._read_loop
+            args: tuple = (self._proc,)
+        except (OSError, ValueError):
+            self._proc = None
+            self._mode = "poll"
+            target = self._poll_loop
+            args = ()
+        self._thread = threading.Thread(target=target, args=args, daemon=True)
         self._thread.start()
+
+    def _stop_child(self) -> None:
+        proc = self._proc
+        if proc is None:
+            return
+        if proc.poll() is not None and proc.returncode != 0:
+            self._n_failed += 1  # the child died before we asked it to stop
+        try:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2.0)
+        except Exception:
+            pass
 
     @staticmethod
     def _summary(samples: list[int]) -> dict:
@@ -86,22 +158,43 @@ class VramSampler:
             "median_mib": int(statistics.median(samples)) if samples else 0,
         }
 
+    def _health(self, elapsed: float, n_failed: int) -> dict:
+        return {
+            "n_failed": n_failed,
+            "elapsed_s": round(elapsed, 3),
+            "interval_s": self._interval,
+            "expected_samples": int(elapsed / self._interval) if self._interval > 0 else 0,
+            "mode": self._mode,
+        }
+
     def mark(self) -> int:
         """Position in the running sample list. Pass two marks to ``window``."""
-        return len(self._samples)
+        idx = len(self._samples)
+        self._marks[idx] = time.monotonic()
+        return idx
 
     def window(self, start: int, end: int | None = None) -> dict:
         """Result dict (same keys as ``stop``) for the samples taken between two marks.
 
-        Reads the samples of this one thread: no second sampler is needed for a sub-window.
+        Reads the samples of this one sampler: no second one is needed for a sub-window. Health keys
+        are added when both ends have a known time (a ``mark()`` call, or the start for index 0).
+        The ``n_failed`` count is the whole run's, as failures have no position.
         """
-        return self._summary(self._samples[start:end])
+        out = self._summary(self._samples[start:end])
+        t0 = self._marks.get(start, self._t0 if start == 0 else None)
+        t1 = time.monotonic() if end is None else self._marks.get(end)
+        if t0 is not None and t1 is not None and self._t0 is not None:
+            out.update(self._health(t1 - t0, self._n_failed))
+        return out
 
     def stop(self) -> dict:
         self._stop.set()
+        self._stop_child()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
         result = self._summary(self._samples)
+        if self._t0 is not None:
+            result.update(self._health(time.monotonic() - self._t0, self._n_failed))
         self.last_result = result
         return result
 

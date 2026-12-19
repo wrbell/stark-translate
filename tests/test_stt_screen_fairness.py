@@ -170,7 +170,7 @@ def test_main_batch1_vram_uses_the_preload_baseline_and_is_valid(tmp_path, wavs,
     assert b1["baseline_mib"] == 216 and b1["delta_mib"] == 7000 - 216
     assert b1["n_samples"] == 12 and b1["batch1_valid"] is True
     assert b1["reserved_before_mib"] == 4096
-    assert s["vram_schema"] == 3
+    assert s["vram_schema"] == 4
 
 
 def test_batch1_invalid_when_too_few_samples_or_no_preload_baseline():
@@ -212,3 +212,12 @@ def test_vrampeak_window_uses_samples_between_two_marks_and_the_run_baseline():
         w = v.window(m0, m1)
     assert w == {"available": True, "max_mib": 4200, "n_samples": 4, "baseline_mib": 300, "delta_mib": 3900}
     assert run_stt_screen.batch1_vram_valid(w, 300) is False  # 4 samples: too few
+
+
+def test_batch1_valid_needs_half_the_expected_samples_when_known():
+    r = {"baseline_mib": 216, "expected_samples": 190}
+    assert run_stt_screen.batch1_vram_valid({**r, "n_samples": 95}, 216) is True
+    assert run_stt_screen.batch1_vram_valid({**r, "n_samples": 94}, 216) is False
+    assert run_stt_screen.batch1_vram_valid({**r, "n_samples": 11}, 216) is False  # the parakeet-v3 case
+    assert run_stt_screen.batch1_vram_valid({**r, "expected_samples": 12, "n_samples": 10}, 216) is True
+    assert run_stt_screen.batch1_vram_valid({**r, "expected_samples": 0, "n_samples": 10}, 216) is True
