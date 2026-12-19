@@ -89,3 +89,66 @@ batch-1 footprint (same limit as the 2026-12-17 correction).
   is the fastest model on every set.
 - These are dev splits. A default change needs a declared screen on the test
   split, an engine backend in `engines/`, and a live replay with VAD chunking.
+
+## Addendum 2026-12-18 (night): batch-1 VRAM and the `scores_b1` re-gate
+
+Job 80 (`/mnt/e/logs/gpu_queue/80.log`, main at `f4e8543`, 5,129 s) ran a
+batch-1 latency pass only (`--no-offline`, 100 clips, one sampler thread
+after #310) for five models on the three dev sets. Summaries are in
+`/mnt/e/data/stt_screen/b1vram2_20261218/<model>/`. Then it re-gated every pair
+with `--system-summary` and `--control-summary` (#311) into
+`<run>/scores_b1/<tag>/`. The quality inputs (transcripts) did not change.
+
+### Batch-1 footprint and latency
+
+VRAM is `latency_b1.vram.delta_mib`: the peak during the batch-1 pass minus
+the pre-load baseline (#307). `batch1_valid` was true for all 15 summaries.
+
+| Model | Set | p50 | p95 | VRAM delta | Samples |
+| --- | --- | --- | --- | --- | --- |
+| W16 CT2 | EN dev_fresh | 750 ms | 1,100 ms | 1,127 MiB | 231 |
+| W16 CT2 | ES FLEURS | 508 ms | 759 ms | 1,127 MiB | 158 |
+| W16 CT2 | ES Common Voice | 381 ms | 430 ms | 1,127 MiB | 112 |
+| Cohere 2B | EN dev_fresh | 1,657 ms | 2,500 ms | 4,711 MiB | 463 |
+| Cohere 2B | ES FLEURS | 884 ms | 1,756 ms | 4,737 MiB | 298 |
+| Cohere 2B | ES Common Voice | 474 ms | 677 ms | 4,587 MiB | 147 |
+| Cohere Nano | EN dev_fresh | 857 ms | 1,258 ms | 1,273 MiB | 256 |
+| Cohere Nano | ES FLEURS | 517 ms | 940 ms | 1,271 MiB | 178 |
+| Cohere Nano | ES Common Voice | 269 ms | 488 ms | 1,123 MiB | 95 |
+| Canary 1B v2 | EN dev_fresh | 1,159 ms | 1,659 ms | 10,295 MiB | 180 |
+| Canary 1B v2 | ES FLEURS | 651 ms | 1,166 ms | 10,293 MiB | 153 |
+| Canary 1B v2 | ES Common Voice | 363 ms | 548 ms | 9,945 MiB | 99 |
+| Parakeet TDT v3 | EN dev_fresh | 383 ms | 528 ms | 5,315 MiB | 11 |
+| Parakeet TDT v3 | ES FLEURS | 240 ms | 366 ms | 5,405 MiB | 49 |
+| Parakeet TDT v3 | ES Common Voice | 193 ms | 236 ms | 5,120 MiB | 64 |
+
+### Gate verdicts
+
+All 12 verdicts are the same as in `scores_corpus/` (table above). Two claim
+changes, both from the Holm family (#305) and the batch-1 inputs:
+
+- Parakeet v3, ES FLEURS: the WER claim does not hold after Holm
+  (`p_family` 0.062). The pair still passes on the latency-or-memory claim.
+- Cohere Nano, ES Common Voice: the latency-or-memory claim does not hold.
+  The WER claim holds, so the pair still passes.
+
+### Limits of this run
+
+- **Parakeet sampler density.** At 0.2 s, a 100-clip pass of ~39 s (EN)
+  must give about 190 samples. Parakeet EN has 11, FLEURS 49, CV 64. A
+  failed or slow `nvidia-smi` poll is dropped with no count. The Parakeet
+  peaks can be low. A fix lane (one `nvidia-smi -lms` child process, a
+  count of failed polls, a density rule in `batch1_valid`) is open.
+- **Mixed NeMo configuration.** The NeMo transcripts in
+  `nemo_fair_20261218` came from job 72 with CUDA graphs on (the default
+  before #300). Job 80 ran with CUDA graphs off. Parakeet p95 is 528 ms
+  (EN) and 366 ms (FLEURS) here, against 341 ms and 208 ms in job 72. So
+  the WER inputs and the latency/VRAM inputs of a NeMo gate come from two
+  configurations. Only `nemo_cv_retry2_20261218` (Parakeet CV) has both
+  with CUDA graphs off. A NeMo re-screen with CUDA graphs off is queued
+  after the sampler fix.
+- **Memory budget.** `peak_mem_mb` is checked against the whole 16 GB heavy
+  budget for one component. Parakeet passes on a latency claim at about
+  4.7x the W16 batch-1 footprint, and Canary passes at about 10 GB. A
+  per-component budget is Willem's decision. Until then no STT default
+  changes on these dev results.
