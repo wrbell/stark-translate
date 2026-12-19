@@ -231,6 +231,17 @@
       "license": "MIT",
       "comment": "Torch-free NumPy ONNX runtime; upstream Silero v6.2.1."
     },
+    "silero-vad-onnx-6.3": {
+      "type": "direct",
+      "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx",
+      "revision": "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01",
+      "filename": "silero-vad-6.3.onnx",
+      "size_bytes": 2204103,
+      "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+      "required_for": [],
+      "license": "MIT",
+      "comment": "Screen only; not on the live path. Upstream Silero v6.3."
+    },
     "mlx-whisper-distil-fallback": {
       "type": "hf-snapshot",
       "repo_id": "wbell7/distil-whisper-large-v3.5-mlx",
