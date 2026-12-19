@@ -493,3 +493,65 @@ def test_a_mixed_pair_takes_no_holm_rank_either():
     win, loss = {"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}, {"delta": -0.01, "lower_1s": -0.02, "p_value": 0.001}
     ev = gate.evaluate(res(metricx_xl_ref=win, xcomet_xl=loss), {"all": TERM_WIN | {"p_value": 0.06}})
     assert next(c for c in ev["claims"] if c["name"] == "gain on term accuracy")["holds"] is False
+
+
+def _b1_summary(path, p95, delta):
+    import json
+
+    path.write_text(
+        json.dumps({"latency_b1": {"latency_ms": {"p95": p95}, "vram": {"delta_mib": delta, "batch1_valid": True}}})
+    )
+    return path
+
+
+def test_summary_overrides_replace_the_file_beside_the_outputs(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "a" / "a__s.summary.json").write_text('{"vram": {"delta_mib": 1}}')  # old, must not be read
+    s = _b1_summary(tmp_path / "new_a.summary.json", 700.0, 1200)
+    c = _b1_summary(tmp_path / "new_b.summary.json", 900.0, 800)
+    lat = run.latency_from_meta(tmp_path / "a", tmp_path / "b", "a__s", "b__s", system_summary=s, control_summary=c)
+    assert lat["system"] == {"latency_p95_ms": 700.0, "peak_mem_mb": 1200}
+    assert lat["control"] == {"latency_p95_ms": 900.0, "peak_mem_mb": 800}
+    # one override only: the other side keeps its default place (missing file -> None)
+    assert run.latency_from_meta(tmp_path / "a", tmp_path / "b", "a__s", "b__s", system_summary=s) is None
+    assert run.latency_from_meta(tmp_path / "a", tmp_path / "b", "a__s", "b__s", system_summary=tmp_path / "x") is None
+
+
+def test_main_records_summary_paths_and_rejects_them_for_mt(tmp_path, monkeypatch):
+    import json
+
+    import pytest
+
+    s = _b1_summary(tmp_path / "s.summary.json", 700.0, 1200)
+    c = _b1_summary(tmp_path / "c.summary.json", 900.0, 800)
+    seen = {}
+
+    def fake_run_eval(*a, **kw):
+        seen.update(kw)
+        return {"gate": {"verdict": "incomplete"}}
+
+    monkeypatch.setattr(run, "run_eval", fake_run_eval)
+    monkeypatch.setattr(run, "render_md", lambda r: "")
+    monkeypatch.setattr(run.schema, "load_dataset", lambda p: [])
+    monkeypatch.setattr(run.schema, "load_outputs", lambda p: [])
+    base = [
+        "--tier",
+        "screen",
+        "--set",
+        "d",
+        "--system",
+        str(tmp_path / "x" / "a__s.jsonl"),
+        "--control",
+        str(tmp_path / "y" / "b__s.jsonl"),
+        "--out",
+        str(tmp_path / "o"),
+    ]
+    run.main([*base, "--task", "stt", "--system-summary", str(s), "--control-summary", str(c)])
+    assert seen["latency"]["system"]["peak_mem_mb"] == 1200
+    rep = json.loads((tmp_path / "o" / "report.json").read_text())
+    assert rep["latency_summaries"] == {"system": str(s), "control": str(c)}
+    run.main([*base, "--task", "stt"])  # default behaviour: nothing recorded
+    assert "latency_summaries" not in json.loads((tmp_path / "o" / "report.json").read_text())
+    with pytest.raises(SystemExit):
+        run.main([*base, "--task", "mt", "--system-summary", str(s)])

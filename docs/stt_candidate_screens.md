@@ -70,6 +70,12 @@ whole run. The batch-1 block holds only the samples that thread took inside the 
 
 Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 
+To gate with the batch-1 numbers of a newer run, give `python -m evals.run --task stt` the summaries:
+`--system-summary PATH` and `--control-summary PATH` (each a `<tag>.summary.json`). They replace the file beside
+`--system` or `--control`. A run with `--no-offline` writes a summary but no hypotheses, so use the old
+hypotheses for `--system`/`--control` and the new summaries here. `report.json` then holds `latency_summaries`
+with the two paths. Without the flags nothing changes.
+
 Set `ONLY="nemotron-3.5 parakeet-v3 canary-v2"` to run only those candidates, and `DRY=1` to print the commands without running them.
 
 The STT gate gets its term input from glossary-term recall (`evals.run.stt_term_results`): the tier2 terms in the
