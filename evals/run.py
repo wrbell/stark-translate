@@ -135,7 +135,9 @@ def stt_term_results(segs, ps, pc, resamples, table=None, margin=TERM_MARGIN, se
             "margin": -margin,
             "regression": bool(lower < -margin),
         }
-    adj = stats.holm([out[c]["p_value"] for c in out])  # Holm for the promotion claim only, never the guardrail
+    # Holm over the one-sided p of a gain (a loss is p 1 and takes no rank): the rule of gate.term_claim_p.
+    # It is for the promotion claim only, never the guardrail.
+    adj = stats.holm([gate.one_sided_p(out[c]) for c in out])
     for c, p_adj in zip(out, adj, strict=True):
         out[c]["improvement"] = bool(out[c]["delta"] > 0 and p_adj < ALPHA)
     return out

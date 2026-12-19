@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from evals import metrics_stt, run, schema, terms
+from evals import gate, metrics_stt, run, schema, stats, terms
 
 TABLE = {
     "terms": {
@@ -67,6 +67,27 @@ def test_stt_term_results_pair_by_clip_and_skip_clips_without_terms():
         segs, schema.pair(segs, sys_, "system"), schema.pair(segs, ctl, "control"), resamples=100, table=TABLE
     )
     assert res["all"]["n_clips"] == 2 and res["all"]["system_recall"] == 0.5 and res["all"]["delta"] == -0.5
+
+
+def test_stt_improvement_flags_use_the_one_sided_claim_rule(monkeypatch):
+    def fake(sv, cv, *args, **kw):  # fixed two-sided p by direction: loss 1e-4, gain 0.02, tie 1
+        d = sum(sv) / len(sv) - sum(cv) / len(cv)
+        p = 1e-4 if d < -1e-9 else 0.02 if d > 1e-9 else 1.0
+        return stats.BootstrapResult(d, d - 0.1, d + 0.1, p, len(sv), len(sv))
+
+    monkeypatch.setattr(stats, "paired_bootstrap", fake)
+    rows = [(f"d{i}", "the atonement", f"g{i}") for i in range(2)]
+    rows += [(f"s{i}", "baptism", f"g{i}") for i in range(6)] + [(f"n{i}", "Paul spoke", f"g{i}") for i in range(3)]
+    segs = _segs(rows)
+    ctl = {s.id: "the atonement" if s.id[0] == "d" else "Paul" if s.id[0] == "n" else "x" for s in segs}
+    sys_ = {s.id: "x" if s.id[0] == "d" else "baptism" if s.id[0] == "s" else "Paul" for s in segs}
+    res = run.stt_term_results(
+        segs, schema.pair(segs, sys_, "system"), schema.pair(segs, ctl, "control"), resamples=10, table=TABLE
+    )
+    # four classes: the old two-sided Holm gives the gain 3 * 0.02 = 0.06 (denied); one-sided 4 * 0.01 = 0.04
+    assert res["doctrine"]["delta"] < 0 and res["sacrament"]["delta"] > 0 and res["name"]["delta"] == 0
+    assert [c for c in res if res[c]["improvement"]] == ["all", "sacrament"]
+    assert gate.term_claim_p(res) == pytest.approx(0.04) and gate.term_claim_p(res) < run.ALPHA
 
 
 def test_gate_decides_with_the_stt_term_input():
