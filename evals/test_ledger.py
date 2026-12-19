@@ -42,6 +42,15 @@ def _row_is_test(row) -> bool:
     return split == "test"
 
 
+def has_test_rows(path) -> bool:
+    """True when the file has a row with `split == "test"` (a row scan only; the name is not checked)."""
+    path = Path(path)
+    if not path.is_file():
+        return False
+    with path.open(encoding="utf-8") as f:
+        return any('"test"' in line and _row_is_test(_loads(line)) for line in f)
+
+
 def is_test_set(path_or_rows) -> bool:
     """True when the set is a test set: a path (file name, folder, rows) or an iterable of row dicts."""
     if isinstance(path_or_rows, (str, Path)):
@@ -50,8 +59,7 @@ def is_test_set(path_or_rows) -> bool:
             return True
         if not path.is_file():
             return False
-        with path.open(encoding="utf-8") as f:
-            return any('"test"' in line and _row_is_test(_loads(line)) for line in f)
+        return has_test_rows(path)
     return any(_row_is_test(r) for r in path_or_rows)
 
 
@@ -118,8 +126,10 @@ def enforce_generator(set_paths, *, release: bool, tier: str, system: str, flag:
 
     A mixed-split term file with a non-test name is accepted, because the reader never yields its test rows.
     A set named as a test set is refused unless `release`; a permitted run is logged.
+    With `release` the reader keeps the test rows, so a mixed file that holds any is logged too.
     """
-    tests = [p for p in dict.fromkeys(str(x) for x in set_paths) if is_test_name(p)]
+    paths = list(dict.fromkeys(str(x) for x in set_paths))
+    tests = [p for p in paths if is_test_name(p) or (release and has_test_rows(p))]
     if tests and not release:
         raise SystemExit(
             f"refused: {', '.join(tests)} is a test set. Test sets run only at release ({flag}), not at {tier}."
