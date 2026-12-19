@@ -569,3 +569,34 @@ def test_main_records_summary_paths_and_rejects_them_for_mt(tmp_path, monkeypatc
     assert "latency_summaries" not in json.loads((tmp_path / "o" / "report.json").read_text())
     with pytest.raises(SystemExit):
         run.main([*base, "--task", "mt", "--system-summary", str(s)])
+
+
+def _schema_arm(tmp_path, name, schema, delta):
+    import json
+
+    (tmp_path / name).mkdir(exist_ok=True)
+    d = {"latency_b1": {"latency_ms": {"p95": 500.0}, "vram": {"delta_mib": delta, "batch1_valid": True}}}
+    if schema is not None:
+        d["vram_schema"] = schema
+    (tmp_path / name / f"{name}__s.summary.json").write_text(json.dumps(d))
+    return tmp_path / name
+
+
+def test_mixed_vram_schema_drops_memory_from_both_sides_and_the_gate_is_incomplete(tmp_path):
+    a, b = _schema_arm(tmp_path, "a", 4, 1000), _schema_arm(tmp_path, "b", 5, 3000)
+    lat = run.latency_from_meta(a, b, "a__s", "b__s")
+    assert lat["system"] == {"latency_p95_ms": 500.0} and lat["control"] == {"latency_p95_ms": 500.0}
+    assert lat["memory_note"] == "vram_schema 4 vs 5: memory not compared"
+    cfg = CFG | {"budgets": {"latency_p95_ms": None, "peak_mem_mb": 16384}}
+    g = run.gate_verdict(res(), cfg, None, None, latency=lat)
+    assert g["verdict"] == "incomplete" and any("peak_mem_mb" in m for m in g["missing_inputs"])
+    # a missing key counts as its own value
+    lat = run.latency_from_meta(_schema_arm(tmp_path, "c", None, 1), b, "c__s", "b__s")
+    assert "peak_mem_mb" not in lat["system"] and "memory_note" in lat
+
+
+def test_equal_vram_schema_keeps_memory(tmp_path):
+    a, b = _schema_arm(tmp_path, "a", 5, 1000), _schema_arm(tmp_path, "b", 5, 3000)
+    lat = run.latency_from_meta(a, b, "a__s", "b__s")
+    assert lat["system"]["peak_mem_mb"] == 1000 and lat["control"]["peak_mem_mb"] == 3000
+    assert "memory_note" not in lat

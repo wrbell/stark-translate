@@ -235,12 +235,19 @@ def latency_from_meta(
     side, in place of the meta.json or summary beside the outputs.
     """
 
+    schemas = []  # vram_schema of each side that came from an STT summary
+
+    def summary(f):
+        if Path(f).exists():
+            schemas.append(json.loads(Path(f).read_text()).get("vram_schema"))
+        return stt_summary_side(f)
+
     def side(arm_dir, name, override=None):
         if override:
-            return stt_summary_side(override)
+            return summary(override)
         f = Path(arm_dir) / "meta.json"
         if not f.exists():
-            return stt_summary_side(Path(arm_dir) / f"{name}.summary.json")
+            return summary(Path(arm_dir) / f"{name}.summary.json")
         meta = json.loads(f.read_text())
         st = (meta.get("sets") or {}).get(set_name) or {}
         gb = st.get("vram_peak_gb", meta.get("vram_peak_gb"))
@@ -249,7 +256,15 @@ def latency_from_meta(
 
     s = side(system_dir, set_name, system_summary)
     c = side(control_dir, control_set_name or set_name, control_summary)
-    return None if s is None or c is None else {"system": s, "control": c}
+    if s is None or c is None:
+        return None
+    out = {"system": s, "control": c}
+    if len(schemas) == 2 and schemas[0] != schemas[1]:
+        # peak_mem_mb differs in meaning across vram_schema (5 adds the load window): do not compare it
+        s.pop("peak_mem_mb", None)
+        c.pop("peak_mem_mb", None)
+        out["memory_note"] = f"vram_schema {schemas[0]} vs {schemas[1]}: memory not compared"
+    return out
 
 
 def gate_verdict(
