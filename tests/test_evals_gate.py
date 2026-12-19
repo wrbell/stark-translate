@@ -478,3 +478,18 @@ def test_stt_summary_prefers_valid_batch1_vram_else_whole_run(tmp_path):
     b1["vram"]["batch1_valid"] = False
     f.write_text(json.dumps(d))
     assert run.stt_summary_side(f)["peak_mem_mb"] == 6545
+
+
+def test_a_pair_with_a_loss_takes_no_holm_rank_from_the_other_claims():
+    # a significant MetricX/XCOMET loss is not evidence of a gain: its p must not lower the others' Holm factor
+    loss = {"delta": -0.01, "lower_1s": -0.02, "p_value": 0.001}
+    ev = gate.evaluate(res(metricx_xl_ref=loss, xcomet_xl=loss), {"all": TERM_WIN | {"p_value": 0.06}})
+    pair = next(c for c in ev["claims"] if c["name"].startswith("gain on MetricX"))
+    term = next(c for c in ev["claims"] if c["name"] == "gain on term accuracy")
+    assert pair["p_family"] == 1.0 and term["holds"] is False  # Holm 2 x 0.03 = 0.06
+
+
+def test_a_mixed_pair_takes_no_holm_rank_either():
+    win, loss = {"delta": 1.0, "lower_1s": 0.5, "p_value": 0.001}, {"delta": -0.01, "lower_1s": -0.02, "p_value": 0.001}
+    ev = gate.evaluate(res(metricx_xl_ref=win, xcomet_xl=loss), {"all": TERM_WIN | {"p_value": 0.06}})
+    assert next(c for c in ev["claims"] if c["name"] == "gain on term accuracy")["holds"] is False
