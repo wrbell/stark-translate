@@ -351,7 +351,7 @@ def main(argv=None):
             p.add_argument("--ref-agg", choices=["mean", "best"], default="mean", help="multi-reference aggregation")
             p.add_argument("--metrics", nargs="+", default=METRICS)
         p.add_argument("--terms-judge", action="store_true", help="hydrogen decides unsure term items")
-        if name in ("score", "judge", "regate"):
+        if name in ("score", "judge", "regate", "report", "pairs"):
             p.add_argument(
                 "--release", action="store_true", help="allow a test set; the run is logged in the test ledger"
             )
@@ -370,9 +370,11 @@ def main(argv=None):
             p.add_argument("--judge-n", type=int, default=200)
             p.add_argument("--hw-tier", choices=sorted(tiers.TIER_BUDGETS), default=tiers.DEFAULT_HW_TIER)
     a = ap.parse_args(argv)
-    if a.cmd in ("score", "judge", "regate"):
-        if a.cmd == "score":
+    if a.cmd in ("score", "judge", "regate", "report", "pairs"):
+        if a.cmd in ("score", "report"):
             sets, who = [data_path(s) for s in SETS], a.root
+        elif a.cmd == "pairs":
+            sets, who = [data_path(a.set)], a.root
         else:
             sets, who = [getattr(a, "set_file", None) or data_path(a.set)], a.arm
         test_ledger.enforce(sets, release=a.release, tier=f"rebaseline {a.cmd}", system=who, flag="--release")

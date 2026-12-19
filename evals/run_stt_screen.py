@@ -36,6 +36,8 @@ import sys
 import time
 from pathlib import Path
 
+from evals import test_ledger
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -348,7 +350,9 @@ def main(argv=None) -> int:
     )
     ap.add_argument("--stream-limit", type=int, default=40, help="clips per streaming run")
     ap.add_argument("--no-offline", action="store_true", help="skip the offline pass")
+    ap.add_argument("--release", action="store_true", help="allow a test set; the run is logged in the test ledger")
     args = ap.parse_args(argv)
+    test_ledger.enforce([args.set], release=args.release, tier="screen", system=args.candidate, flag="--release")
 
     from evals.stt_candidates import get_candidate
 

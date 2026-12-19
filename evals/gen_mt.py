@@ -30,7 +30,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from evals import glossary_prompt
+from evals import glossary_prompt, test_ledger
 
 SERVER_FLAGS = ["-ngl", "999", "-c", "512", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
@@ -247,6 +247,7 @@ def build_parser():
     ap.add_argument("--ct2-root", default="/mnt/e/code/stark-translate/adapters/marian_ct2")
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--release", action="store_true", help="allow a test set; the run is logged in the test ledger")
     ap.add_argument("--sha-cache", default=os.environ.get("STARK_BIG_TMP", "/tmp") + "/gguf_sha256.json")
     return ap
 
@@ -310,6 +311,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if len(a.sets) != len(a.outs):
         ap.error("give one --out for each --set")
+    test_ledger.enforce(
+        a.sets, release=a.release, tier="screen", system=a.label or a.model or a.engine, flag="--release"
+    )
     meta = {
         "label": a.label,
         "prompt_variant": a.prompt_variant,

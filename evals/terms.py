@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from evals import gate, stats
+from evals import gate, stats, test_ledger
 
 REGISTRY_DIR = Path(__file__).resolve().parent / "registry"
 TABLE_PATH = REGISTRY_DIR / "term_table.json"
@@ -551,6 +551,14 @@ def load_items(path: Path | None = None, subset: str = "full", exclude_splits: S
     return items
 
 
+def enforce_items(items_path, *, include_test: bool, release: bool, tier: str, system: str, flag: str) -> None:
+    """Refuse test term items without `release`. Items of the test split are scored only with `include_test`
+    (screens drop them), so only then do the rows count; a test file name always counts."""
+    p = Path(items_path) if items_path else data_dir() / "terms.jsonl"
+    if include_test or test_ledger.is_test_name(p):
+        test_ledger.enforce([p], release=release, tier=tier, system=system, flag=flag)
+
+
 def load_hyps(path: str | Path) -> dict[str, str]:
     """Read a system output JSONL: one {"id", "hyp"} per line."""
     out: dict[str, str] = {}
@@ -600,6 +608,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--subset", choices=("smoke", "full"), default="full")
     ap.add_argument("--include-test", action="store_true", help="score the test split too (release tier only)")
     ap.add_argument("--terms-judge", action="store_true", help="hydrogen decides items the matcher is unsure about")
+    ap.add_argument("--release", action="store_true", help="allow test items (with --include-test); the run is logged")
     ap.add_argument(
         "--allow-stem", action="store_true", help="score without spaCy (fallback stemmer; not a gate input)"
     )
@@ -609,6 +618,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         ap.error(
             "spaCy es_core_news_md is not installed in this interpreter (use the stark-eval venv) or pass --allow-stem"
         )
+    enforce_items(
+        a.items, include_test=a.include_test, release=a.release, tier="screen", system=a.system, flag="--release"
+    )
     judge = hydrogen_judge() if a.terms_judge else None
     rep = run_terms(a.items, a.system, a.control, a.subset, judge, exclude_splits=() if a.include_test else ("test",))
     rep["lemmatizer"] = "spacy:es_core_news_md" if spacy_available() else "es_stem"
