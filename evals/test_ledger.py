@@ -32,6 +32,11 @@ def _name_is_test(path: Path) -> bool:
     return "test" in tokens or path.parent.name == "test"
 
 
+def is_test_name(path) -> bool:
+    """True when the file or folder name marks a test set (no row scan)."""
+    return _name_is_test(Path(path))
+
+
 def _row_is_test(row) -> bool:
     split = row.get("split") if isinstance(row, dict) else getattr(row, "split", None)
     return split == "test"
