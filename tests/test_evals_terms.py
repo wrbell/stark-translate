@@ -180,12 +180,15 @@ def test_compare_systems_mcnemar_and_regression_flag():
 def test_improvement_flags_use_the_one_sided_claim_rule_so_a_loss_takes_no_holm_rank():
     # loss class (system fails 12), gain class (system wins 6, p 2/64), tie class. Two-sided Holm over three
     # classes gives the gain 2 * 0.031 = 0.0625 (denied). One-sided, the loss is p 1: the gain gets 3 * 0.0156.
-    its = [item(id=f"l{i}", cls="name") for i in range(12)]
-    its += [item(id=f"g{i}", cls="doctrine") for i in range(6)] + [item(id=f"t{i}", cls="sacrament") for i in range(4)]
+    its = [item(id=f"l{i}", cls="name", doc=None) for i in range(12)]
+    its += [item(id=f"g{i}", cls="doctrine", doc=None) for i in range(6)]
+    its += [item(id=f"t{i}", cls="sacrament", doc=None) for i in range(4)]
     a = [{"pass": False}] * 12 + [{"pass": True}] * 6 + [{"pass": True}] * 4
     b = [{"pass": True}] * 12 + [{"pass": False}] * 6 + [{"pass": True}] * 4
     rows = terms.compare_systems(its, a, b)["by_class"]
-    assert stats.holm([rows[c]["p_value"] for c in ("name", "doctrine", "sacrament")])[1] > 0.05  # old rule denies
+    # the clustered bootstrap p of 6 of 6 gains is near its floor, so the two-sided rule no longer denies it here
+    one_sided = [gate.one_sided_p(rows[c]) for c in ("name", "doctrine", "sacrament")]
+    assert one_sided[0] == 1.0 and one_sided[2] == 1.0 and rows["doctrine"]["p_holm"] == stats.holm(one_sided)[1]
     assert rows["doctrine"]["improvement"] is True
     assert rows["name"]["improvement"] is False and rows["sacrament"]["improvement"] is False
     claim_p = gate.term_claim_p(terms.gate_results({"by_class": rows}))
@@ -349,8 +352,8 @@ def test_terms_cli_terms_judge_flag_passes_hydrogen_judge(tmp_path):
 
 
 def test_direction_rows_never_set_improvement():
-    its = [item(id=f"e{i}", cls="name", d="en-es") for i in range(40)]
-    its += [item(id=f"s{i}", cls="name", d="es-en") for i in range(400)]
+    its = [item(id=f"e{i}", cls="name", d="en-es", doc=None) for i in range(40)]
+    its += [item(id=f"s{i}", cls="name", d="es-en", doc=None) for i in range(400)]
     a = [{"pass": True}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200  # en-es gains 40; pooled does not
     b = [{"pass": False}] * 40 + [{"pass": False}] * 200 + [{"pass": True}] * 200
     cmp = terms.compare_systems(its, a, b)
@@ -477,3 +480,30 @@ def test_hydrogen_judge_refuses_a_judge_without_a_passing_calibration(monkeypatc
     monkeypatch.setattr(judge_calibration, "check_judges", lambda names, path=None: ["judge 'hydrogen' failed"])
     with pytest.raises(RuntimeError, match="calibration"):
         terms.hydrogen_judge()
+
+
+def test_claim_p_is_sermon_clustered_and_mcnemar_is_report_only():
+    # 3 sermons, 30 items each. The system gains 20 items, all inside sermon s1: McNemar sees 20 vs 0 (tiny p),
+    # but one sermon carries the whole gain, so the clustered bootstrap cannot call it significant.
+    its = [item(id=f"{d}{i}", cls="name", doc=d) for d in ("s1", "s2", "s3") for i in range(30)]
+    b = [{"pass": not (d == "s1" and i < 20)} for d in ("s1", "s2", "s3") for i in range(30)]
+    a = [{"pass": True}] * 90
+    row = terms.compare_systems(its, a, b)["by_class"]["name"]
+    assert row["mcnemar_p"] < 0.001 and (row["only_system"], row["only_control"]) == (20, 0)
+    assert row["p_value"] > 0.05 and row["p_value"] != row["mcnemar_p"]
+    assert row["delta"] > 0 and row["improvement"] is False
+    assert terms.gate_results({"by_class": {"name": row}})["name"]["p_value"] == row["p_value"]
+
+
+def test_claim_p_is_small_when_the_gain_is_spread_over_sermons():
+    its = [item(id=f"{d}{i}", cls="name", doc=f"s{d}") for d in range(10) for i in range(10)]
+    a = [{"pass": True}] * 100
+    b = [{"pass": i % 10 >= 3} for i in range(100)]  # every sermon gains 3 items
+    row = terms.compare_systems(its, a, b)["by_class"]["name"]
+    assert row["p_value"] < 0.01 and row["improvement"] is True
+
+
+def test_one_sermon_cannot_make_a_claim():
+    its = [item(id=str(i), cls="name", doc="s1") for i in range(40)]
+    row = terms.compare_systems(its, [{"pass": True}] * 40, [{"pass": False}] * 40)["by_class"]["name"]
+    assert row["n_clusters"] == 1 and row["p_value"] == 1.0 and row["improvement"] is False

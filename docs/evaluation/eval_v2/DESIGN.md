@@ -317,3 +317,12 @@ the one-sided p of a gain (a loss or tie is p 1). The flags now use the same rul
 the pooled classes. Direction rows still never claim. In `compare_systems`, `p_holm` of a pooled class now holds
 this one-sided Holm p. Guardrails (`regression`), margins and ALPHA do not change. A past verdict can change only
 when a class had a significant loss and another class had a gain that was denied by the old rank.
+
+## Addendum 2026-12-18 (night, late): MT term claim p is sermon-clustered
+
+Rule 3 says to cluster the bootstrap by sermon for every metric. The MT term claim did not. `compare_systems`
+clustered the guardrail bounds by `doc`, but its `p_value` came from the exact McNemar test on single items.
+That p feeds `p_holm`, `improvement` and `gate.term_claim_p`. It is now the two-sided paired bootstrap p,
+clustered by `doc` (2000 resamples, seed 0). A class with one cluster has p 1. McNemar stays in each row as
+`mcnemar_p`, for the report only. Earlier MT term claims used the unclustered McNemar p. They are not
+comparable with claims from this date. Guardrails, margins and ALPHA do not change.

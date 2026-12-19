@@ -447,7 +447,8 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
 
     delta = acc(A) - acc(B). `regression` is the DESIGN guardrail: the one-sided 95 % lower bound of the
     delta (paired bootstrap, clustered by `doc`, no Holm) is below -2 pp. `improvement` is a claim:
-    A is better and the Holm-adjusted one-sided McNemar p is below alpha. The ambiguity set is its own row.
+    A is better and the Holm-adjusted one-sided p is below alpha. That p is the two-sided sermon-clustered
+    paired bootstrap p (`p_value`); the unclustered exact McNemar p is kept as `mcnemar_p`, report only. The ambiguity set is its own row.
     """
     by: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
     docs: dict[str, list] = defaultdict(list)
@@ -466,15 +467,21 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
         a_ok = [x for x, _ in by[c]]
         b_ok = [y for _, y in by[c]]
         mc = stats.mcnemar_exact(a_ok, b_ok)
+        n_clusters = len(set(docs[c]))
+        # the claim p is the sermon-clustered paired bootstrap (DESIGN rule 3), two-sided; one cluster cannot show it
+        boot = stats.paired_bootstrap(a_ok, b_ok, 2000, 0, groups=docs[c], alpha=2 * alpha)
         rows[c] = {
             "n": len(a_ok),
             "acc_system": sum(a_ok) / len(a_ok),
             "acc_control": sum(b_ok) / len(b_ok),
             "delta": (sum(a_ok) - sum(b_ok)) / len(a_ok),
-            **_bounds(stats.paired_bootstrap(a_ok, b_ok, 2000, 0, groups=docs[c], alpha=2 * alpha)),
+            **_bounds(boot),
             "clustered": any(not g.startswith("id:") for g in docs[c]),
-            "n_clusters": len(set(docs[c])),
-            **mc,
+            "n_clusters": n_clusters,
+            "p_value": boot.p_value if n_clusters > 1 else 1.0,
+            "only_system": mc["only_system"],
+            "only_control": mc["only_control"],
+            "mcnemar_p": mc["p_value"],  # report only: it ignores sermon clusters
         }
     # Holm runs inside each family: pooled classes, then each direction's rows
     families: dict[str, list[str]] = defaultdict(list)
