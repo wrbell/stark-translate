@@ -307,3 +307,13 @@ A claim that is present but does not hold still counts in the Holm family
 size. For an STT run with the term suite, the WER claim now needs a
 one-sided p below 0.025 when the term claim is also scored, unless the term
 p is small. Results written before this addendum are not comparable.
+
+## Addendum 2026-12-18 (late): term improvement flags use the one-sided claim rule
+
+The per-class `improvement` flags (`evals.run.stt_term_results`, `evals.terms.compare_systems`) used a Holm
+correction over the two-sided p of every class, losses included. So a significant loss in one class took a Holm
+rank and made a real gain in another class harder to claim. This disagreed with `gate.term_claim_p`, which uses
+the one-sided p of a gain (a loss or tie is p 1). The flags now use the same rule: Holm over `gate.one_sided_p` of
+the pooled classes. Direction rows still never claim. In `compare_systems`, `p_holm` of a pooled class now holds
+this one-sided Holm p. Guardrails (`regression`), margins and ALPHA do not change. A past verdict can change only
+when a class had a significant loss and another class had a gain that was denied by the old rank.

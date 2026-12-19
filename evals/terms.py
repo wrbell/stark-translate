@@ -447,7 +447,7 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
 
     delta = acc(A) - acc(B). `regression` is the DESIGN guardrail: the one-sided 95 % lower bound of the
     delta (paired bootstrap, clustered by `doc`, no Holm) is below -2 pp. `improvement` is a claim:
-    A is better and the Holm-adjusted McNemar p is below alpha. The ambiguity set is its own row.
+    A is better and the Holm-adjusted one-sided McNemar p is below alpha. The ambiguity set is its own row.
     """
     by: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
     docs: dict[str, list] = defaultdict(list)
@@ -480,8 +480,11 @@ def compare_systems(items: Sequence[dict], res_a: Sequence[dict], res_b: Sequenc
     families: dict[str, list[str]] = defaultdict(list)
     for c in classes:
         families[c.split(":")[0] if ":" in c else ""].append(c)
-    for fam in families.values():
-        adj = stats.holm([rows[c]["p_value"] for c in fam])
+    for key, fam in families.items():
+        # p_holm: pooled classes hold the Holm-adjusted ONE-SIDED p of a gain (a loss is p 1 and takes no rank), the
+        # rule of gate.term_claim_p; direction rows hold the two-sided Holm p and never claim.
+        raw = [gate.one_sided_p(rows[c]) if not key else rows[c]["p_value"] for c in fam]
+        adj = stats.holm(raw)
         for c, p in zip(fam, adj, strict=True):
             rows[c]["p_holm"] = p
             # pooled classes: non-inferiority at -2 pp (DESIGN). Direction rows hold about half the items, too few

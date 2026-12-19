@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from evals import stats, terms
+from evals import gate, stats, terms
 
 
 @pytest.fixture(autouse=True)
@@ -175,6 +175,21 @@ def test_compare_systems_mcnemar_and_regression_flag():
     assert cmp["by_class"]["doctrine"]["regression"] is False
     gate = terms.gate_results(cmp)
     assert gate["name"]["regression"] is True
+
+
+def test_improvement_flags_use_the_one_sided_claim_rule_so_a_loss_takes_no_holm_rank():
+    # loss class (system fails 12), gain class (system wins 6, p 2/64), tie class. Two-sided Holm over three
+    # classes gives the gain 2 * 0.031 = 0.0625 (denied). One-sided, the loss is p 1: the gain gets 3 * 0.0156.
+    its = [item(id=f"l{i}", cls="name") for i in range(12)]
+    its += [item(id=f"g{i}", cls="doctrine") for i in range(6)] + [item(id=f"t{i}", cls="sacrament") for i in range(4)]
+    a = [{"pass": False}] * 12 + [{"pass": True}] * 6 + [{"pass": True}] * 4
+    b = [{"pass": True}] * 12 + [{"pass": False}] * 6 + [{"pass": True}] * 4
+    rows = terms.compare_systems(its, a, b)["by_class"]
+    assert stats.holm([rows[c]["p_value"] for c in ("name", "doctrine", "sacrament")])[1] > 0.05  # old rule denies
+    assert rows["doctrine"]["improvement"] is True
+    assert rows["name"]["improvement"] is False and rows["sacrament"]["improvement"] is False
+    claim_p = gate.term_claim_p(terms.gate_results({"by_class": rows}))
+    assert claim_p < 0.05 and claim_p == pytest.approx(rows["doctrine"]["p_holm"])
 
 
 def test_gate_results_feed_run_gate_verdict():
