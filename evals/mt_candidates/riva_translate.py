@@ -36,8 +36,8 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
-from evals import glossary_prompt
-from evals.gen_mt import merge_meta
+from evals import glossary_prompt, test_ledger
+from evals.gen_mt import merge_meta, src_field_for
 
 SERVER_FLAGS = ["-ngl", "999", "-c", "1024", "-np", "1", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
@@ -129,7 +129,7 @@ class RivaLlamaCppEngine:
 # -- run helpers (same output format as evals.gen_mt) -------------------------------------
 
 
-def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None):
+def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None, src_field="src"):
     """Read an Eval v2 set or a term file. Term rows of an excluded split (default: test) are dropped."""
     items = []
     with open(path, encoding="utf-8") as fh:
@@ -144,7 +144,9 @@ def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None)
                 raise ValueError(f"{path}: item {o.get('id')!r} has no valid lang_pair/dir")
             if lang_pair and pair != lang_pair:
                 continue
-            items.append({"id": o["id"], "src": o["src"], "lang_pair": pair})
+            if src_field not in o:
+                raise ValueError(f"{path}: item {o.get('id')!r} has no {src_field!r} field")
+            items.append({"id": o["id"], "src": o[src_field], "lang_pair": pair})
     if not items:
         raise ValueError(f"{path}: no items after filtering")
     return items
@@ -306,6 +308,12 @@ def build_parser():
     ap.add_argument("--prompt-variant", choices=glossary_prompt.VARIANTS, default="base")
     ap.add_argument("--smoke-terms", action="store_true", help="term files: only the smoke subset")
     ap.add_argument("--lang-pair", choices=["en-es", "es-en"])
+    ap.add_argument(
+        "--src-field",
+        action="append",
+        help="row field to translate (default src); FIELD for every set or PATH=FIELD for one --set; repeatable",
+    )
+    ap.add_argument("--release", action="store_true", help="allow a test set; the run is logged in the test ledger")
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--sha-cache", default=os.environ.get("STARK_BIG_TMP", "/tmp") + "/gguf_sha256.json")
@@ -317,7 +325,11 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if len(a.sets) != len(a.outs):
         ap.error("give one --out for each --set")
+    test_ledger.enforce_generator(
+        a.sets, release=a.release, tier="screen", system=a.label or a.model or "riva-llamacpp", flag="--release"
+    )
     meta = {"label": a.label, "engine": "riva-llamacpp", "model": a.model, "server_bin": a.server_bin}
+    meta["src_field"] = {str(p): src_field_for(a.src_field, p) for p in a.sets}
     meta["prompt"] = {"style": a.style, "es_variant": a.es_variant, "decoding": "greedy", "variant": a.prompt_variant}
     if a.model:
         meta["model_sha256"] = sha256_file(a.model, a.sha_cache)
@@ -337,7 +349,12 @@ def main(argv=None):
             engine = RivaLlamaCppEngine(url, a.es_variant, a.style, prompt_variant=a.prompt_variant).load()
             meta["sets"] = {}
             for path, out in zip(a.sets, a.outs, strict=True):
-                items = read_items(path, only_smoke=a.smoke_terms and "terms" in path, lang_pair=a.lang_pair)
+                items = read_items(
+                    path,
+                    only_smoke=a.smoke_terms and "terms" in path,
+                    lang_pair=a.lang_pair,
+                    src_field=src_field_for(a.src_field, path),
+                )
                 if a.limit:
                     items = items[: a.limit]
                 st = generate(engine, items, out)

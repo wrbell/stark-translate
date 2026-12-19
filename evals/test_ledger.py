@@ -111,3 +111,17 @@ def enforce(set_paths, *, release: bool, tier: str, system: str, flag: str = "--
             f"refused: {', '.join(tests)} is a test set. Test sets run only at release ({flag}), not at {tier}."
         )
     return [record("release", p, system) for p in tests]
+
+
+def enforce_generator(set_paths, *, release: bool, tier: str, system: str, flag: str = "--release") -> list[dict]:
+    """Guard for a generator that drops `split == "test"` rows itself: check file and folder names only.
+
+    A mixed-split term file with a non-test name is accepted, because the reader never yields its test rows.
+    A set named as a test set is refused unless `release`; a permitted run is logged.
+    """
+    tests = [p for p in dict.fromkeys(str(x) for x in set_paths) if is_test_name(p)]
+    if tests and not release:
+        raise SystemExit(
+            f"refused: {', '.join(tests)} is a test set. Test sets run only at release ({flag}), not at {tier}."
+        )
+    return [record("release", p, system) for p in tests]

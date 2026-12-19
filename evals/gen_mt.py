@@ -36,7 +36,7 @@ SERVER_FLAGS = ["-ngl", "999", "-c", "512", "-ctk", "q8_0", "-ctv", "q8_0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
 
 
-def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None):
+def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None, src_field="src"):
     """Read an Eval v2 set or a term file. Return dicts with id, src, lang_pair.
 
     Term rows that belong to an excluded split (default: test) are dropped: this lane
@@ -57,10 +57,24 @@ def read_items(path, exclude_splits=("test",), only_smoke=False, lang_pair=None)
                 raise ValueError(f"{path}: item {o.get('id')!r} has no valid lang_pair/dir")
             if lang_pair and pair != lang_pair:
                 continue
-            items.append({"id": o["id"], "src": o["src"], "lang_pair": pair})
+            if src_field not in o:
+                raise ValueError(f"{path}: item {o.get('id')!r} has no {src_field!r} field")
+            items.append({"id": o["id"], "src": o[src_field], "lang_pair": pair})
     if not items:
         raise ValueError(f"{path}: no items after filtering")
     return items
+
+
+def src_field_for(specs, path):
+    """Pick the source field of one set. A spec is `FIELD` (every set) or `PATH=FIELD` (that --set only)."""
+    field = "src"
+    for spec in specs or ():
+        target, sep, name = spec.rpartition("=")
+        if not sep:
+            field = name
+        elif target == str(path):
+            return name
+    return field
 
 
 def percentile(values, q):
@@ -244,6 +258,11 @@ def build_parser():
     ap.add_argument("--prompt-variant", choices=glossary_prompt.VARIANTS, default="base")
     ap.add_argument("--smoke-terms", action="store_true", help="term files: only the smoke subset")
     ap.add_argument("--lang-pair", choices=["en-es", "es-en"])
+    ap.add_argument(
+        "--src-field",
+        action="append",
+        help="row field to translate (default src); FIELD for every set or PATH=FIELD for one --set; repeatable",
+    )
     ap.add_argument("--ct2-root", default="/mnt/e/code/stark-translate/adapters/marian_ct2")
     ap.add_argument("--label", default="")
     ap.add_argument("--limit", type=int)
@@ -311,7 +330,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if len(a.sets) != len(a.outs):
         ap.error("give one --out for each --set")
-    test_ledger.enforce(
+    test_ledger.enforce_generator(
         a.sets, release=a.release, tier="screen", system=a.label or a.model or a.engine, flag="--release"
     )
     meta = {
@@ -320,6 +339,7 @@ def main(argv=None):
         "engine": a.engine,
         "model": a.model,
         "server_bin": a.server_bin,
+        "src_field": {str(p): src_field_for(a.src_field, p) for p in a.sets},
     }
     if a.model:
         meta["model_sha256"] = sha256_file(a.model, a.sha_cache)
@@ -341,7 +361,12 @@ def main(argv=None):
             engines = {}
             meta["sets"] = {}
             for path, out in zip(a.sets, a.outs, strict=True):
-                items = read_items(path, only_smoke=a.smoke_terms and "terms" in path, lang_pair=a.lang_pair)
+                items = read_items(
+                    path,
+                    only_smoke=a.smoke_terms and "terms" in path,
+                    lang_pair=a.lang_pair,
+                    src_field=src_field_for(a.src_field, path),
+                )
                 if a.limit:
                     items = items[: a.limit]
                 key = "all" if a.engine == "llamacpp" else items[0]["lang_pair"]

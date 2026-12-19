@@ -110,3 +110,21 @@ def test_rebaseline_score_checks_dev_files(files, ledger, monkeypatch, tmp_path)
     with pytest.raises(SystemExit):
         rebaseline.main(["score", "--root", "r", "--control", "c"])
     assert not ledger.exists()
+
+
+def test_generator_guard_checks_names_only(tmp_path, monkeypatch):
+    import json
+
+    import pytest
+
+    from evals import test_ledger
+
+    monkeypatch.setattr(test_ledger, "LEDGER", tmp_path / "ledger.jsonl")
+    mixed = tmp_path / "terms_v1.1.jsonl"
+    mixed.write_text("\n".join(json.dumps({"id": i, "split": s}) for i, s in enumerate(["dev", "test"])) + "\n")
+    assert test_ledger.enforce_generator([mixed], release=False, tier="screen", system="x") == []
+    named = tmp_path / "x_test.jsonl"
+    named.write_text("{}\n")
+    with pytest.raises(SystemExit, match="refused"):
+        test_ledger.enforce_generator([named], release=False, tier="screen", system="x")
+    assert len(test_ledger.enforce_generator([named], release=True, tier="screen", system="x")) == 1
