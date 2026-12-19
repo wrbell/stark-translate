@@ -9,7 +9,8 @@
 #   python -m evals.rebaseline score   mean over references; one metric model in memory at a time
 #   python -m evals.terms              term report per arm against the control (--subset full, no neural metric)
 # Scripture (en-es, $DATA/mt_scripture/dev.jsonl, 200 verses) is opt-in: SETS_EXTRA=scripture also writes
-#   $OUT/<arm>/scripture.jsonl. es-en is not generated. Score covers every set that has an output file
+#   $OUT/<arm>/scripture.jsonl. es-en ($DATA/mt_sermon_es_en/dev.jsonl) is opt-in the same way: SETS_EXTRA=sermon_es_en
+#   (both: SETS_EXTRA="scripture sermon_es_en") writes $OUT/<arm>/sermon_es_en.jsonl. Score covers every set that has an output file
 #   (rebaseline score_arms picks sets by the presence of <arm>/<set>.jsonl); it keeps metrics already scored.
 #
 # Arms (ARMS, space separated; the control must be one of them):
@@ -84,12 +85,24 @@ arm_cfg() {
     esac
 }
 
+# extra_file <name>: the dev file of an opt-in set (SETS_EXTRA entry); fails for an unknown name.
+extra_file() {
+    case "$1" in
+        scripture) echo "$DATA/mt_scripture/dev.jsonl" ;;
+        sermon_es_en) echo "$DATA/mt_sermon_es_en/dev.jsonl" ;;
+        *) return 1 ;;
+    esac
+}
+XLOG="server_${SETS_EXTRA// /_}.log"   # server log of a later extra-set pass in an existing arm dir
+
 # arm_sets <arm>: SETS = "--set <file> --out <file>" words for the sets of this arm whose output is absent.
 # With SETS_EXTRA, an existing arm dir keeps its files; without it the preflight refuses an existing dir.
 arm_sets() {
     local d="$OUT/$1" name f
     SETS=(); PENDING=()
-    for spec in "sermon_en_es:$DATA/mt_sermon_en_es/$EN_ES_DEV" "terms_full:$TERMS" ${SETS_EXTRA:+scripture:$DATA/mt_scripture/dev.jsonl}; do
+    local x specs=("sermon_en_es:$DATA/mt_sermon_en_es/$EN_ES_DEV" "terms_full:$TERMS")
+    for x in $SETS_EXTRA; do specs+=("$x:$(extra_file "$x")"); done
+    for spec in "${specs[@]}"; do
         name=${spec%%:*}; f=${spec#*:}
         [ -e "$d/$name.jsonl" ] || { SETS+=(--set "$f" --out "$d/$name.jsonl"); PENDING+=("$name"); }
     done
@@ -98,12 +111,13 @@ arm_sets() {
 # Preflight: every check runs before any GPU work.
 # The control is an ARM, or an earlier arm already in the run root (then it is not generated again).
 [ "$SCORE" = 1 ] && case " $ARMS " in *" $CONTROL "*) ;; *) [ -e "$OUT/$CONTROL/meta.json" ] || die "the control $CONTROL must be one of ARMS or have $OUT/$CONTROL/meta.json (or set SCORE=0)" ;; esac
-for x in $SETS_EXTRA; do [ "$x" = scripture ] || die "unknown SETS_EXTRA entry $x (only scripture)"; done
-for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS" ${SETS_EXTRA:+"$DATA/mt_scripture/dev.jsonl"}; do [ -e "$f" ] || die "missing $f"; done
+for x in $SETS_EXTRA; do extra_file "$x" >/dev/null || die "unknown SETS_EXTRA entry $x (scripture, sermon_es_en)"; done
+for f in "$DATA/mt_sermon_en_es/$EN_ES_DEV" "$TERMS"; do [ -e "$f" ] || die "missing $f"; done
+for x in $SETS_EXTRA; do f=$(extra_file "$x"); [ -e "$f" ] || die "missing $f"; done
 for arm in $ARMS; do
     arm_cfg "$arm" || die "unknown arm $arm"
     [ -e "$OUT/$arm" ] && [ -z "$SETS_EXTRA" ] && die "refusing to overwrite: $OUT/$arm exists; set OUT to a new dir"
-    [ -e "$OUT/$arm/server_$SETS_EXTRA.log" ] && die "refusing to overwrite: $OUT/$arm/server_$SETS_EXTRA.log exists"
+    [ -e "$OUT/$arm/$XLOG" ] && die "refusing to overwrite: $OUT/$arm/$XLOG exists"
     [ "$DRY" = 1 ] && continue
     for f in "$MODEL" "$SERVER"; do [ -e "$f" ] || die "missing $f (arm $arm)"; done
 done
@@ -117,7 +131,7 @@ for arm in $ARMS; do
     arm_cfg "$arm"; d="$OUT/$arm"; arm_sets "$arm"
     echo "=== $arm ($(date +%H:%M:%S)) sets: ${PENDING[*]:-none}"
     [ "${#SETS[@]}" -gt 0 ] || { echo "nothing to generate for $arm: every output exists"; continue; }
-    slog="$d/server.log"; [ -e "$slog" ] && slog="$d/server_$SETS_EXTRA.log"
+    slog="$d/server.log"; [ -e "$slog" ] && slog="$d/$XLOG"
     [ "$DRY" = 1 ] || mkdir -p "$d"
     limit=(); [ -n "${LIMIT:-}" ] && limit=(--limit "$LIMIT")
     if [ "$KIND" = riva ]; then
