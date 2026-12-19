@@ -62,6 +62,12 @@ settings in `decoding` (beam, batch sizes). The per-clip time of the batched pas
 (batch time / batch size): do not compare it between candidates. The default `STRIDE` is 1 (the full dev
 set). A larger `STRIDE` is a smoke run and the summary then holds a `stride_warning`.
 
+The batch-1 VRAM footprint is `latency_b1.vram` (`vram_schema` 3). One `nvidia-smi` sampler thread runs for the
+whole run. The batch-1 block holds only the samples that thread took inside the batch-1 pass
+(`VramSampler.mark()` and `window(start, end)`), so no second thread adds load to the timed pass. The block has
+`baseline_mib` (use before the model load), `max_mib`, `delta_mib`, `n_samples`, `reserved_before_mib` and
+`batch1_valid` (true with at least 10 samples and a baseline above 0). Schema 2 used a second sampler thread.
+
 Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 
 Set `ONLY="nemotron-3.5 parakeet-v3 canary-v2"` to run only those candidates, and `DRY=1` to print the commands without running them.

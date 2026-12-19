@@ -76,16 +76,32 @@ class VramSampler:
         self._thread = threading.Thread(target=_loop, daemon=True)
         self._thread.start()
 
+    @staticmethod
+    def _summary(samples: list[int]) -> dict:
+        peak = max(samples) if samples else 0
+        return {
+            "max_mib": peak,
+            "max_gb": round(peak / 1024, 2),
+            "n_samples": len(samples),
+            "median_mib": int(statistics.median(samples)) if samples else 0,
+        }
+
+    def mark(self) -> int:
+        """Position in the running sample list. Pass two marks to ``window``."""
+        return len(self._samples)
+
+    def window(self, start: int, end: int | None = None) -> dict:
+        """Result dict (same keys as ``stop``) for the samples taken between two marks.
+
+        Reads the samples of this one thread: no second sampler is needed for a sub-window.
+        """
+        return self._summary(self._samples[start:end])
+
     def stop(self) -> dict:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
-        result = {
-            "max_mib": self._max_mib,
-            "max_gb": round(self._max_mib / 1024, 2),
-            "n_samples": len(self._samples),
-            "median_mib": int(statistics.median(self._samples)) if self._samples else 0,
-        }
+        result = self._summary(self._samples)
         self.last_result = result
         return result
 
