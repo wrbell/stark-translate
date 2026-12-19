@@ -31,6 +31,7 @@
 #                    subset (ONLY=...) or after midnight, when the dated $OUT has no control.
 #   BATCH            batch size for the accuracy pass    (default 8; quality only. Latency is always measured at batch 1)
 #   VENV_ROOT        venv directory                      (default /mnt/e/venvs)
+#   NVIDIA_SMI       the nvidia-smi command              (default nvidia-smi; tests set a stub)
 #
 # Needs the venvs from scripts/cuda/make_stt_screen_venvs.sh, plus stark-cuda312 for the control.
 
@@ -61,6 +62,7 @@ OUT="${OUT:-/mnt/e/data/stt_screen/$(date +%Y%m%d)}"
 CANDIDATES="${CANDIDATES:-w16-ct2 nemotron-3.5 cohere cohere-nano granite-2b granite-nar parakeet-v3 canary-v2}"
 SCORE="${SCORE:-0}"
 DRY="${DRY:-0}"
+NVIDIA_SMI="${NVIDIA_SMI:-nvidia-smi}"   # tests set a stub: a stalled driver blocks the real one
 if [ -n "${ONLY:-}" ]; then   # keep the list order of CANDIDATES; skip the rest; an unknown name is an error
     for want in $ONLY; do
         case " $CANDIDATES " in *" $want "*) ;; *) echo "ONLY names unknown candidate $want (known: $CANDIDATES)" >&2; exit 2 ;; esac
@@ -109,7 +111,7 @@ for cand in $CANDIDATES; do
         "$py" -m evals.run_stt_screen --candidate "$cand" --set "$set" --name "$name" \
             --out "$OUT/$cand" --device cuda --batch-size "$BATCH" --stride "$STRIDE" --latency-n "$LATENCY_N" "${extra[@]}" \
             || { echo "FAIL $cand on $name"; status=1; }
-        nvidia-smi --query-gpu=memory.used --format=csv,noheader   # must fall back before the next model
+        "$NVIDIA_SMI" --query-gpu=memory.used --format=csv,noheader   # must fall back before the next model
     done
 done
 

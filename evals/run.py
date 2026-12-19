@@ -193,7 +193,8 @@ def stt_summary_side(f):
     MT side does. It is `latency_b1.vram.delta_mib` (batch-1 footprint, as the CT2 control decodes)
     only when that block has `batch1_valid` true (pre-load baseline, >= 10 samples). Older summaries
     lack the flag: their batch-1 sampler started after the load (baseline 0 on 4 of 5 runs of
-    2026-12-18, Carbon review 14:58, finding 2), so they fall back to the whole-run `vram.delta_mib`.
+    2026-12-18, Carbon review 14:58, finding 2), so they fall back to the whole-run `vram.delta_mib`. A block with the flag false (too few samples)
+    gives no peak_mem_mb: the gate then reports the input as missing (verdict `incomplete`).
     latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
     candidates" (its own note), so it is only the fallback.
     """
@@ -204,7 +205,10 @@ def stt_summary_side(f):
     vram = d.get("vram") or {}
     lat = (b1.get("latency_ms") or {}).get("p95") or (d.get("quality_pass_batch_latency_ms") or {}).get("p95")
     b1_vram = b1.get("vram") or {}
-    mem = b1_vram.get("delta_mib") if b1_vram.get("batch1_valid") is True else vram.get("delta_mib")
+    if "batch1_valid" not in b1_vram:  # an old summary has no validity flag: the whole-run delta is all there is
+        mem = vram.get("delta_mib")
+    else:  # a flagged but invalid block gives no memory: never compare batch 8 with the control's batch 1
+        mem = b1_vram.get("delta_mib") if b1_vram["batch1_valid"] is True else None
     vals = {"latency_p95_ms": lat, "peak_mem_mb": mem}
     return {k: v for k, v in vals.items() if v is not None}
 

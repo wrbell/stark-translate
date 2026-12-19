@@ -73,7 +73,7 @@ class VramSampler:
         self._thread: threading.Thread | None = None
         self._proc: subprocess.Popen | None = None
         self._t0: float | None = None
-        self._marks: dict[int, float] = {}
+        self._marks: dict[int, tuple[int, float]] = {}  # mark id -> (sample index, time)
         self.last_result: dict | None = None
 
     def _add(self, m: int) -> None:
@@ -163,27 +163,32 @@ class VramSampler:
             "n_failed": n_failed,
             "elapsed_s": round(elapsed, 3),
             "interval_s": self._interval,
-            "expected_samples": int(elapsed / self._interval) if self._interval > 0 else 0,
+            # a real elapsed time expects at least one sample, so a stall (0 samples) cannot read as dense
+            "expected_samples": max(1, int(elapsed / self._interval)) if self._interval > 0 and elapsed > 0 else 0,
             "mode": self._mode,
         }
 
     def mark(self) -> int:
-        """Position in the running sample list. Pass two marks to ``window``."""
-        idx = len(self._samples)
-        self._marks[idx] = time.monotonic()
-        return idx
+        """Record the sample count and time now. Returns the mark id: pass two ids to ``window``."""
+        mark_id = len(self._marks) + 1
+        self._marks[mark_id] = (len(self._samples), time.monotonic())
+        return mark_id
 
     def window(self, start: int, end: int | None = None) -> dict:
         """Result dict (same keys as ``stop``) for the samples taken between two marks.
 
-        Reads the samples of this one sampler: no second one is needed for a sub-window. Health keys
-        are added when both ends have a known time (a ``mark()`` call, or the start for index 0).
-        The ``n_failed`` count is the whole run's, as failures have no position.
+        ``start`` and ``end`` are ids from ``mark()``; ``end=None`` means up to now. Each mark keeps
+        its own time, so two marks with no sample between them still give the real elapsed time.
+        Health keys are added when both ends have a time. The ``n_failed`` count is the whole run's,
+        as failures have no position.
         """
-        out = self._summary(self._samples[start:end])
-        t0 = self._marks.get(start, self._t0 if start == 0 else None)
-        t1 = time.monotonic() if end is None else self._marks.get(end)
-        if t0 is not None and t1 is not None and self._t0 is not None:
+        i0, t0 = self._marks[start]
+        if end is None:
+            i1, t1 = len(self._samples), time.monotonic()
+        else:
+            i1, t1 = self._marks[end]
+        out = self._summary(self._samples[i0:i1])
+        if self._t0 is not None:
             out.update(self._health(t1 - t0, self._n_failed))
         return out
 
