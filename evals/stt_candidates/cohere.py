@@ -62,6 +62,12 @@ class CohereTranscribe(SttCandidate):
             raise ValueError("cohere: opt warmup_buckets needs pad_bucket_s and compile=true")
         kw = {"attn_implementation": self.opts["attn"]} if self.opts.get("attn") else {}
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=dtype, **kw).to(self.device).eval()
+        if self.opts.get("lora"):
+            # PEFT adapter from training/train_cohere_lora.py; merged into the weights, so decoding is unchanged.
+            from peft import PeftModel
+
+            self.model = PeftModel.from_pretrained(self.model, str(self.opts["lora"])).merge_and_unload()
+            self.model.eval()
         self.warmup_s = self.warmup_n = None
         if self.opts.get("warmup_buckets"):
             self._warmup()
@@ -81,7 +87,7 @@ class CohereTranscribe(SttCandidate):
             "beam": getattr(gen, "num_beams", None) or 1,
             "max_new_tokens": int(self.opts.get("max_new_tokens", 448)),
         }
-        for key in ("attn", "static_cache", "compile", "compile_mode", "pad_bucket_s", "warmup_buckets"):
+        for key in ("attn", "static_cache", "compile", "compile_mode", "pad_bucket_s", "warmup_buckets", "lora"):
             if self.opts.get(key):
                 out[key] = self.opts[key]
         if self.opts.get("compile"):
