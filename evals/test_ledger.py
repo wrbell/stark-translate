@@ -5,7 +5,8 @@
 
 A set is a test set when any of these is true:
 - a row has `"split": "test"` (term items and any set that carries the field);
-- the file name is `test.jsonl`, `test_*.jsonl` or `*_test.jsonl` (MT and STT set rows carry no split field);
+- "test" is a whole token of the file name (`test.jsonl`, `test_*.jsonl`, `*_test.jsonl`, and the STT
+  screen's `<cand>__<name>_test.set.jsonl` copy); MT and STT set rows carry no split field;
 - the parent folder name is `test` (for example `stt_en/test/`).
 
 The sealed 20 % of `test` for milestone audits is not enforced here.
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -24,8 +26,10 @@ LEDGER = Path(__file__).parent / "registry" / "test_ledger.jsonl"
 
 
 def _name_is_test(path: Path) -> bool:
-    stem, parent = path.stem, path.parent.name
-    return stem == "test" or stem.startswith("test_") or stem.endswith("_test") or parent == "test"
+    # "test" as a whole token of the file name (split on "_", "-", "." and "__"), so the STT screen's copy
+    # <cand>__<folder>_<file>.set.jsonl of a test set is caught too; "contest" or "latest" are not.
+    tokens = re.split(r"[_.\-]+", path.name.removesuffix(".jsonl"))
+    return "test" in tokens or path.parent.name == "test"
 
 
 def _row_is_test(row) -> bool:

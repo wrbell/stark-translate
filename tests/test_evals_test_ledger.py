@@ -55,6 +55,12 @@ def test_is_test_set_signals(tmp_path):
     assert test_ledger.is_test_set(tmp_path / "stt_en" / "test" / "audit.jsonl")
     assert not test_ledger.is_test_set(tmp_path / "mt" / "dev.jsonl")
     assert not test_ledger.is_test_set(tmp_path / "d" / "contest.jsonl")
+    # the STT screen copies the set into its run dir as <cand>__<name>.set.jsonl (name = folder_file stem)
+    assert test_ledger.is_test_set(tmp_path / "w16-ct2" / "w16-ct2__stt_es_fleurs_test.set.jsonl")
+    assert test_ledger.is_test_set(tmp_path / "w16-ct2" / "w16-ct2__test_fresh_test.set.jsonl")
+    assert not test_ledger.is_test_set(tmp_path / "w16-ct2" / "w16-ct2__stt_es_fleurs_dev.set.jsonl")
+    assert not test_ledger.is_test_set(tmp_path / "w16-ct2" / "w16-ct2__dev_fresh_dev.set.jsonl")
+    assert not test_ledger.is_test_set(tmp_path / "r" / "latest_contest.jsonl")
     assert test_ledger.is_test_set([{"id": "a", "split": "dev"}, {"id": "b", "split": "test"}])
     assert not test_ledger.is_test_set([{"id": "a", "split": "dev"}, {"id": "b"}])
     assert test_ledger.is_test_set(_write(tmp_path / "x" / "mixed.jsonl", [{"split": "test"}]))  # the row signal
