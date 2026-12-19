@@ -33,6 +33,10 @@ STT_DATA = Path("/mnt/d/Data/stt-data")
 DEFAULT_DATASET = STT_DATA / "whisper_dataset_w17_mixed"
 SAMPLE_RATE = 16000
 LOCK_ENTRY = "cohere-transcribe-2.0"
+# transformers 5.27 turns hub kernels on by default when the `kernels` package is installed, and model.train()
+# then downloads unpinned kernels from the hub. Keep the torch code path: pinned and reproducible.
+MODEL_LOAD_KWARGS = {"use_kernels": False}
+HUB_KERNELS_ENV = ("USE_HUB_KERNELS", "NO")
 # Rows without a sermon id are kept only when their `source` is one of these.
 NONSERMON_SOURCES = ("bible", "hymn", "synthetic")
 # Decoder-side linear layers: self-attention, cross-attention and the SwiGLU MLP of every decoder layer.
@@ -219,6 +223,7 @@ def _log(fh, **kw):
 
 
 def train(args, train_rows, val_rows) -> None:
+    os.environ.setdefault(*HUB_KERNELS_ENV)
     import torch
     from peft import LoraConfig, get_peft_model
     from torch.utils.data import DataLoader
@@ -229,7 +234,7 @@ def train(args, train_rows, val_rows) -> None:
     torch.manual_seed(args.seed)
     path = resolve_snapshot(LOCK_ENTRY, True)
     processor = AutoProcessor.from_pretrained(path)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=torch.bfloat16).to("cuda")
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=torch.bfloat16, **MODEL_LOAD_KWARGS).to("cuda")
     model.config.use_cache = False
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     targets = DECODER_TARGETS + (("|" + ENCODER_TARGETS) if args.include_encoder else "")

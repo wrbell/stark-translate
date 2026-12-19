@@ -126,3 +126,10 @@ def test_cohere_without_lora_does_not_touch_peft(monkeypatch):
 
 def test_json_roundtrip_of_counts():
     assert json.loads(json.dumps(tcl.empty_counts()))["train"] == 0
+
+
+def test_training_load_disables_hub_kernels():
+    # transformers 5.27 turns hub kernels on by default when `kernels` is installed; model.train() then
+    # downloads unpinned kernels (job 118 failed on the hub rate limit). The recipe must turn them off.
+    assert tcl.MODEL_LOAD_KWARGS["use_kernels"] is False
+    assert tcl.HUB_KERNELS_ENV == ("USE_HUB_KERNELS", "NO")
