@@ -161,9 +161,12 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
         "detail": won,
     }
     claims.append(pair_claim)
-    if len(pair) == 2:  # one claim: its p is the larger Holm p of the pair (two-sided, so conservative)
+    if len(pair) == 2 and all(results[m]["overall"]["delta"] > 0 for m in pair):
+        # one claim: its p is the larger Holm p of the pair (two-sided, so conservative)
         padj = stats.holm([results[m]["overall"]["p_value"] for m in pair])
         family.append((pair_claim, max(padj)))
+    elif len(pair) == 2:  # a loss on either metric is no evidence of a gain: p 1, so it takes no Holm rank
+        family.append((pair_claim, 1.0))
     else:
         family.append((pair_claim, None))
     if "wer" in results:
