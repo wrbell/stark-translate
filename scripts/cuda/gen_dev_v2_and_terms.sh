@@ -33,6 +33,8 @@
 #         ARMS="control_e4b_q4km_b9022 e4b_q4km_v120 e2b_q4km_v120" OUT=... scripts/cuda/gen_dev_v2_and_terms.sh
 #         SETS_EXTRA=scripture OUT=<run root> ARMS="<existing arms>" CONTROL=<control> scripture only, then score
 # Settings: STARK_EVAL_DATA, OUT (new dir; the script refuses an existing arm dir), SETS_EXTRA, EN_ES_DEV, TERMS, CONTROL,
+#   SRC_FIELD (default src: the row field the generator translates for the sermon_en_es set only, passed as
+#   --src-field <file>=<field>; terms and extra sets keep src; use src_asr on a cascade set; scoring keeps gold src),
 #   METRICS, SCORE=0 (generate only), LIMIT (quick test, do not score), PORT, LLAMA_B9022, LLAMA_V120, EVAL_PY, GEN_PY.
 
 set -uo pipefail
@@ -49,6 +51,7 @@ CONTROL="${CONTROL:-control_e4b_q4km_b9022}"
 ARMS="${ARMS:-control_e4b_q4km_b9022 riva4b_q4km_us riva4b_q8_0_es e4b_sft_v3 e2b_sft_v3}"
 METRICS="${METRICS:-chrf comet22 xcomet-xl metricx-xl-ref metricx-xl-qe cometkiwi}"
 PORT="${PORT:-8094}"
+SRC_FIELD="${SRC_FIELD:-src}"
 DRY="${DRY:-0}"; SCORE="${SCORE:-1}"; SETS_EXTRA="${SETS_EXTRA:-}"
 LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
 LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
@@ -104,7 +107,9 @@ arm_sets() {
     for x in $SETS_EXTRA; do specs+=("$x:$(extra_file "$x")"); done
     for spec in "${specs[@]}"; do
         name=${spec%%:*}; f=${spec#*:}
-        [ -e "$d/$name.jsonl" ] || { SETS+=(--set "$f" --out "$d/$name.jsonl"); PENDING+=("$name"); }
+        [ -e "$d/$name.jsonl" ] && continue
+        SETS+=(--set "$f" --out "$d/$name.jsonl"); PENDING+=("$name")
+        if [ "$name" = sermon_en_es ] && [ "$SRC_FIELD" != src ]; then SETS+=(--src-field "$f=$SRC_FIELD"); fi
     done
 }
 

@@ -157,3 +157,12 @@ def test_gen_script_qat_paths_use_the_locked_revisions():
     text = GEN.read_text()
     for key in ("gemma-4-e4b-it-qat-q4_0-gguf", "gemma-4-e2b-it-qat-q4_0-gguf"):
         assert f"snapshots/{LOCK[key]['revision']}/" in text
+
+
+def test_gen_src_field_reaches_only_the_sermon_set(tmp_path):
+    arms = {"ARMS": "e2b_sft_v3 riva4b_q4km_us", "SCORE": "0", "SETS_EXTRA": "scripture"}
+    assert "--src-field" not in gen(tmp_path, **arms).stdout
+    r = gen(tmp_path, SRC_FIELD="src_asr", **arms)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("--src-field") == 2  # one per arm, none for terms or scripture
+    assert r.stdout.count("mt_sermon_en_es/dev_v2.jsonl=src_asr") == 2

@@ -121,3 +121,42 @@ def test_merge_meta_keeps_the_first_run_and_gives_each_set_its_peak():
     both = gen_mt.merge_meta(first, {"model": "m", "vram_peak_gb": 3.0, "sets": {"scripture": {"n": 1}}})
     assert both["vram_peak_gb"] == 5.1  # a later set does not replace the earlier run's top-level numbers
     assert both["sets"]["sermon_en_es"]["vram_peak_gb"] == 5.1 and both["sets"]["scripture"]["vram_peak_gb"] == 3.0
+
+
+def _mixed_terms(tmp_path):
+    p = tmp_path / "terms_v1.1.jsonl"
+    rows = [
+        {"id": "a", "src": "x", "src_asr": "y", "lang_pair": "en-es", "split": "dev"},
+        {"id": "b", "src": "x", "src_asr": "y", "lang_pair": "en-es", "split": "test"},
+    ]
+    p.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    return p
+
+
+@pytest.mark.parametrize("mod", ["evals.gen_mt", "evals.mt_candidates.riva_translate"])
+def test_generators_accept_a_mixed_split_file_and_refuse_a_test_name(tmp_path, mod, monkeypatch):
+    import importlib
+
+    m = importlib.import_module(mod)
+    monkeypatch.setattr(m, "start_server", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("reached")))
+    monkeypatch.setattr(m, "server_build", lambda b: "b")
+    monkeypatch.setattr(m, "sha256_file", lambda *a, **k: "0")
+    mixed = _mixed_terms(tmp_path)
+    args = ["--serve", "--server-bin", "b", "--model", "m", "--out", str(tmp_path / "o.jsonl")]
+    with pytest.raises(RuntimeError, match="reached"):  # past the guard
+        m.main(["--set", str(mixed), *args])
+    named = tmp_path / "x_test.jsonl"
+    named.write_text("{}\n")
+    with pytest.raises(SystemExit, match="refused"):
+        m.main(["--set", str(named), *args])
+
+
+def test_read_items_src_field_and_missing_field(tmp_path):
+    from evals.gen_mt import read_items, src_field_for
+
+    p = _mixed_terms(tmp_path)
+    assert read_items(p, src_field="src_asr")[0]["src"] == "y"
+    with pytest.raises(ValueError, match="'nope'"):
+        read_items(p, src_field="nope")
+    assert src_field_for(["src_asr"], "a") == "src_asr"
+    assert src_field_for([f"{p}=src_asr"], p) == "src_asr" and src_field_for([f"{p}=src_asr"], "other") == "src"
