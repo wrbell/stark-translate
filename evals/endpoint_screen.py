@@ -7,9 +7,11 @@ An arm is ``name=<models.lock key or .onnx path>:<threshold>``. Each arm runs th
 (``tools.vad_runtime.NumpyOnnxVAD``, 512-sample frames at 16 kHz) over every dev-split sermon, then the live
 end rule of ``dry_run_ab.py``: an utterance ends on the frame where ``int(0.5 * 16000 / 512)`` = 15 silent
 frames in a row have been seen, if the buffer holds at least 0.7 s. A shorter buffer is dropped with no event.
-The 8 s force cut is not modelled. Ground truth is the Deepgram word times. A reference pause is a gap of at
+The VAD runs in the same frame loop and its state is reset where the live loop resets it (see ``LIVE_FIDELITY``);
+the 8 s force cut (smart and hard) is modelled, the music hold is not. Ground truth is the Deepgram word times. A reference pause is a gap of at
 least ``--min-silence`` between two words. Delay = first end event inside the gap minus the end of the earlier
-word. Missed = no event before the next word starts. Spurious = an event inside a word or inside a shorter gap.
+word. A delay below the silence window minus one frame is an early end (the VAD heard silence before the
+reference word end): counted in ``early_end``, kept out of ``delay`` and kept in ``delay_all``. Missed = no event before the next word starts. Spurious = an event inside a word or inside a shorter gap.
 Extra = another event in a long gap, or one outside the first-to-last word span (counted apart, not spurious).
 Dev sermons only: the test split is refused. The report and the JSONL are never overwritten.
 """
@@ -30,31 +32,76 @@ SR = 16000
 MIN_SILENCE_S = 0.5  # settings.vad.silence_trigger default
 MIN_BUFFER_S = 0.7  # dry_run_ab.py: shortest buffer that may end an utterance
 REGISTRY = Path(__file__).parent / "registry" / "sermon_splits.json"
-METRICS = ("delay_mean", "missed_rate", "spurious_per_min")
+MAX_UTTERANCE_S = 8.0  # settings.vad.max_utterance default; live force cut
+MIN_CUT_SAMPLES = 8000  # _compute_force_cut: smart cut needs a boundary beyond 0.5 s
+EARLY_TOL_S = FRAME / SR  # one frame of slack on the silence window
+METRICS = ("delay_mean", "missed_rate", "spurious_per_min", "extra_per_min", "early_end_rate")
+LIVE_FIDELITY = {
+    "modelled_reset_sites": ["start", "silence_end", "short_silence_discard", "hard_force_cut"],
+    "omitted_reset_sites": ["music_hold_resume", "operator_pause", "capture_error", "early_clause_cut"],
+    "omitted_reason": "music hold needs the music classifier; the others are not part of a replayed sermon",
+}
 
 
-def end_events(probs, threshold: float, silence_s: float = MIN_SILENCE_S) -> list[float]:
-    """End-event times (s) for a per-frame speech probability stream, with the live rule of dry_run_ab.py."""
+def end_events(vad, audio, threshold: float, silence_s: float = MIN_SILENCE_S) -> tuple[list[float], dict]:
+    """Run the VAD and the live end rule of dry_run_ab.py in one frame loop.
+
+    Returns (end-event times in s, counts). The VAD state is reset where the live loop resets it: at the start,
+    after a silence end, after a short-silence discard (buffer < 0.7 s) and after a hard force cut. A smart force
+    cut (split at the last silence boundary) keeps the VAD state, like live. Force-cut events are returned too.
+    """
     max_silence = int(silence_s * SR / FRAME)
-    buffered = silence = 0
+    n = {"resets": 0, "force_cuts": 0, "short_discards": 0}
+
+    def reset():
+        vad.reset_states()
+        n["resets"] += 1
+
+    reset()
+    buffered = silence = boundary = 0
     out = []
-    for k, p in enumerate(probs):
-        if p > threshold:
+    for i in range(0, len(audio) - FRAME + 1, FRAME):
+        k = i // FRAME
+        if float(vad(audio[i : i + FRAME], SR).item()) > threshold:
             buffered += 1
             silence = 0
+        else:
+            if buffered and silence == 0:
+                boundary = buffered
+            silence += 1
+            if buffered and silence < max_silence:
+                buffered += 1
+        if not buffered:
             continue
-        silence += 1
-        if buffered and silence < max_silence:
-            buffered += 1
-        elif buffered and silence >= max_silence:
-            if buffered * FRAME / SR >= MIN_BUFFER_S:
-                out.append((k + 1) * FRAME / SR)
-            buffered = 0
-    return out
+        dur = buffered * FRAME / SR
+        if dur < MIN_BUFFER_S and silence >= max_silence:
+            buffered = silence = boundary = 0
+            n["short_discards"] += 1
+            reset()
+        elif silence >= max_silence:
+            out.append((k + 1) * FRAME / SR)
+            buffered = silence = boundary = 0
+            reset()
+        elif dur >= MAX_UTTERANCE_S:
+            out.append((k + 1) * FRAME / SR)
+            n["force_cuts"] += 1
+            if boundary * FRAME > MIN_CUT_SAMPLES:  # smart cut: keep the tail after the last silence boundary
+                buffered -= boundary
+            else:  # hard cut
+                buffered = silence = 0
+                reset()
+            boundary = 0
+    return out, n
 
 
-def score(words: list[tuple[float, float]], events: list[float], min_silence: float = MIN_SILENCE_S) -> dict:
+def score(
+    words: list[tuple[float, float]],
+    events: list[float],
+    min_silence: float = MIN_SILENCE_S,
+    silence_s: float = MIN_SILENCE_S,
+) -> dict:
     """Delay, missed, spurious and extra counts of one sermon. ``words`` are (start, end), sorted."""
+    window = int(silence_s * SR / FRAME) * FRAME / SR
     pauses = [
         (words[i][1], words[i + 1][0]) for i in range(len(words) - 1) if words[i + 1][0] - words[i][1] >= min_silence
     ]
@@ -76,7 +123,9 @@ def score(words: list[tuple[float, float]], events: list[float], min_silence: fl
         else:
             spurious += 1
     return {
-        "delays": delays,
+        "delays": [d for d in delays if d >= window - EARLY_TOL_S],
+        "delays_all": delays,
+        "early_end": sum(d < window - EARLY_TOL_S for d in delays),
         "pauses": len(pauses),
         "missed": missed,
         "spurious": spurious,
@@ -87,6 +136,8 @@ def score(words: list[tuple[float, float]], events: list[float], min_silence: fl
 
 def aggregate(rows: list[dict]) -> dict:
     delays = [d for r in rows for d in r["delays"]]
+    delays_all = [d for r in rows for d in r["delays_all"]]
+    hits = len(delays_all)
     pauses, minutes = sum(r["pauses"] for r in rows), sum(r["minutes"] for r in rows)
     return {
         "sermons": len(rows),
@@ -96,6 +147,11 @@ def aggregate(rows: list[dict]) -> dict:
         "spurious": sum(r["spurious"] for r in rows),
         "extra": sum(r["extra"] for r in rows),
         "spurious_per_min": sum(r["spurious"] for r in rows) / minutes if minutes else 0.0,
+        "extra_per_min": sum(r["extra"] for r in rows) / minutes if minutes else 0.0,
+        "early_end": sum(r["early_end"] for r in rows),
+        "early_end_rate": sum(r["early_end"] for r in rows) / hits if hits else 0.0,
+        "delay_all_p50": float(np.percentile(delays_all, 50)) if delays_all else None,
+        "delay_all_p95": float(np.percentile(delays_all, 95)) if delays_all else None,
         "delay_p50": float(np.percentile(delays, 50)) if delays else None,
         "delay_p95": float(np.percentile(delays, 95)) if delays else None,
     }
@@ -106,6 +162,8 @@ def per_sermon_values(row: dict) -> dict:
         "delay_mean": float(np.mean(row["delays"])) if row["delays"] else None,
         "missed_rate": row["missed"] / row["pauses"] if row["pauses"] else None,
         "spurious_per_min": row["spurious"] / row["minutes"] if row["minutes"] else None,
+        "extra_per_min": row["extra"] / row["minutes"] if row["minutes"] else None,
+        "early_end_rate": row["early_end"] / len(row["delays_all"]) if row["delays_all"] else None,
     }
 
 
@@ -186,11 +244,6 @@ def read_audio_16k(path: str) -> np.ndarray:
     return data
 
 
-def frame_probs(vad, audio: np.ndarray) -> list[float]:
-    vad.reset_states()
-    return [float(vad(audio[i : i + FRAME], SR).item()) for i in range(0, len(audio) - FRAME + 1, FRAME)]
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--arm", action="append", required=True, help="name=<lock key or .onnx path>:<threshold>")
@@ -217,13 +270,16 @@ def main(argv=None) -> int:
             words, audio_path = load_sermon(vid)
             audio = read_audio_16k(audio_path)
             for n, _, thr in arms:
-                events = end_events(frame_probs(vads[n], audio), thr, a.min_silence)
-                r = score(words, events, a.min_silence)
+                events, counts = end_events(vads[n], audio, thr, a.min_silence)
+                r = score(words, events, a.min_silence, a.min_silence)
                 rows[n][vid] = r
-                fh.write(json.dumps({"arm": n, "sermon": vid, "threshold": thr, "events": len(events), **r}) + "\n")
+                fh.write(
+                    json.dumps({"arm": n, "sermon": vid, "threshold": thr, "events": len(events), **counts, **r}) + "\n"
+                )
             print(f"{vid}: done", file=sys.stderr)
     report = {
         "min_silence_s": a.min_silence,
+        "live_fidelity": LIVE_FIDELITY,
         "sermons": ids,
         "arms": {
             n: {"artifact": k, "sha256": meta[n][1], "threshold": t, **aggregate(list(rows[n].values()))}
