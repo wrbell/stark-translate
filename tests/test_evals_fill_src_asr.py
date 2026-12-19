@@ -37,11 +37,28 @@ def test_row_spans_and_missing():
     assert spans == {"v-0001": (0.0, 1.75), "v-0002": (1.75, 3.75)}
 
 
-def test_rewrite_row_keeps_fields():
+def test_rewrite_row_keeps_gold_src():
     row = {"id": "v-1", "src": "gold", "refs": ["r"], "src_asr": None}
     new = f.rewrite_row(row, "asr")
-    assert new == {"id": "v-1", "src": "asr", "src_gold": "gold", "refs": ["r"], "src_asr": None}
-    assert row["src"] == "gold"
+    assert new == {"id": "v-1", "src": "gold", "src_asr": "asr", "refs": ["r"]}
+    assert "src_gold" not in new
+    assert row["src_asr"] is None
+
+
+def test_row_max_gaps():
+    dg = {
+        "words": [
+            {"word": w, "start": s, "end": e} for w, s, e in [("a", 0, 1), ("b", 1.2, 2), ("c", 9, 10), ("d", 10, 11)]
+        ]
+    }
+    rows = [{"id": "v-1", "src": "a b"}, {"id": "v-2", "src": "b c d"}]
+    gaps = f.row_max_gaps(rows, dg)
+    assert gaps["v-1"] == pytest.approx(0.2)
+    assert gaps["v-2"] == pytest.approx(7.0)
+
+
+def test_max_gap_constant_is_fixed():
+    assert f.MAX_GAP_S == 3.0
 
 
 def test_refuses_test_set(tmp_path):
