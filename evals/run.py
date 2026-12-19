@@ -42,6 +42,7 @@ from evals import (
     metrics_stt,
     schema,
     stats,
+    test_ledger,
     tiers,
 )
 from evals.gate import TERM_MARGIN
@@ -526,6 +527,7 @@ def main(argv=None):
     ap.add_argument("--hw-tier", choices=sorted(tiers.TIER_BUDGETS), default=tiers.DEFAULT_HW_TIER,
                     help="hardware tier whose VRAM budget gates the arm (meta.json beside each --system/--control file)")  # fmt: skip
     a = ap.parse_args(argv)
+    test_ledger.enforce([a.data], release=a.tier == "release", tier=a.tier, system=a.system)
     cfg = dict(TIERS[a.tier])
     split = DEFAULT_SPLIT if a.judge_split is None else [f for f in a.judge_split.split(",") if f and f != "none"]
     if a.tier_config:

@@ -71,6 +71,8 @@ When it is false, the gate gets no `peak_mem_mb` for that side (verdict `incompl
 Schema 4 adds the sampling health keys `n_failed`, `elapsed_s`, `interval_s`, `expected_samples` and `mode`
 (`lms`, or `poll` if the child cannot start). Schema 3 polled `nvidia-smi` from a Python thread and lost samples under load.
 
+Test sets are guarded (Eval v2 DESIGN rule 4). `python -m evals.run` refuses a test set unless `--tier release`. A test set has `split: test` in a row, a file name `test.jsonl`, `test_*.jsonl` or `*_test.jsonl`, or a folder `test`. `python -m evals.rebaseline score|judge|regate` needs `--release` for the same sets. A permitted run adds one line to `evals/registry/test_ledger.jsonl` (time, set path and sha256, system, git sha, command) before scoring. The generation scripts do not check this.
+
 Set `SCORE=1` to score each run against the control with `python -m evals.run --task stt`. The scoring step needs `whisper-normalizer`: it uses `/mnt/e/venvs/stark-eval` by default.
 
 To gate with the batch-1 numbers of a newer run, give `python -m evals.run --task stt` the summaries:
