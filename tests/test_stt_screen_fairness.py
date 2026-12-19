@@ -73,25 +73,35 @@ def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, mo
     order = []
 
     class Vram:
-        def __init__(self, name, peak):
-            self.name, self.peak, self.result, self._baseline = name, peak, {}, 0
+        def __init__(self, **kw):
+            made.append(self)
+            self.result, self._baseline = {}, 0
 
         def __enter__(self):
             return self
 
         def __exit__(self, *exc):
-            order.append(self.name)
-            self.result = {"max_mib": self.peak}
+            order.append("exit")
+            self.result = {"max_mib": 9000}
 
-    made = iter([Vram("outer", 9000), Vram("inner", 5000)])
-    monkeypatch.setattr(run_stt_screen, "VramPeak", lambda **kw: next(made))
+        def mark(self):
+            order.append("mark")
+            return len(order)
+
+        def window(self, start, end):
+            order.append("window")
+            return {"max_mib": 5000, "n_samples": 12, "baseline_mib": 0, "delta_mib": 5000}
+
+    made = []
+    monkeypatch.setattr(run_stt_screen, "VramPeak", Vram)
     monkeypatch.setattr(run_stt_screen, "release_cached_cuda", lambda: order.append("release"))
     out = tmp_path / "o"
     argv = ["--candidate", "f", "--set", str(data), "--out", str(out), "--device", "cpu", "--latency-n", "3"]
     assert run_stt_screen.main(argv) == 0
     s = json.loads((out / "f__s.summary.json").read_text())
+    assert len(made) == 1  # one sampler thread for the whole run
     assert s["vram"]["max_mib"] == 9000 and s["latency_b1"]["vram"]["max_mib"] == 5000
-    assert order == ["release", "inner", "outer"]  # the batch-8 cache is released before the batch-1 peak
+    assert order == ["release", "mark", "mark", "window", "exit"]  # window is read from the one sampler
 
 
 def test_release_cached_cuda_empties_only_a_loaded_torch(monkeypatch):
@@ -116,6 +126,12 @@ class _FakeSampler:
         pass
 
     def stop(self):
+        return {"max_mib": self._peak, "n_samples": self._n}
+
+    def mark(self):
+        return 0
+
+    def window(self, start, end=None):
         return {"max_mib": self._peak, "n_samples": self._n}
 
 
@@ -154,7 +170,7 @@ def test_main_batch1_vram_uses_the_preload_baseline_and_is_valid(tmp_path, wavs,
     assert b1["baseline_mib"] == 216 and b1["delta_mib"] == 7000 - 216
     assert b1["n_samples"] == 12 and b1["batch1_valid"] is True
     assert b1["reserved_before_mib"] == 4096
-    assert s["vram_schema"] == 2
+    assert s["vram_schema"] == 3
 
 
 def test_batch1_invalid_when_too_few_samples_or_no_preload_baseline():
@@ -176,3 +192,23 @@ def test_release_cached_cuda_returns_reserved_mib(monkeypatch):
     assert run_stt_screen.release_cached_cuda() == 5
     monkeypatch.delitem(sys.modules, "torch")
     assert run_stt_screen.release_cached_cuda() is None
+
+
+def test_vrampeak_window_uses_samples_between_two_marks_and_the_run_baseline():
+    class S(_FakeSampler):
+        def __init__(self, interval_s=1.0):
+            super().__init__(interval_s)
+            self.marks = iter([5, 9])
+
+        def mark(self):
+            return next(self.marks)
+
+        def window(self, start, end=None):
+            assert (start, end) == (5, 9)
+            return {"max_mib": 4200, "n_samples": 4}
+
+    with run_stt_screen.VramPeak(interval_s=0.2, sampler_cls=S, used_fn=lambda: 300) as v:
+        m0, m1 = v.mark(), v.mark()
+        w = v.window(m0, m1)
+    assert w == {"available": True, "max_mib": 4200, "n_samples": 4, "baseline_mib": 300, "delta_mib": 3900}
+    assert run_stt_screen.batch1_vram_valid(w, 300) is False  # 4 samples: too few

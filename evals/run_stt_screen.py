@@ -99,8 +99,8 @@ class VramPeak:
     `baseline_mib` is the use before the model loads; `delta_mib` is peak minus baseline. Any other
     process on the GPU adds to both, so run the screens with no other GPU job.
 
-    `baseline_mib` (optional) fixes the baseline instead of reading it on enter: the batch-1 pass
-    passes the whole run's pre-load baseline, because its own enter happens after the model load.
+    `baseline_mib` (optional) fixes the baseline instead of reading it on enter.
+    `mark()` and `window(start, end)` give the peak of a sub-window from the same samples.
     """
 
     def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None, baseline_mib: int | None = None):
@@ -127,6 +127,20 @@ class VramPeak:
             self._s.start()
         return self
 
+    def mark(self) -> int:
+        """Position in the sampler's samples now; 0 when no sampler is available."""
+        return self._s.mark() if self._s else 0
+
+    def window(self, start: int, end: int | None = None) -> dict:
+        """Peak of the samples between two marks, with this run's baseline (one sampler thread)."""
+        r = self._s.window(start, end) if self._s else {}
+        return {
+            "available": r.get("n_samples", 0) > 0,
+            **r,
+            "baseline_mib": self._baseline,
+            "delta_mib": max(0, r.get("max_mib", 0) - self._baseline),
+        }
+
     def __exit__(self, *exc):
         if self._s:
             r = self._s.stop()
@@ -142,7 +156,9 @@ class VramPeak:
 
 B1_MIN_SAMPLES = 10
 VRAM_INTERVAL_S = 0.2  # one sampler interval for the whole run and the batch-1 pass
-VRAM_SCHEMA = 2  # 2: latency_b1.vram uses the whole run's pre-load baseline and has batch1_valid
+# 2: latency_b1.vram uses the whole run's pre-load baseline and has batch1_valid
+# 3: latency_b1.vram comes from the whole-run sampler's samples inside the batch-1 window (one sampler thread)
+VRAM_SCHEMA = 3
 
 
 def batch1_vram_valid(result: dict, preload_baseline: int) -> bool:
@@ -344,13 +360,14 @@ def main(argv=None) -> int:
         lat_b1 = None
         if args.latency_n > 0:  # a separate peak: the batch-1 footprint, not the batch-8 quality pass
             reserved_before = release_cached_cuda()
-            # same pre-load baseline and sampler interval as the whole run; own samples for this pass only
-            with VramPeak(interval_s=VRAM_INTERVAL_S, baseline_mib=vram._baseline) as vram_b1:
-                lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
+            # one sampler thread: the batch-1 footprint is the whole-run samples taken inside this pass
+            m0 = vram.mark()
+            lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
+            b1_vram = vram.window(m0, vram.mark())
             lat_b1["vram"] = {
-                **vram_b1.result,
+                **b1_vram,
                 "reserved_before_mib": reserved_before,
-                "batch1_valid": batch1_vram_valid(vram_b1.result, vram._baseline),
+                "batch1_valid": batch1_vram_valid(b1_vram, vram._baseline),
             }
         stream_results = {}
         for ms in args.stream_ms:
