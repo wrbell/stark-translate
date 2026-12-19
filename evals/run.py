@@ -196,6 +196,9 @@ def stt_summary_side(f):
     lack the flag: their batch-1 sampler started after the load (baseline 0 on 4 of 5 runs of
     2026-12-18, Carbon review 14:58, finding 2), so they fall back to the whole-run `vram.delta_mib`. A block with the flag false (too few samples)
     gives no peak_mem_mb: the gate then reports the input as missing (verdict `incomplete`).
+    A schema-5 summary also has `vram.load` (the load window, same baseline); when the batch-1 block is
+    valid, peak_mem_mb is the larger of the load delta and the batch-1 delta. Without `vram.load` it is
+    the batch-1 delta alone.
     latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
     candidates" (its own note), so it is only the fallback.
     """
@@ -210,6 +213,9 @@ def stt_summary_side(f):
         mem = vram.get("delta_mib")
     else:  # a flagged but invalid block gives no memory: never compare batch 8 with the control's batch 1
         mem = b1_vram.get("delta_mib") if b1_vram["batch1_valid"] is True else None
+        load = vram.get("load") or {}  # schema 5: the load window can need more than batch 1 does
+        if mem is not None and load.get("delta_mib") is not None:
+            mem = max(mem, load["delta_mib"])
     vals = {"latency_p95_ms": lat, "peak_mem_mb": mem}
     return {k: v for k, v in vals.items() if v is not None}
 

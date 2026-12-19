@@ -101,7 +101,27 @@ def test_batch1_vram_is_measured_around_the_latency_pass_only(tmp_path, wavs, mo
     s = json.loads((out / "f__s.summary.json").read_text())
     assert len(made) == 1  # one sampler thread for the whole run
     assert s["vram"]["max_mib"] == 9000 and s["latency_b1"]["vram"]["max_mib"] == 5000
-    assert order == ["release", "mark", "mark", "window", "exit"]  # window is read from the one sampler
+    # load window (mark, mark, window) first, then the release, then the batch-1 window
+    assert order == ["mark", "mark", "window", "release", "mark", "mark", "window", "exit"]
+    load = s["vram"]["load"]
+    assert load["max_mib"] == 5000 and load["delta_mib"] == 5000 and load["n_samples"] == 12
+    assert s["vram_schema"] == 5
+
+
+def test_stt_summary_side_peak_is_the_larger_of_load_and_batch1_delta(tmp_path):
+    from evals.run import stt_summary_side
+
+    def side(b1, load):
+        f = tmp_path / "s.json"
+        vram = {"load": load} if load else {}
+        f.write_text(json.dumps({"vram": vram, "latency_b1": {"latency_ms": {"p95": 1.0}, "vram": b1}}))
+        return stt_summary_side(f)
+
+    ok = {"delta_mib": 3000, "batch1_valid": True}
+    assert side(ok, {"delta_mib": 5000})["peak_mem_mb"] == 5000  # the load needs more
+    assert side(ok, {"delta_mib": 2000})["peak_mem_mb"] == 3000  # batch 1 needs more
+    assert side(ok, None)["peak_mem_mb"] == 3000  # schema 4: unchanged
+    assert "peak_mem_mb" not in side({"delta_mib": 3000, "batch1_valid": False}, {"delta_mib": 5000})
 
 
 def test_release_cached_cuda_empties_only_a_loaded_torch(monkeypatch):
@@ -170,7 +190,7 @@ def test_main_batch1_vram_uses_the_preload_baseline_and_is_valid(tmp_path, wavs,
     assert b1["baseline_mib"] == 216 and b1["delta_mib"] == 7000 - 216
     assert b1["n_samples"] == 12 and b1["batch1_valid"] is True
     assert b1["reserved_before_mib"] == 4096
-    assert s["vram_schema"] == 4
+    assert s["vram_schema"] == 5
 
 
 def test_batch1_invalid_when_too_few_samples_or_no_preload_baseline():

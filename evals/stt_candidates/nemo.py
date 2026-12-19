@@ -76,9 +76,14 @@ class _NemoBase(SttCandidate):
         files = sorted(root.glob("*.nemo"))
         if not files:
             raise FileNotFoundError(f"{self.name}: no .nemo file in {root}")
-        self.model = nemo_asr.models.ASRModel.restore_from(str(files[0]), map_location=self.device)
+        # option `cpu_restore` (default true): read the weights on the CPU, then move them to the GPU, as a
+        # live engine does. false: restore straight onto the device (a larger load-time VRAM peak).
+        on_cuda = self.device.startswith("cuda")
+        cpu_restore = bool(self.opts.get("cpu_restore", True)) and on_cuda
+        map_location = "cpu" if cpu_restore else self.device
+        self.model = nemo_asr.models.ASRModel.restore_from(str(files[0]), map_location=map_location)
         self.model.eval()
-        if self.device.startswith("cuda"):
+        if on_cuda:
             self.model.to(self.device)
         self._after_restore()
 
@@ -121,6 +126,7 @@ class _NemoBase(SttCandidate):
 
     def describe(self) -> dict:
         d = super().describe()
+        d["cpu_restore"] = bool(self.opts.get("cpu_restore", True))
         d["cpu_preprocessor"] = bool(self.opts.get("cpu_preprocessor", True))
         d["subsampling_chunking"] = self.opts.get("subsampling_chunking", 1)
         d["nemo_batch_size"] = self.opts.get("nemo_batch_size")

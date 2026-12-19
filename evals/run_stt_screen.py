@@ -163,7 +163,9 @@ VRAM_INTERVAL_S = 0.2  # one sampler interval for the whole run and the batch-1 
 # 3: latency_b1.vram comes from the whole-run sampler's samples inside the batch-1 window (one sampler thread)
 # 4: latency_b1.vram adds sampling health (n_failed, elapsed_s, interval_s, expected_samples, mode);
 #    batch1_valid also needs n_samples >= half of expected_samples; one nvidia-smi -lms child
-VRAM_SCHEMA = 4
+# 5: vram.load is the load window (marks around candidate.load, before any cache release): max_mib,
+#    delta_mib against the same pre-load baseline, n_samples. The gate input is max(load, batch-1) delta.
+VRAM_SCHEMA = 5
 
 
 def batch1_vram_valid(result: dict, preload_baseline: int) -> bool:
@@ -367,7 +369,9 @@ def main(argv=None) -> int:
 
     cand = get_candidate(args.candidate)
     with VramPeak(interval_s=VRAM_INTERVAL_S) as vram:
+        load_m0 = vram.mark()
         cand.load(args.device, batch_size=args.batch_size, **parse_opts(args.opt))
+        load_vram = vram.window(load_m0, vram.mark())  # before any cache release: the load peak is the point
         recs, totals = run_offline(cand, rows, args.batch_size) if not args.no_offline else ([], {"compute_s": 0.0})
         lat_b1 = None
         if args.latency_n > 0:  # a separate peak: the batch-1 footprint, not the batch-8 quality pass
@@ -393,6 +397,7 @@ def main(argv=None) -> int:
     for ms, (finals, events) in stream_results.items():
         write_jsonl(out / f"{tag}@{ms}ms.jsonl", finals)
         write_jsonl(out / f"{tag}@{ms}ms.events.jsonl", events)
+    vram.result["load"] = load_vram
     extra: dict = {
         "vram_schema": VRAM_SCHEMA,
         "stream_ms": list(stream_results),

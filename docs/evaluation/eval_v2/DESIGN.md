@@ -326,3 +326,27 @@ That p feeds `p_holm`, `improvement` and `gate.term_claim_p`. It is now the two-
 clustered by `doc` (2000 resamples, seed 0). A class with one cluster has p 1. McNemar stays in each row as
 `mcnemar_p`, for the report only. Earlier MT term claims used the unclustered McNemar p. They are not
 comparable with claims from this date. Guardrails, margins and ALPHA do not change.
+
+## Addendum 2026-12-19: STT memory input
+
+This addendum states the rule for the STT gate input `peak_mem_mb` as merged.
+It adds to the text above. It changes no earlier text.
+
+- #307: the batch-1 pass uses the pre-load baseline. The summary records
+  `batch1_valid` and `reserved_before_mib`. The gate reads the batch-1 delta
+  only when `batch1_valid` is true.
+- #310 and #311: one sampler thread gives the batch-1 window (marks and
+  windows). `--system-summary` and `--control-summary` name the summaries that
+  the gate reads for each side.
+- #316: one `nvidia-smi -lms` child sets the sample cadence. `batch1_valid`
+  needs n >= max(10, 0.5 x expected samples). `VRAM_SCHEMA` is 4.
+- #322: each mark has its own id. A batch-1 block with `batch1_valid` false
+  gives no `peak_mem_mb`, so the verdict is `incomplete`. `release_cached_cuda`
+  calls `gc.collect()` before `empty_cache()`.
+- #328: the load phase is its own window, `vram.load`, with `max_mib`,
+  `delta_mib` and `n_samples`. It uses the same pre-load baseline and ends
+  before any cache release. `VRAM_SCHEMA` is 5. When the batch-1 block is valid
+  and `vram.load` exists, `peak_mem_mb = max(load delta, batch-1 delta)`. A
+  schema-4 summary keeps the batch-1 delta alone. The NeMo adapter option
+  `cpu_restore` (default true) restores the weights on the CPU and then moves
+  them to the GPU. `cpu_restore=false` restores onto the device as before.

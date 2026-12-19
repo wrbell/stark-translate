@@ -6,6 +6,7 @@ import itertools
 import json
 import sys
 import types
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -278,6 +279,29 @@ def test_nemo_cpu_preprocessor_option_default_on_and_switchable(monkeypatch):
         c.device, c.opts, c.model = "cuda", opts, MagicMock()
         c._after_restore()
         assert calls == expect
+
+
+def test_nemo_cpu_restore_loads_on_cpu_then_moves_and_is_switchable(monkeypatch):
+    calls = []
+    fake_asr = MagicMock()
+    fake_asr.models.ASRModel.restore_from.side_effect = lambda path, map_location: (
+        calls.append(map_location) or MagicMock()
+    )
+    collections = MagicMock(asr=fake_asr)  # `import a.b.c as x` reads the attribute chain
+    monkeypatch.setitem(sys.modules, "nemo", MagicMock(collections=collections))
+    monkeypatch.setitem(sys.modules, "nemo.collections", collections)
+    monkeypatch.setitem(sys.modules, "nemo.collections.asr", fake_asr)
+    monkeypatch.setattr(nemo, "resolve_snapshot", lambda *a, **k: "/x")
+    monkeypatch.setattr(nemo.Path, "glob", lambda self, pat: [Path("/x/m.nemo")])
+    monkeypatch.setattr(nemo._NemoBase, "_after_restore", lambda self: None)
+    for opts, expect in (({}, "cpu"), ({"cpu_restore": True}, "cpu"), ({"cpu_restore": False}, "cuda")):
+        calls.clear()
+        c = nemo.Parakeet()
+        c.device, c.opts = "cuda", opts
+        c._load()
+        assert calls == [expect]
+        assert c.model.to.call_args.args == ("cuda",)
+        assert c.describe()["cpu_restore"] is opts.get("cpu_restore", True)
 
 
 def test_nemo_subsampling_chunking_default_on_and_switchable():
