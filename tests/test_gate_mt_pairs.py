@@ -18,9 +18,6 @@ with open(os.environ["STUB_LOG"], "a") as fh:
     tag = ("spacy" if "spacy" in a[1] else "guard" if "guardrails" in a[1] else "verdict") if a[0] == "-c" else (
         a[1].split(".")[-1] + (":" + a[2] if a[1] == "evals.rebaseline" else ""))
     fh.write(tag + "\\n")
-if os.environ.get("STUB_ARGV"):
-    with open(os.environ["STUB_ARGV"], "a") as fh:
-        fh.write(" ".join(a) + "\\n")
 out = a[a.index("--out") + 1] if "--out" in a else None
 if a[0] == "-c":
     if "spacy" in a[1]:
@@ -91,32 +88,3 @@ def test_existing_outputs_are_never_overwritten(tmp_path):
     r, _ = gate(tmp_path, [True])
     assert r.returncode == 0, r.stderr
     assert (g / "arm__vs__ctl.terms.json").read_text() == "KEEP"
-
-
-def test_set_selects_the_scored_set_passed_to_regate_and_judge(tmp_path):
-    r, log = gate(tmp_path / "a", [True, True], SET="sermon_es_en")  # setup writes only en-es scores
-    assert r.returncode == 0 and "SKIP arm:ctl" in r.stdout and "sermon_es_en" in r.stdout
-
-    calls = tmp_path / "argv"
-    real_setup = setup
-
-    def with_es_en(p):
-        run, stub = real_setup(p)
-        for arm in ("arm", "ctl"):
-            (run / "scores" / f"{arm}__sermon_es_en.json").write_text("{}")
-        return run, stub
-
-    globals()["setup"] = with_es_en
-    try:
-        r, log = gate(tmp_path / "b", [True, True], SET="sermon_es_en", STUB_ARGV=str(calls))
-    finally:
-        globals()["setup"] = real_setup
-    assert r.returncode == 0, r.stderr
-    assert "rebaseline:judge" in log
-    argv = calls.read_text()
-    assert "--set sermon_es_en" in argv and "--set sermon_en_es" not in argv
-
-
-def test_an_unknown_set_is_refused(tmp_path):
-    r, _ = gate(tmp_path, [True], SET="nope")
-    assert r.returncode == 2 and "SET" in r.stderr

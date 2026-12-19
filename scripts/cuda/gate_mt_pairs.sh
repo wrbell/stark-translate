@@ -7,16 +7,12 @@
 #         PAIRS="arm:control arm2:control" scripts/cuda/gate_mt_pairs.sh
 # Example: R=/mnt/e/data/eval_v2/runs/dev_v2_20261217 DEV=/mnt/e/data/eval_v2/mt_sermon_en_es/dev_v2.jsonl \
 #          ITEMS=/mnt/e/data/eval_v2/terms/terms_v1.1.jsonl GATES=$R/gates_r4 PAIRS="e4b_qat_v120:control_e4b_q4km_b9022" ...
-# Settings: REPO (default: this repo), PY (default stark-eval python; needs spaCy es_core_news_md),
-#   SET (scored set to gate: sermon_en_es, the default, or sermon_es_en; DEV must be that set's file; use a
-#   GATES dir per set, as the output names do not carry the set).
+# Settings: REPO (default: this repo), PY (default stark-eval python; needs spaCy es_core_news_md).
 set -u
 : "${R:?set R (run root)}" "${DEV:?set DEV (dev set file)}" "${ITEMS:?set ITEMS (term items file)}"
 : "${GATES:?set GATES (output dir)}" "${PAIRS:?set PAIRS (\"arm:control ...\")}"
 REPO="${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 PY="${PY:-/mnt/e/venvs/stark-eval/bin/python}"
-SET="${SET:-sermon_en_es}"
-case "$SET" in sermon_en_es | sermon_es_en) ;; *) echo "unknown SET $SET (sermon_en_es, sermon_es_en)" >&2; exit 2 ;; esac
 cd "$REPO" || exit 2
 [ -f /mnt/e/code/stark-env.sh ] && source /mnt/e/code/stark-env.sh
 # Without es_core_news_md, evals.terms falls back to a stemmer.
@@ -26,13 +22,13 @@ G="$GATES"
 mkdir -p "$G"
 for p in $PAIRS; do
     arm=${p%%:*}; ctl=${p#*:}; base="$G/${arm}__vs__${ctl}"
-    for need in "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/scores/${arm}__$SET.json" "$R/scores/${ctl}__$SET.json"; do
+    for need in "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/scores/${arm}__sermon_en_es.json" "$R/scores/${ctl}__sermon_en_es.json"; do
         [ -f "$need" ] || { echo "SKIP $p: missing $need"; continue 2; }
     done
     echo "=== $p ($(date +%T))"
     [ -e "$base.terms.json" ] || "$PY" -m evals.terms --items "$ITEMS" --system "$R/$arm/terms_full.jsonl" \
         --control "$R/$ctl/terms_full.jsonl" --terms-judge --out "$base.terms.json" || { echo "FAIL terms $p"; continue; }
-    common=(--root "$R" --arm "$arm" --control "$ctl" --set "$SET" --set-file "$DEV")
+    common=(--root "$R" --arm "$arm" --control "$ctl" --set sermon_en_es --set-file "$DEV")
     [ -e "$base.nojudge.json" ] || "$PY" -m evals.rebaseline regate "${common[@]}" --scores-root "$R" --terms-report "$base.terms.json" \
         --out "$base.nojudge.json" || { echo "FAIL regate $p"; continue; }
     # Judges whenever every guardrail holds: a pair with no claim (a runtime pin) needs them too.
