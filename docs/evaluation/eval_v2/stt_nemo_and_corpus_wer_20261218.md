@@ -224,3 +224,34 @@ verdicts are the same as in `scores_corpus` and `scores_b1`:
 - The "memory budget" limit above stays open. With the corrected values,
   Parakeet passes on ES at about 2.5–2.7x the W16 batch-1 footprint, and Canary
   at about 6x. No STT default changes on these dev results.
+
+## Correction 2026-12-19 (morning): cause of the high NeMo batch-1 values
+
+The correction above (#323) says the time-keyed marks are "the likely
+cause" of the high NeMo values in job 80. The summaries show a different
+cause. After the NeMo load, the PyTorch caching allocator holds memory
+(`latency_b1.vram.reserved_before_mib`): 4,878 MiB (Parakeet) and
+9,830 MiB (Canary) in jobs 80 and 88 (in job 84, after the batch-8 pass, 9,102 and 14,078 MiB). Cohere 2B holds 4,400 MiB, about
+its batch-1 footprint.
+
+| Job | Model | Set | `reserved_before_mib` | Batch-1 delta |
+| --- | --- | --- | --- | --- |
+| 80 | Parakeet TDT v3 | ES FLEURS | 4,878 | 5,405 MiB |
+| 80 | Canary 1B v2 | ES FLEURS | 9,830 | 10,293 MiB |
+| 88 | Parakeet TDT v3 | ES FLEURS | 4,878 | 2,980 MiB |
+| 88 | Canary 1B v2 | ES FLEURS | 9,830 | 6,706 MiB |
+
+- In job 80 the batch-1 window still held the load-time memory, so the
+  delta is about the load reservation plus the working memory. In job 88,
+  `gc.collect()` before `empty_cache()` (#322) released it. In job 84 the
+  batch-8 pass ran first and its end released it.
+- So the load needs about 4.9 GB (Parakeet) and 9.8 GB (Canary) of free
+  VRAM for a short time, and the steady batch-1 footprint is about 3.0 and
+  6.7 GB. Both numbers are real. The gate's `peak_mem_mb` input uses only
+  the batch-1 window, so it does not show the load peak.
+- The whole-run `vram.delta_mib` of job 88 (`--no-offline`: load and batch
+  1 only) is 4,976 and 9,926 MiB.
+
+Sources: `latency_b1.vram` and `vram` blocks of the summaries in
+`/mnt/e/data/stt_screen/{b1vram2_20261218,b1iso_20261219,nemo_nograph_20261218,b1vram4_20261219}`.
+Found by the Carbon review of 02:58.
