@@ -45,7 +45,7 @@ Start llama-server for Stark Road translation.
   ./start_server.sh --no-draft      same
   ./start_server.sh --mtp           official Gemma 4 MTP assistant, f16 KV
   ./start_server.sh --e2b-draft     legacy E2B spec decode (NOT recommended)
-  ./start_server.sh --flash-attn    add -fa on (retest on b10883; was +56% on b8782)
+  ./start_server.sh --flash-attn    add -fa on (the default is -fa auto: b9022 enables FA on the A2000)
   ./start_server.sh --model PATH    override target GGUF
   ./start_server.sh --assistant PATH
   ./start_server.sh --draft PATH    E2B GGUF for --e2b-draft
@@ -139,7 +139,10 @@ fi
 # Flag policy (docs/cuda_latency_proposal.md):
 #   default     — -ctk/-ctv q8_0, no -md  (v2026.9; T4 E2B draft is opt-in --e2b-draft)
 #   --mtp       — omit q8 KV (f16 default). Quantized KV → ~0% MTP accept (llama.cpp #23398).
-#   -fa         — off unless --flash-attn. b8782 E4B +56%; retest on b10883.
+#   -fa         — not passed, so llama-server uses its default `auto` (b9022 and v1.2.0). On the
+#                 A2000 the b9022 log says "Flash Attention was auto, set to enabled" (dev_v2 control
+#                 server.log, 2026-12-17), so FA is on unless -fa off is passed. --flash-attn makes it
+#                 explicit. b8782 E4B was +56 % p50 with -fa on (docs/archive/v2026.9).
 # GGML_CUDA_GRAPH_OPT is compiled in (USE_GRAPHS=1); no env-var needed.
 ARGS=(
     -m "$TARGET"
