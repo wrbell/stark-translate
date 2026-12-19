@@ -475,9 +475,23 @@ def test_stt_summary_prefers_valid_batch1_vram_else_whole_run(tmp_path):
     f = tmp_path / "x.summary.json"
     f.write_text(json.dumps(d))
     assert run.stt_summary_side(f) == {"latency_p95_ms": 500.0, "peak_mem_mb": 3100}
-    b1["vram"]["batch1_valid"] = False
+    del d["latency_b1"]["vram"]  # an old summary: no batch-1 block at all
     f.write_text(json.dumps(d))
     assert run.stt_summary_side(f)["peak_mem_mb"] == 6545
+
+
+def test_stt_summary_invalid_batch1_vram_gives_no_memory_and_the_gate_is_incomplete(tmp_path):
+    import json
+
+    b1 = {"latency_ms": {"p95": 500.0}, "vram": {"baseline_mib": 216, "delta_mib": 0, "batch1_valid": False}}
+    f = tmp_path / "x.summary.json"
+    f.write_text(json.dumps({"vram": {"delta_mib": 14263}, "latency_b1": b1}))
+    side = run.stt_summary_side(f)
+    assert side == {"latency_p95_ms": 500.0}  # no mixed batch-8 against batch-1 comparison
+    cfg = CFG | {"budgets": {"latency_p95_ms": None, "peak_mem_mb": 16384}}
+    lat = {"system": side, "control": {"latency_p95_ms": 600.0, "peak_mem_mb": 3000}}
+    g = run.gate_verdict(res(), cfg, None, None, latency=lat)
+    assert g["verdict"] == "incomplete" and any("peak_mem_mb" in m for m in g["missing_inputs"])
 
 
 def test_a_pair_with_a_loss_takes_no_holm_rank_from_the_other_claims():

@@ -27,6 +27,7 @@ the control: batch size 1, one clip at a time, after a warm-up, on a seeded samp
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import random
 import statistics
@@ -100,7 +101,7 @@ class VramPeak:
     process on the GPU adds to both, so run the screens with no other GPU job.
 
     `baseline_mib` (optional) fixes the baseline instead of reading it on enter.
-    `mark()` and `window(start, end)` give the peak of a sub-window from the same samples.
+    `mark()` and `window(start_id, end_id)` give the peak of a sub-window from the same samples.
     """
 
     def __init__(self, interval_s: float = 0.2, sampler_cls=None, used_fn=None, baseline_mib: int | None = None):
@@ -128,7 +129,7 @@ class VramPeak:
         return self
 
     def mark(self) -> int:
-        """Position in the sampler's samples now; 0 when no sampler is available."""
+        """Id of a mark (its sample count and time); 0 when no sampler is available."""
         return self._s.mark() if self._s else 0
 
     def window(self, start: int, end: int | None = None) -> dict:
@@ -237,6 +238,7 @@ def release_cached_cuda() -> int | None:
     if torch is not None and torch.cuda.is_available():
         reserved_fn = getattr(torch.cuda, "memory_reserved", None)
         reserved = int(reserved_fn() // (1024 * 1024)) if reserved_fn else None
+        gc.collect()  # free Python-held tensors first, so empty_cache can return their blocks
         torch.cuda.empty_cache()
         return reserved
     return None

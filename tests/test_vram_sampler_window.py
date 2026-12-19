@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from scripts.benchmarks.vram_sampler import VramSampler
 
 
@@ -11,23 +13,44 @@ def _sampler(values):
     return s
 
 
-def test_mark_is_the_count_of_samples_so_far():
+def test_marks_are_distinct_ids_that_remember_the_sample_count():
     s = _sampler([1, 2, 3])
-    assert s.mark() == 3
+    a = s.mark()
     s._samples.append(4)
-    assert s.mark() == 4
+    b = s.mark()
+    assert a != b
+    assert s.window(a, b)["n_samples"] == 1 and s.window(a)["n_samples"] == 1
+
+
+def test_two_marks_with_no_sample_between_keep_both_times():
+    """A driver stall: the end mark must not overwrite the start mark's time."""
+    s = _sampler([5, 6])
+    s._t0 = 0.0
+    a = s.mark()
+    time.sleep(0.02)
+    b = s.mark()
+    w = s.window(a, b)
+    assert w["n_samples"] == 0
+    assert w["elapsed_s"] > 0 and w["expected_samples"] > 0
+
+
+def _marked(values_before, values_between):
+    s = _sampler(values_before)
+    a = s.mark()
+    s._samples.extend(values_between)
+    return s, a, s.mark()
 
 
 def test_window_reports_max_median_and_count_between_marks():
-    s = _sampler([100, 900, 300, 500, 200])
-    w = s.window(1, 4)  # 900, 300, 500
-    assert w == {"max_mib": 900, "max_gb": 0.88, "n_samples": 3, "median_mib": 500}
+    s, a, b = _marked([100], [900, 300, 500])
+    s._samples.append(200)
+    assert s.window(a, b) == {"max_mib": 900, "max_gb": 0.88, "n_samples": 3, "median_mib": 500}
 
 
 def test_window_to_the_end_and_empty_window():
-    s = _sampler([10, 20, 30])
-    assert s.window(1)["n_samples"] == 2 and s.window(1)["max_mib"] == 30
-    assert s.window(3) == {"max_mib": 0, "max_gb": 0.0, "n_samples": 0, "median_mib": 0}
+    s, a, b = _marked([10], [20, 30])
+    assert s.window(a)["n_samples"] == 2 and s.window(a)["max_mib"] == 30
+    assert s.window(b)["n_samples"] == 0 and s.window(b)["max_mib"] == 0
 
 
 class _FakeProc:

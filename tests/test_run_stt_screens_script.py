@@ -16,7 +16,9 @@ def _dry(tmp_path, **env):
     es.write_text("{}\n")
     base = {k: v for k, v in os.environ.items() if k not in ("ONLY", "CANDIDATES")}
     # ALLOW_TEST: pytest tmp paths contain "test", which the script refuses as a test set
-    base.update(DRY="1", ALLOW_TEST="1", EN_SET=str(en), ES_SETS=str(es), OUT=str(tmp_path / "out"), **env)
+    base.update(
+        NVIDIA_SMI="true", DRY="1", ALLOW_TEST="1", EN_SET=str(en), ES_SETS=str(es), OUT=str(tmp_path / "out"), **env
+    )
     return subprocess.run(["bash", str(SCRIPT)], env=base, capture_output=True, text=True, timeout=60)
 
 
@@ -80,7 +82,9 @@ def test_fair_rerun_script_uses_a_new_folder_and_the_three_arms(tmp_path):
     assert 'ONLY="w16-ct2 cohere cohere-nano"' in text and "fair_" in text
     out = tmp_path / "exists"
     out.mkdir()
-    r = subprocess.run(["bash", str(rerun)], env={**os.environ, "OUT": str(out)}, capture_output=True, text=True)
+    r = subprocess.run(
+        ["bash", str(rerun)], env={**os.environ, "NVIDIA_SMI": "true", "OUT": str(out)}, capture_output=True, text=True
+    )
     assert r.returncode == 2 and "refusing" in r.stderr
 
 
@@ -106,6 +110,7 @@ def test_scoring_skips_latency_and_other_side_files(tmp_path):
     en.write_text("{}\n")
     env = {k: v for k, v in os.environ.items() if k not in ("ONLY", "CANDIDATES")}
     env.update(
+        NVIDIA_SMI="true",  # a stub: the real driver can stall and block the test
         ALLOW_TEST="1",
         EN_SET=str(en),
         ES_SETS=str(en),
@@ -119,3 +124,11 @@ def test_scoring_skips_latency_and_other_side_files(tmp_path):
     subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
     systems = [a for ln in log.read_text().splitlines() for a in ln.split() if a.startswith(str(cand))]
     assert systems and all(s.endswith(f"parakeet-v3__{name}.jsonl") for s in systems)
+
+
+def test_script_calls_nvidia_smi_through_the_override_variable():
+    text = SCRIPT.read_text()
+    assert 'NVIDIA_SMI="${NVIDIA_SMI:-nvidia-smi}"' in text
+    calls = [ln for ln in text.splitlines() if "nvidia-smi" in ln and not ln.lstrip().startswith("#")]
+    assert len(calls) == 1  # only the default of the variable names the real binary
+    assert '"$NVIDIA_SMI" --query-gpu' in text

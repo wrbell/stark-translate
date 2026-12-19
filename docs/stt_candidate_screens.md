@@ -64,9 +64,10 @@ set). A larger `STRIDE` is a smoke run and the summary then holds a `stride_warn
 
 The batch-1 VRAM footprint is `latency_b1.vram` (`vram_schema` 4). One `nvidia-smi -lms` child process (a reader thread parses it) runs for the
 whole run. The batch-1 block holds only the samples that thread took inside the batch-1 pass
-(`VramSampler.mark()` and `window(start, end)`), so no second thread adds load to the timed pass. The block has
+(`VramSampler.mark()` and `window(start_id, end_id)`), so no second thread adds load to the timed pass. The block has
 `baseline_mib` (use before the model load), `max_mib`, `delta_mib`, `n_samples`, `reserved_before_mib` and
 `batch1_valid` (true with a baseline above 0 and at least max(10, half of `expected_samples`) samples).
+When it is false, the gate gets no `peak_mem_mb` for that side (verdict `incomplete`), not the batch-8 whole-run figure.
 Schema 4 adds the sampling health keys `n_failed`, `elapsed_s`, `interval_s`, `expected_samples` and `mode`
 (`lms`, or `poll` if the child cannot start). Schema 3 polled `nvidia-smi` from a Python thread and lost samples under load.
 
