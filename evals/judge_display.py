@@ -7,6 +7,7 @@ import asyncio
 import functools
 import hashlib
 import http.server
+import importlib.metadata
 import json
 import shutil
 import tempfile
@@ -79,6 +80,7 @@ async def capture(
     config: dict | None = None,
     speed: float = 1,
     interval: float = 1,
+    info: dict | None = None,
 ) -> None:
     # Browser and websocket dependencies are loaded only for capture.
     from playwright.async_api import async_playwright
@@ -117,6 +119,8 @@ async def capture(
             async with async_playwright() as playwright:
                 browser = await playwright.chromium.launch()
                 try:
+                    if info is not None:
+                        info["chromium_version"] = getattr(browser, "version", None)
                     size = (
                         {"width": 390, "height": 844} if page_name == PAGES["phone"] else {"width": 1280, "height": 720}
                     )
@@ -177,15 +181,40 @@ def main(argv=None) -> int:
     parser.add_argument("--compare", type=Path, help="JSON file with page and query for the second display")
     parser.add_argument("--speed", type=float, default=1)
     parser.add_argument("--interval", type=float, default=1)
+    parser.add_argument(
+        "--capture-only", action="store_true", help="capture screenshots and a manifest; no calibration, no judges"
+    )
     args = parser.parse_args(argv)
-    require_calibration()
+    if not args.capture_only:
+        require_calibration()
     replay = display_replay.load_session(args.session, args.metrics_dir)
     config = json.loads(args.compare.read_text()) if args.compare else None
     args.out.mkdir(parents=True, exist_ok=True)
     first, second = args.out / "primary", args.out / "comparison"
-    asyncio.run(capture(replay, args.display, first, speed=args.speed, interval=args.interval))
+    info: dict = {}
+    asyncio.run(capture(replay, args.display, first, speed=args.speed, interval=args.interval, info=info))
     if config is not None:
         asyncio.run(capture(replay, args.display, second, config=config, speed=args.speed, interval=args.interval))
+    if args.capture_only:
+        try:
+            playwright_version = importlib.metadata.version("playwright")
+        except importlib.metadata.PackageNotFoundError:
+            playwright_version = None
+        manifest = {
+            "session": args.session,
+            "display": args.display,
+            "page": (config or {}).get("page", PAGES[args.display]),
+            "query": (config or {}).get("query", {}),
+            "speed": args.speed,
+            "interval_seconds": args.interval,
+            "image_count": len(list(args.out.rglob("*.png"))),
+            "images_sha256": _hash_images(first),
+            "comparison_images_sha256": _hash_images(second) if config is not None else None,
+            "playwright_version": playwright_version,
+            "chromium_version": info.get("chromium_version"),
+        }
+        (args.out / "capture_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        return 0
     results = {
         "session": args.session,
         "display": args.display,
