@@ -1,0 +1,155 @@
+"""Fill the ASR source of an MT dev set: run the live CUDA STT default on each row's audio span.
+
+    python -m evals.fill_src_asr --set $D/mt_sermon_en_es/dev_v2.jsonl --out $D/mt_sermon_en_es/dev_v2_asr.jsonl
+
+For each row the source sentence is found in the sermon's Deepgram word list (the list that
+``evals.build_mt_sets`` cut the segments from). The audio span runs from the first word start to the
+last word end, plus ``MARGIN_S`` on each side. The span is cut from the sermon WAV (16 kHz mono) and
+transcribed by the ``w16-ct2`` screen candidate. The output keeps every field of the input row,
+except that ``src`` is the ASR text and ``src_gold`` is the old ``src``. The input file is never edited.
+A row with no span is dropped from the output and listed in the manifest. Dev sets only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import glob
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+from evals import test_ledger
+
+MARGIN_S = 0.3  # padding on each side of the Deepgram word times
+TRANSCRIPT_DIRS = (
+    "/mnt/d/Data/stt-data/deepgram_transcripts",
+    "/mnt/e/code/stark-translate/stark_data/deepgram_transcripts",
+)
+CANDIDATE = "w16-ct2"
+
+
+def find_span(words: list[str], src_words: list[str], start: int = 0) -> tuple[int, int] | None:
+    """Word index range [i, j) where ``src_words`` occurs in ``words``. Search from ``start``, then from 0."""
+    n = len(src_words)
+    if not n:
+        return None
+    for lo in (start, 0) if start else (0,):
+        for i in range(lo, len(words) - n + 1):
+            if words[i] == src_words[0] and words[i : i + n] == src_words:
+                return i, i + n
+    return None
+
+
+def pad_span(t0: float, t1: float, margin: float, duration: float | None) -> tuple[float, float]:
+    """Add ``margin`` seconds each side, clipped to the audio (0 .. duration)."""
+    lo = max(0.0, t0 - margin)
+    hi = t1 + margin if duration is None else min(duration, t1 + margin)
+    return lo, hi
+
+
+def row_spans(rows: list[dict], dg: dict, margin: float = MARGIN_S) -> dict[str, tuple[float, float]]:
+    """Time span (s) of each row of one sermon. Rows without a match are absent from the result."""
+    words = dg["words"]
+    tokens = [w["word"] for w in words]
+    out, cursor = {}, 0
+    for r in sorted(rows, key=lambda r: r["id"]):
+        hit = find_span(tokens, r["src"].split(), cursor)
+        if hit:
+            out[r["id"]] = pad_span(words[hit[0]]["start"], words[hit[1] - 1]["end"], margin, dg.get("duration"))
+            cursor = hit[1]
+    return out
+
+
+def rewrite_row(row: dict, asr: str) -> dict:
+    """Same row with ``src`` = ASR text, ``src_gold`` = the old ``src``."""
+    new = dict(row)
+    new["src_gold"] = row["src"]
+    new["src"] = asr
+    return new
+
+
+def find_transcript(vid: str, dirs=TRANSCRIPT_DIRS) -> Path | None:
+    for d in dirs:
+        hits = sorted(glob.glob(f"{d}/*{vid}.deepgram.json"))
+        if hits:
+            return Path(hits[0])
+    return None
+
+
+def cut_clip(audio_path: str, t0: float, t1: float, dest: str) -> None:
+    """Write [t0, t1] of the WAV as 16 kHz mono."""
+    import numpy as np
+    import soundfile as sf
+
+    with sf.SoundFile(audio_path) as f:
+        sr = f.samplerate
+        f.seek(int(t0 * sr))
+        data = f.read(int((t1 - t0) * sr), dtype="float32", always_2d=True).mean(axis=1)
+    if sr != 16000:
+        n = round(len(data) * 16000 / sr)
+        data = np.interp(np.linspace(0, len(data) - 1, n), np.arange(len(data)), data).astype(np.float32)
+    sf.write(dest, data, 16000)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--set", required=True, help="MT set JSONL (dev only)")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--lang", default="en")
+    ap.add_argument("--margin", type=float, default=MARGIN_S)
+    ap.add_argument("--device", default="cuda")
+    ap.add_argument("--limit", type=int, help="first N rows (smoke run)")
+    a = ap.parse_args(argv)
+    test_ledger.enforce([a.set], release=False, tier="dev", system=f"fill_src_asr:{CANDIDATE}")
+    out = Path(a.out)
+    if out.exists():
+        raise SystemExit(f"refusing: {out} exists")
+    rows = [json.loads(x) for x in Path(a.set).read_text(encoding="utf-8").splitlines() if x.strip()]
+    rows = rows[: a.limit] if a.limit else rows
+    by_group = collections.defaultdict(list)
+    for r in rows:
+        by_group[r["group"]].append(r)
+    from evals.stt_candidates import get_candidate
+
+    cand = get_candidate(CANDIDATE)
+    cand.load(a.device)
+    asr, no_span = {}, []
+    with tempfile.TemporaryDirectory(dir="/mnt/e/tmp") as tmp:
+        for vid, grp in sorted(by_group.items()):
+            tp = find_transcript(vid)
+            dg = json.loads(tp.read_text(encoding="utf-8")) if tp else {}
+            spans = row_spans(grp, dg, a.margin) if tp else {}
+            audio = dg.get("audio_path", "")
+            for r in grp:
+                if r["id"] not in spans:
+                    no_span.append(r["id"])
+                    continue
+                clip = f"{tmp}/clip.wav"
+                cut_clip(audio, *spans[r["id"]], clip)
+                asr[r["id"]] = cand.transcribe([clip], a.lang)[0]
+            print(f"{vid}: {len(asr)} done", file=sys.stderr, flush=True)
+    kept = [rewrite_row(r, asr[r["id"]]) for r in rows if r["id"] in asr]
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), encoding="utf-8")
+    import ctranslate2
+
+    manifest = {
+        "set": a.set,
+        "out": str(out),
+        "candidate": CANDIDATE,
+        "describe": cand.describe(),
+        "ctranslate2": ctranslate2.__version__,
+        "margin_s": a.margin,
+        "lang": a.lang,
+        "n_in": len(rows),
+        "n_out": len(kept),
+        "rows_without_span": no_span,
+    }
+    out.with_suffix(".manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: v for k, v in manifest.items() if k != "rows_without_span"}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
