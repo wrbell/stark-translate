@@ -204,3 +204,39 @@ def test_capture_with_mock_browser(tmp_path, monkeypatch):
     assert calls["viewport"] == {"width": 390, "height": 844}
     assert "mobile_display.html" in calls["url"]
     assert (tmp_path / "images/00000.png").is_file()
+
+
+def test_capture_only_skips_calibration_and_judges(tmp_path, monkeypatch):
+    replay = display_replay.Replay("s", "en", [display_replay.Event(0, {"stage": "partial"})], [])
+    monkeypatch.setattr(judge_display.display_replay, "load_session", lambda session, directory: replay)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("must not be called")
+
+    monkeypatch.setattr(judge_display, "require_calibration", refuse)
+    monkeypatch.setattr(judge_display, "judge", refuse)
+    monkeypatch.setattr(judge_display, "compare", refuse)
+    monkeypatch.setattr(judge_display.llm, "complete_json", refuse)
+
+    async def fake_capture(replay, display, output, *, config=None, speed=1, interval=1, info=None):
+        output.mkdir(parents=True)
+        (output / "00000.png").write_bytes(b"png")
+        (output / "00001.png").write_bytes(b"png2")
+        if info is not None:
+            info["chromium_version"] = "999.0"
+
+    monkeypatch.setattr(judge_display, "capture", fake_capture)
+    out = tmp_path / "out"
+    code = judge_display.main(
+        ["--session", "s", "--display", "audience", "--out", str(out), "--capture-only", "--speed", "50"]
+    )
+    assert code == 0
+    manifest = json.loads((out / "capture_manifest.json").read_text())
+    assert manifest["session"] == "s"
+    assert manifest["display"] == "audience"
+    assert manifest["speed"] == 50
+    assert manifest["image_count"] == 2
+    assert manifest["images_sha256"] == judge_display._hash_images(out / "primary")
+    assert manifest["chromium_version"] == "999.0"
+    assert "playwright_version" in manifest
+    assert not (out / "report.json").exists()
