@@ -170,6 +170,71 @@ def test_cohere_passes_language_and_batch(monkeypatch):
     assert c.lang_ids == [None, None]
 
 
+def _cohere_fakes(monkeypatch):
+    monkeypatch.setitem(sys.modules, "torch", _fake_torch())
+    tf = types.ModuleType("transformers")
+    proc, model = MagicMock(), MagicMock()
+    proc.apply_transcription_request.return_value.to.return_value = {"audio_chunk_index": [0]}
+    proc.decode.return_value = ["uno"]
+    load_kw = {}
+
+    def from_pretrained(path, **kw):
+        load_kw.update(kw)
+        return MagicMock(to=lambda d: MagicMock(eval=lambda: model))
+
+    tf.AutoProcessor = MagicMock(from_pretrained=lambda p: proc)
+    tf.AutoModelForSpeechSeq2Seq = MagicMock(from_pretrained=from_pretrained)
+    tf.CompileConfig = lambda **kw: ("compile_config", kw)
+    monkeypatch.setitem(sys.modules, "transformers", tf)
+    monkeypatch.setattr(cohere, "resolve_snapshot", lambda key, local_only=True: f"/snap/{key}")
+    return model, load_kw
+
+
+def _cohere_run(monkeypatch, **opts):
+    model, load_kw = _cohere_fakes(monkeypatch)
+    c = cohere.CohereTranscribe()
+    c.load("cpu", **opts)
+    c.transcribe(["a.wav"], "en")
+    return c, load_kw, model.generate.call_args.kwargs
+
+
+def test_cohere_default_call_is_unchanged(monkeypatch):
+    c, load_kw, gen = _cohere_run(monkeypatch)
+    assert "attn_implementation" not in load_kw
+    assert gen == {"audio_chunk_index": [0], "max_new_tokens": 448}
+    assert c.decoding()["max_new_tokens"] == 448
+
+
+def test_cohere_attn_only_passed_when_set(monkeypatch):
+    c, load_kw, _ = _cohere_run(monkeypatch, attn="sdpa")
+    assert load_kw["attn_implementation"] == "sdpa"
+    assert c.decoding()["attn"] == "sdpa"
+
+
+def test_cohere_static_cache_without_compile_disables_auto_compile(monkeypatch):
+    c, _, gen = _cohere_run(monkeypatch, static_cache=True)
+    assert gen["cache_implementation"] == "static"
+    assert gen["disable_compile"] is True
+    assert "compile_config" not in gen
+    assert c.decoding()["static_cache"] is True
+
+
+def test_cohere_compile_uses_mode_with_static_cache(monkeypatch):
+    _, _, gen = _cohere_run(monkeypatch, static_cache=True, compile=True, compile_mode="max-autotune")
+    assert gen["cache_implementation"] == "static"
+    assert gen["compile_config"] == ("compile_config", {"mode": "max-autotune"})
+    assert "disable_compile" not in gen
+
+
+def test_cohere_compile_default_mode_and_requires_static_cache(monkeypatch):
+    _, _, gen = _cohere_run(monkeypatch, static_cache=True, compile=True)
+    assert gen["compile_config"] == ("compile_config", {"mode": "reduce-overhead"})
+    model, _ = _cohere_fakes(monkeypatch)
+    c = cohere.CohereTranscribe()
+    with pytest.raises(ValueError, match="static_cache"):
+        c.load("cpu", compile=True)
+
+
 def _fake_faster_whisper(seen):
     fw = types.ModuleType("faster_whisper")
 
