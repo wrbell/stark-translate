@@ -32,6 +32,7 @@ def find_w16() -> str:
 class W16Control(SttCandidate):
     name = "w16-ct2"
     lock_entry = ""
+    flash_attention = False
 
     def __init__(self) -> None:
         super().__init__()
@@ -47,11 +48,13 @@ class W16Control(SttCandidate):
             device=self.device,
             compute_type=self.opts.get("compute_type", "int8_float16"),
             local_files_only=True,
+            flash_attention=self.flash_attention,
         )
 
     def describe(self) -> dict:
         d = super().describe()
         d["model_path"] = self.path
+        d["flash_attention"] = self.flash_attention
         return d
 
     def decoding(self) -> dict:
@@ -65,3 +68,13 @@ class W16Control(SttCandidate):
             )
             texts.append(" ".join(s.text.strip() for s in segs).strip())
         return texts, [None] * len(paths)
+
+
+class W16ControlFA(W16Control):
+    """The same W16 model and decoding, with CTranslate2 flash attention (sm_80+, fp16 activations).
+
+    Plan Phase 2 item "W16 CT2 4.9.3 with encoder flash attention": only the attention kernel changes.
+    """
+
+    name = "w16-ct2-fa"
+    flash_attention = True

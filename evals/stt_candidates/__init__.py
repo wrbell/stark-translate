@@ -3,7 +3,7 @@
 Venv per stack (see scripts/cuda/make_stt_screen_venvs.sh):
   stark-hfasr   nemotron-3.5, cohere, cohere-nano, granite-2b, granite-nar
   stark-nemo    parakeet-v3, canary-v2
-  stark-cuda312 w16-ct2 (the control arm)
+  stark-cuda312 w16-ct2 (the control arm), w16-ct2-fa (the control with CT2 flash attention)
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from importlib import import_module
 # name -> (module, class, constructor kwargs, venv)
 CANDIDATES: dict[str, tuple[str, str, dict, str]] = {
     "w16-ct2": ("ct2_control", "W16Control", {}, "stark-cuda312"),
+    "w16-ct2-fa": ("ct2_control", "W16ControlFA", {}, "stark-cuda312"),
     "nemotron-3.5": ("nemotron", "NemotronStreaming", {}, "stark-hfasr"),
     "cohere": ("cohere", "CohereTranscribe", {}, "stark-hfasr"),
     "cohere-nano": ("cohere", "CohereNano", {}, "stark-hfasr"),

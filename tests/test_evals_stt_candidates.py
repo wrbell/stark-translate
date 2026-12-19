@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from evals import metrics_stream, run_stt_screen, schema
-from evals.stt_candidates import CANDIDATES, base, cohere, get_candidate, granite, nemo, nemotron, venv_of
+from evals.stt_candidates import CANDIDATES, base, cohere, ct2_control, get_candidate, granite, nemo, nemotron, venv_of
 
 
 class FakeCandidate(base.SttCandidate):
@@ -167,6 +167,31 @@ def test_cohere_passes_language_and_batch(monkeypatch):
     assert c.transcribe(["a.wav", "b.wav"], "es") == ["uno", "dos"]
     assert proc.apply_transcription_request.call_args.kwargs["language"] == "es"
     assert c.lang_ids == [None, None]
+
+
+def _fake_faster_whisper(seen):
+    fw = types.ModuleType("faster_whisper")
+
+    def whisper_model(path, **kw):
+        seen.update(kw)
+        return MagicMock()
+
+    fw.WhisperModel = whisper_model
+    return fw
+
+
+@pytest.mark.parametrize(("name", "flash"), [("w16-ct2", False), ("w16-ct2-fa", True)])
+def test_w16_flash_attention_arm_only_changes_the_attention_kernel(monkeypatch, name, flash):
+    seen = {}
+    monkeypatch.setitem(sys.modules, "faster_whisper", _fake_faster_whisper(seen))
+    monkeypatch.setattr(ct2_control, "find_w16", lambda: "/w16")
+    c = get_candidate(name)
+    c.load("cuda")
+    assert seen["flash_attention"] is flash
+    assert seen["compute_type"] == "int8_float16" and seen["local_files_only"] is True
+    assert c.describe()["flash_attention"] is flash
+    assert c.decoding() == get_candidate("w16-ct2").decoding()
+    assert venv_of(name) == "stark-cuda312"
 
 
 def test_granite_nar_falls_back_to_sdpa_without_flash_attn(monkeypatch):
