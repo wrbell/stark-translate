@@ -4,7 +4,8 @@
 
 For each row the source sentence is found in the sermon's Deepgram word list (the list that
 ``evals.build_mt_sets`` cut the segments from). The audio span runs from the first word start to the
-last word end, plus ``MARGIN_S`` on each side. The span is cut from the sermon WAV (16 kHz mono) and
+last word end, plus ``MARGIN_S`` on each side, but never past the end of the previous Deepgram word or the
+start of the next one (``MARGIN_BOUND``). The span is cut from the sermon WAV (16 kHz mono) and
 transcribed by the ``w16-ct2-live`` screen candidate (greedy, sermon prompt, as live).
 The output keeps every field of the input row,
 except that ``src_asr`` is the ASR text. ``src`` stays the gold text, so source-aware metrics see clean text.
@@ -35,6 +36,7 @@ TRANSCRIPT_DIRS = (
 )
 CANDIDATE = "w16-ct2-live"  # the live CUDA decode: greedy, sermon prompt (#330)
 MAX_GAP_S = 3.0  # fixed, untuned. On dev_v2 (866 rows): 2 s drops 40 rows, 3 s drops 18, 5 s drops 8.
+MARGIN_BOUND = "neighbour words"  # the margin stops at the previous word end and the next word start
 SEGMENTATION = "oracle (gold sentence spans from Deepgram word times)"
 
 
@@ -72,9 +74,13 @@ def row_spans(rows: list[dict], dg: dict, margin: float = MARGIN_S) -> dict[str,
     """Time span (s) of each row of one sermon. Rows without a match are absent from the result."""
     words = dg["words"]
     hits = _locate(rows, [w["word"] for w in words])
-    return {
-        k: pad_span(words[i]["start"], words[j - 1]["end"], margin, dg.get("duration")) for k, (i, j) in hits.items()
-    }
+    out = {}
+    for k, (i, j) in hits.items():
+        lo, hi = pad_span(words[i]["start"], words[j - 1]["end"], margin, dg.get("duration"))
+        lo = max(lo, words[i - 1]["end"]) if i else lo  # never into the previous word
+        hi = min(hi, words[j]["start"]) if j < len(words) else hi  # never into the next word
+        out[k] = (lo, hi)
+    return out
 
 
 def row_max_gaps(rows: list[dict], dg: dict) -> dict[str, float]:
@@ -167,6 +173,7 @@ def main(argv=None) -> int:
         "describe": cand.describe(),
         "ctranslate2": ctranslate2.__version__,
         "margin_s": a.margin,
+        "margin_bound": MARGIN_BOUND,
         "lang": a.lang,
         "n_in": len(rows),
         "n_out": len(kept),
