@@ -158,15 +158,21 @@ B1_MIN_SAMPLES = 10
 VRAM_INTERVAL_S = 0.2  # one sampler interval for the whole run and the batch-1 pass
 # 2: latency_b1.vram uses the whole run's pre-load baseline and has batch1_valid
 # 3: latency_b1.vram comes from the whole-run sampler's samples inside the batch-1 window (one sampler thread)
-VRAM_SCHEMA = 3
+# 4: latency_b1.vram adds sampling health (n_failed, elapsed_s, interval_s, expected_samples, mode);
+#    batch1_valid also needs n_samples >= half of expected_samples; one nvidia-smi -lms child
+VRAM_SCHEMA = 4
 
 
 def batch1_vram_valid(result: dict, preload_baseline: int) -> bool:
-    """True when the batch-1 footprint is usable: enough samples and the pre-load baseline (not 0)."""
+    """True when the batch-1 footprint is usable.
+
+    Needs the pre-load baseline (not 0) and enough samples: at least B1_MIN_SAMPLES and, when the
+    expected count is known, half of it.
+    """
+    expected = result.get("expected_samples")
+    need = max(B1_MIN_SAMPLES, 0.5 * expected) if expected else B1_MIN_SAMPLES
     return (
-        result.get("n_samples", 0) >= B1_MIN_SAMPLES
-        and preload_baseline > 0
-        and result.get("baseline_mib") == preload_baseline
+        result.get("n_samples", 0) >= need and preload_baseline > 0 and result.get("baseline_mib") == preload_baseline
     )
 
 
