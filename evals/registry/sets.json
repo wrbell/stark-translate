@@ -32,6 +32,12 @@
       "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/dev_v2_cascade.jsonl",
       "sha256": "5d91ff7283b8c099c5db091be888b52c382f1195b057f9ac8e5991dd939a8fc0"
     },
+    "dev_v2_cascade2": {
+      "built": "2026-12-19",
+      "n": 848,
+      "path": "/mnt/e/data/eval_v2/mt_sermon_en_es/dev_v2_cascade2.jsonl",
+      "sha256": "e409d10ef0117988aa6af1c46fba2dd6021192e3c39cd9100f8628a6bf532fea"
+    },
     "test": {
       "built": "2026-12-16",
       "n": 637,
