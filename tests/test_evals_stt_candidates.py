@@ -195,6 +195,28 @@ def test_w16_flash_attention_arm_only_changes_the_attention_kernel(monkeypatch, 
     assert venv_of(name) == "stark-cuda312"
 
 
+def test_w16_live_control_uses_the_live_greedy_decode_and_sermon_prompt(monkeypatch):
+    seen, calls = {}, []
+    monkeypatch.setitem(sys.modules, "faster_whisper", _fake_faster_whisper(seen))
+    monkeypatch.setattr(ct2_control, "find_w16", lambda: "/w16")
+    monkeypatch.setattr(ct2_control, "load_audio_16k", lambda p: p)
+    c = get_candidate("w16-ct2-live")
+    c.load("cuda")
+
+    def transcribe(audio, **kw):
+        calls.append(kw)
+        return [types.SimpleNamespace(text=" hola ")], None
+
+    c.model = MagicMock(transcribe=transcribe)
+    assert c.transcribe(["a.wav"], "es") == ["hola"]
+    c.transcribe(["b.wav"], "en")
+    es, en = calls
+    assert es["beam_size"] == 1 and es["condition_on_previous_text"] is False
+    assert es["initial_prompt"].startswith("Predicación") and en["initial_prompt"].startswith("Sermon at Stark Road")
+    assert c.decoding()["beam"] == 1 and c.decoding()["initial_prompt"] == "dry_run_ab WHISPER_PROMPT_<lang>"
+    assert get_candidate("w16-ct2").decoding()["beam"] == 5
+
+
 def test_granite_nar_falls_back_to_sdpa_without_flash_attn(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", _fake_torch())
     tf = types.ModuleType("transformers")

@@ -14,6 +14,7 @@ from importlib import import_module
 CANDIDATES: dict[str, tuple[str, str, dict, str]] = {
     "w16-ct2": ("ct2_control", "W16Control", {}, "stark-cuda312"),
     "w16-ct2-fa": ("ct2_control", "W16ControlFA", {}, "stark-cuda312"),
+    "w16-ct2-live": ("ct2_control", "W16LiveControl", {}, "stark-cuda312"),
     "nemotron-3.5": ("nemotron", "NemotronStreaming", {}, "stark-hfasr"),
     "cohere": ("cohere", "CohereTranscribe", {}, "stark-hfasr"),
     "cohere-nano": ("cohere", "CohereNano", {}, "stark-hfasr"),
