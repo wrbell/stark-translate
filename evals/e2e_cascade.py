@@ -120,6 +120,7 @@ def main(argv=None) -> int:
     ap.add_argument("--registry", default=str(SERMON_REGISTRY))
     ap.add_argument("--tmpdir", default="/mnt/e/tmp")
     a = ap.parse_args(argv)
+    get_normalizer(a.lang)  # fail before the GPU pass if whisper_normalizer is missing in this venv
     test_ledger.enforce([a.set], release=False, tier="dev", system=f"e2e_cascade:{a.candidate}")
     out = Path(a.out)
     if out.exists():
