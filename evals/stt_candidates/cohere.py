@@ -7,7 +7,32 @@ so `lang_ids` stays None. Audio over 35 s is split by the processor.
 
 from __future__ import annotations
 
-from .base import SttCandidate, resolve_snapshot, torch_dtype
+import time
+
+import numpy as np
+
+from .base import SAMPLE_RATE, SttCandidate, load_audio_16k, resolve_snapshot, torch_dtype
+
+# The processor splits audio longer than max_audio_clip_s - overlap_chunk_second (35 - 5 s).
+# Padding never goes past this, so a padded clip is never split.
+MAX_BUCKET_S = 30.0
+
+
+def bucket_lengths(bucket_s: float) -> list[int]:
+    """Sample counts of all buckets: multiples of `bucket_s` up to `MAX_BUCKET_S`."""
+    step = round(bucket_s * SAMPLE_RATE)
+    if step <= 0:
+        raise ValueError("cohere: pad_bucket_s must be greater than 0")
+    return list(range(step, round(MAX_BUCKET_S * SAMPLE_RATE) + 1, step))
+
+
+def pad_to_bucket(wave: np.ndarray, bucket_s: float) -> np.ndarray:
+    """Right-pad with zeros to the next bucket. A clip over the largest bucket stays unchanged."""
+    n = len(wave)
+    for length in bucket_lengths(bucket_s):
+        if n <= length:
+            return wave if n == length else np.pad(wave, (0, length - n))
+    return wave
 
 
 class CohereTranscribe(SttCandidate):
@@ -29,8 +54,26 @@ class CohereTranscribe(SttCandidate):
         dtype = torch_dtype(self.device, self.opts.get("dtype"))
         if self.opts.get("compile") and not self.opts.get("static_cache"):
             raise ValueError("cohere: opt compile needs static_cache=true")
+        if self.opts.get("pad_bucket_s") is not None:
+            bucket_lengths(float(self.opts["pad_bucket_s"]))
+        if self.opts.get("warmup_buckets") and not (
+            self.opts.get("pad_bucket_s") is not None and self.opts.get("compile")
+        ):
+            raise ValueError("cohere: opt warmup_buckets needs pad_bucket_s and compile=true")
         kw = {"attn_implementation": self.opts["attn"]} if self.opts.get("attn") else {}
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=dtype, **kw).to(self.device).eval()
+        self.warmup_s = self.warmup_n = None
+        if self.opts.get("warmup_buckets"):
+            self._warmup()
+
+    def _warmup(self) -> None:
+        """One generate on silence per bucket length, so the graph captures happen at load."""
+        t0 = time.perf_counter()
+        lengths = bucket_lengths(float(self.opts["pad_bucket_s"]))
+        for n in lengths:
+            self._generate([np.zeros(n, dtype=np.float32)], "en")
+        self.warmup_s = round(time.perf_counter() - t0, 3)
+        self.warmup_n = len(lengths)
 
     def decoding(self) -> dict:
         gen = getattr(self.model, "generation_config", None)
@@ -38,11 +81,14 @@ class CohereTranscribe(SttCandidate):
             "beam": getattr(gen, "num_beams", None) or 1,
             "max_new_tokens": int(self.opts.get("max_new_tokens", 448)),
         }
-        for key in ("attn", "static_cache", "compile", "compile_mode"):
+        for key in ("attn", "static_cache", "compile", "compile_mode", "pad_bucket_s", "warmup_buckets"):
             if self.opts.get(key):
                 out[key] = self.opts[key]
         if self.opts.get("compile"):
             out["compile_mode"] = self.opts.get("compile_mode", "reduce-overhead")
+        if getattr(self, "warmup_n", None) is not None:
+            out["warmup_s"] = self.warmup_s
+            out["warmup_n_buckets"] = self.warmup_n
         return out
 
     def _speed_kwargs(self) -> dict:
@@ -63,18 +109,26 @@ class CohereTranscribe(SttCandidate):
         return {"cache_implementation": "static", "compile_config": CompileConfig(mode=mode)}
 
     def _transcribe(self, paths, lang):
+        audio = list(paths)
+        if self.opts.get("pad_bucket_s") is not None:
+            # The feature extractor takes audio_lengths and the attention mask from the
+            # waveform it gets, so padding here makes every clip in a bucket the same shape.
+            audio = [pad_to_bucket(load_audio_16k(p), float(self.opts["pad_bucket_s"])) for p in audio]
+        return self._generate(audio, lang), [None] * len(audio)
+
+    def _generate(self, audio, lang):
         import torch
 
         # `language` is a code, or None to let the model detect it (opt "auto_lang").
         language = None if self.opts.get("auto_lang") else lang
-        inputs = self.processor.apply_transcription_request(list(paths), language=language)
+        inputs = self.processor.apply_transcription_request(audio, language=language)
         inputs = inputs.to(self.model.device, dtype=self.model.dtype)
         with torch.inference_mode():
             outputs = self.model.generate(
                 **inputs, max_new_tokens=int(self.opts.get("max_new_tokens", 448)), **self._speed_kwargs()
             )
         texts = self.processor.decode(outputs, skip_special_tokens=True, audio_chunk_index=inputs["audio_chunk_index"])
-        return list(texts), [None] * len(paths)
+        return list(texts)
 
 
 class CohereNano(CohereTranscribe):

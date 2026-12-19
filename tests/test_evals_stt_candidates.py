@@ -235,6 +235,64 @@ def test_cohere_compile_default_mode_and_requires_static_cache(monkeypatch):
         c.load("cpu", compile=True)
 
 
+def test_cohere_bucket_lengths_and_padding_arithmetic():
+    import numpy as np
+
+    assert cohere.bucket_lengths(10.0) == [160000, 320000, 480000]
+    assert len(cohere.bucket_lengths(1.0)) == 30
+    assert len(cohere.pad_to_bucket(np.zeros(16000, np.float32), 1.0)) == 16000  # exact multiple
+    assert len(cohere.pad_to_bucket(np.zeros(16001, np.float32), 1.0)) == 32000  # rounds up
+    assert len(cohere.pad_to_bucket(np.zeros(100, np.float32), 4.0)) == 64000
+    padded = cohere.pad_to_bucket(np.ones(16001, np.float32), 1.0)
+    assert padded[:16001].min() == 1.0 and padded[16001:].max() == 0.0  # zeros on the right
+    cap = np.ones(30 * 16000, np.float32)
+    assert cohere.pad_to_bucket(cap, 1.0) is cap
+    # 29 s is over the largest 4 s bucket (28 s): unchanged, and never padded past 30 s.
+    long_clip = np.ones(29 * 16000, np.float32)
+    assert cohere.pad_to_bucket(long_clip, 4.0) is long_clip
+    over = np.ones(31 * 16000, np.float32)
+    assert cohere.pad_to_bucket(over, 1.0) is over
+
+
+def test_cohere_pad_bucket_feeds_padded_arrays(monkeypatch):
+    import numpy as np
+
+    monkeypatch.setattr(cohere, "load_audio_16k", lambda p: np.ones(20000, np.float32))
+    model, _ = _cohere_fakes(monkeypatch)
+    c = cohere.CohereTranscribe()
+    c.load("cpu", pad_bucket_s=1.0)
+    c.transcribe(["a.wav"], "en")
+    proc = c.processor
+    audio = proc.apply_transcription_request.call_args.args[0]
+    assert len(audio) == 1 and len(audio[0]) == 32000
+    assert c.decoding()["pad_bucket_s"] == 1.0
+    assert "warmup_s" not in c.decoding()
+
+
+def test_cohere_pad_bucket_option_validation(monkeypatch):
+    _cohere_fakes(monkeypatch)
+    for opts in (
+        {"warmup_buckets": True},
+        {"warmup_buckets": True, "pad_bucket_s": 1.0},
+        {"warmup_buckets": True, "compile": True, "static_cache": True},
+    ):
+        with pytest.raises(ValueError, match="warmup_buckets"):
+            cohere.CohereTranscribe().load("cpu", **opts)
+    with pytest.raises(ValueError, match="pad_bucket_s"):
+        cohere.CohereTranscribe().load("cpu", pad_bucket_s=0)
+
+
+def test_cohere_warmup_runs_one_generate_per_bucket(monkeypatch):
+    model, _ = _cohere_fakes(monkeypatch)
+    c = cohere.CohereTranscribe()
+    c.load("cpu", pad_bucket_s=5.0, compile=True, static_cache=True, warmup_buckets=True)
+    sizes = [len(a[0]) for a in (x.args[0] for x in c.processor.apply_transcription_request.call_args_list)]
+    assert sizes == [5 * 16000 * k for k in range(1, 7)]
+    assert model.generate.call_count == 6
+    d = c.decoding()
+    assert d["warmup_n_buckets"] == 6 and d["warmup_s"] >= 0 and d["warmup_buckets"] is True
+
+
 def _fake_faster_whisper(seen):
     fw = types.ModuleType("faster_whisper")
 
