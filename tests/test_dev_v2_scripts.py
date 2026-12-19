@@ -84,6 +84,35 @@ def test_gen_scripture_set_is_opt_in(tmp_path):
     assert r.stdout.count("--set") == 6 and r.stdout.count("--out") == 6  # three sets per arm, paired
 
 
+def test_gen_es_en_set_is_opt_in_and_combines_with_scripture(tmp_path):
+    arms = {"ARMS": "e2b_sft_v3 riva4b_q4km_us", "SCORE": "0"}
+    assert "sermon_es_en.jsonl" not in gen(tmp_path, **arms).stdout
+    r = gen(tmp_path, SETS_EXTRA="sermon_es_en", **arms)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("mt_sermon_es_en/dev.jsonl") == 2 and "scripture.jsonl" not in r.stdout
+    r = gen(tmp_path, SETS_EXTRA="scripture sermon_es_en", **arms)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count("--set") == 8  # four sets per arm
+
+
+def test_gen_adds_es_en_to_an_arm_that_has_scripture(tmp_path):
+    arm = tmp_path / "run" / "e2b_sft_v3"
+    arm.mkdir(parents=True)
+    for f in (
+        "sermon_en_es.jsonl",
+        "terms_full.jsonl",
+        "scripture.jsonl",
+        "server.log",
+        "server_scripture.log",
+        "meta.json",
+    ):
+        (arm / f).write_text("{}")
+    r = gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="sermon_es_en")
+    assert r.returncode == 0, r.stderr  # the scripture server log does not block a later extra set
+    assert r.stdout.count(" --serve ") == 1 and "server_sermon_es_en.log" in r.stdout
+    assert "scripture.jsonl" not in r.stdout
+
+
 def test_gen_rejects_an_unknown_extra_set(tmp_path):
     assert gen(tmp_path, ARMS="e2b_sft_v3", SCORE="0", SETS_EXTRA="nope").returncode == 2
 
