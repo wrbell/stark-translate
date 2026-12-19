@@ -207,7 +207,9 @@ def stt_summary_side(f):
     return {k: v for k, v in vals.items() if v is not None}
 
 
-def latency_from_meta(system_dir, control_dir, set_name, control_set_name=None):
+def latency_from_meta(
+    system_dir, control_dir, set_name, control_set_name=None, system_summary=None, control_summary=None
+):
     """`latency` input of the gate from the arms' meta.json files, or None when either is missing.
 
     Reads `sets[set_name].latency_ms_p95` and `sets[set_name].vram_peak_gb`; the top-level
@@ -215,9 +217,14 @@ def latency_from_meta(system_dir, control_dir, set_name, control_set_name=None):
 
     An STT screen writes no meta.json. It writes `<tag>.summary.json` (see `stt_summary_side`);
     the tag differs per side, so `control_set_name` names the control's (default: `set_name`).
+
+    `system_summary` and `control_summary` (STT only) name the `<tag>.summary.json` to read for that
+    side, in place of the meta.json or summary beside the outputs.
     """
 
-    def side(arm_dir, name):
+    def side(arm_dir, name, override=None):
+        if override:
+            return stt_summary_side(override)
         f = Path(arm_dir) / "meta.json"
         if not f.exists():
             return stt_summary_side(Path(arm_dir) / f"{name}.summary.json")
@@ -227,7 +234,8 @@ def latency_from_meta(system_dir, control_dir, set_name, control_set_name=None):
         vals = {"latency_p95_ms": st.get("latency_ms_p95"), "peak_mem_mb": gb * 1024 if gb is not None else None}
         return {k: v for k, v in vals.items() if v is not None}
 
-    s, c = side(system_dir, set_name), side(control_dir, control_set_name or set_name)
+    s = side(system_dir, set_name, system_summary)
+    c = side(control_dir, control_set_name or set_name, control_summary)
     return None if s is None or c is None else {"system": s, "control": c}
 
 
@@ -486,6 +494,8 @@ def main(argv=None):
     ap.add_argument("--system", required=True)
     ap.add_argument("--control", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--system-summary", help="STT only: read the system's gate latency/VRAM from this summary.json")
+    ap.add_argument("--control-summary", help="STT only: read the control's gate latency/VRAM from this summary.json")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--tier-config", help="YAML file that overrides the tier keys")
     ap.add_argument("--term-results")
@@ -536,6 +546,8 @@ def main(argv=None):
             exclude_splits=() if a.tier == "release" else ("test",),  # screens never score test items
         )
         term_results = term_report["gate"]
+    if (a.system_summary or a.control_summary) and a.task != "stt":
+        ap.error("--system-summary and --control-summary are for --task stt")
     report = run_eval(
         a.task,
         a.tier,
@@ -551,7 +563,12 @@ def main(argv=None):
         split=split,
         overlap=a.judge_overlap,
         latency=latency_from_meta(
-            Path(a.system).parent, Path(a.control).parent, Path(a.system).stem, Path(a.control).stem
+            Path(a.system).parent,
+            Path(a.control).parent,
+            Path(a.system).stem,
+            Path(a.control).stem,
+            system_summary=a.system_summary,
+            control_summary=a.control_summary,
         ),
         hw_tier=a.hw_tier,
     )
@@ -559,6 +576,8 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     if term_report is not None:
         report["terms"] = term_report
+    if a.system_summary or a.control_summary:  # trace which summaries fed the latency and VRAM inputs
+        report["latency_summaries"] = {"system": a.system_summary, "control": a.control_summary}
     (out / "report.json").write_text(json.dumps(report, indent=2))
     (out / "report.md").write_text(render_md(report))
     print(f"gate: {report['gate']['verdict']}  ->  {out}")
