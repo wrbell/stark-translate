@@ -163,3 +163,64 @@ is `fail`, on the term guardrails `all` (bound −0.0667) and `other` (bound
 latency-or-memory claim does not, but a failed guardrail makes the verdict
 fail. "All 12 verdicts are the same" is still correct. Found by the Carbon
 review of 22:57.
+
+## Correction 2026-12-19: NeMo batch-1 VRAM (queue jobs 84, 86, 88, 90)
+
+The NeMo rows of the batch-1 table in the addendum above are too high. They
+came from job 80 (`b1vram2_20261218`, VRAM_SCHEMA 3: a 0.2 s poll sampler
+and batch-1 window marks keyed by time). Three later runs used VRAM_SCHEMA 4
+(one `nvidia-smi -lms` child, a density rule, marks keyed by id; #316,
+#322). All are `--latency-n 100` batch-1 passes on the dev sets.
+
+| Model | Set | Job 80 (schema 3) | Schema 4 | Samples | Source |
+| --- | --- | --- | --- | --- | --- |
+| Parakeet TDT v3 | ES FLEURS | 5,405 MiB | 2,994 MiB | 162/178 | job 84 |
+| Parakeet TDT v3 | ES FLEURS | 5,405 MiB | 2,980 MiB | 129/143 | job 88 (`--no-offline`) |
+| Parakeet TDT v3 | ES Common Voice | 5,120 MiB | 2,802 MiB | 131/143 | job 84 |
+| Parakeet TDT v3 | EN dev_fresh | 5,315 MiB | invalid (2,938) | 197/480 | job 84 |
+| Canary 1B v2 | ES FLEURS | 10,293 MiB | 6,697 MiB | 588/645 | job 84 |
+| Canary 1B v2 | ES FLEURS | 10,293 MiB | 6,706 MiB | 345/379 | job 88 (`--no-offline`) |
+| Canary 1B v2 | ES Common Voice | 9,945 MiB | 6,570 MiB | 285/313 | job 84 |
+| Canary 1B v2 | EN dev_fresh | 10,295 MiB | invalid (0 samples) | 0 | job 84 |
+| Cohere 2B | EN / FLEURS / CV | 4,711 / 4,737 / 4,587 MiB | 4,710 / 4,736 / 4,586 MiB | dense | job 90 |
+| Cohere Nano | EN / FLEURS / CV | 1,273 / 1,271 / 1,123 MiB | 1,272 / 1,270 / 1,122 MiB | dense | job 90 |
+| W16 CT2 | EN / FLEURS / CV | 1,127 MiB | 1,126 MiB | 340/375, 247/272, 183/201 | job 86 |
+
+Sources: `/mnt/e/data/stt_screen/nemo_nograph_20261218/*/*.summary.json`
+(job 84, CUDA graphs off, batch-8 pass first), `b1iso_20261219` (job 88),
+`b1vram4_20261219` (job 90), `b1vram3_20261218` (job 86); logs
+`/mnt/e/logs/gpu_queue/{84,86,88,90}.log`.
+
+- Jobs 84 and 88 agree within 15 MiB with and without the batch-8 pass. The
+  NeMo batch-1 footprint is about 2.8–3.0 GB (Parakeet) and 6.6–6.7 GB
+  (Canary), not 5.1–5.4 GB and 9.9–10.3 GB.
+- Cohere and W16 values are the same under both schemas. Only the NeMo
+  windows changed. The cause is not isolated. Job 80 Canary had 153
+  samples on FLEURS, so sample density alone does not explain it; the
+  time-keyed marks (replaced in #322) are the likely cause.
+- In job 84, Canary EN had no samples (the driver did not answer
+  `nvidia-smi` during the stall of 23:14–23:51) and Parakeet EN had 197 of
+  480 expected samples. Both fail the density rule.
+- Job 90 latency is not clean: the nightly test suite ran on the CPU at the
+  same time. Use its VRAM values only.
+
+### NeMo verdicts with CUDA graphs off (`nemo_nograph_20261218/scores_b1`)
+
+Job 86 re-gated the job 84 pairs against the W16 schema-4 summary. The
+verdicts are the same as in `scores_corpus` and `scores_b1`:
+
+| Model | EN dev_fresh | ES FLEURS | ES Common Voice |
+| --- | --- | --- | --- |
+| Parakeet TDT v3 | fail (WER, terms `all`, `doctrine`, `name`, `other`) | pass (latency claim) | pass (WER and latency claims) |
+| Canary 1B v2 | fail (WER, terms `all`, `doctrine`, `name`, `other`) | pass (WER claim) | pass (WER claim) |
+
+- Now the WER inputs and the latency/VRAM inputs of each NeMo pair come
+  from one configuration (CUDA graphs off). This closes the "mixed NeMo
+  configuration" limit above.
+- The two EN pairs were re-gated before #322. Their `peak_mem_mb` input is
+  the whole-run value (Parakeet 10,734 MiB, Canary 14,263 MiB), because
+  batch 1 was invalid. Under #322 they have no memory input. Their WER and
+  term guardrails fail on any memory value.
+- The "memory budget" limit above stays open. With the corrected values,
+  Parakeet passes on ES at about 2.5–2.7x the W16 batch-1 footprint, and Canary
+  at about 6x. No STT default changes on these dev results.
