@@ -166,3 +166,13 @@ def test_gen_src_field_reaches_only_the_sermon_set(tmp_path):
     assert r.returncode == 0, r.stderr
     assert r.stdout.count("--src-field") == 2  # one per arm, none for terms or scripture
     assert r.stdout.count("mt_sermon_en_es/dev_v2.jsonl=src_asr") == 2
+
+
+def test_gen_skip_terms_drops_the_term_set_and_its_report(tmp_path):
+    """A cascade run changes only the sermon source; SKIP_TERMS=1 does not regenerate terms_full (Carbon 0657 F2)."""
+    arms = {"ARMS": "control_e4b_q4km_b9022 e2b_sft_v3"}
+    assert "terms_full" in gen(tmp_path, **arms).stdout
+    r = gen(tmp_path, SKIP_TERMS="1", **arms)
+    assert r.returncode == 0, r.stderr
+    assert "terms_full" not in r.stdout
+    assert r.stdout.count("sermon_en_es.jsonl") == 2

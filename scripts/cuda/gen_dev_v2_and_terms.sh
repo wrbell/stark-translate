@@ -35,6 +35,7 @@
 # Settings: STARK_EVAL_DATA, OUT (new dir; the script refuses an existing arm dir), SETS_EXTRA, EN_ES_DEV, TERMS, CONTROL,
 #   SRC_FIELD (default src: the row field the generator translates for the sermon_en_es set only, passed as
 #   --src-field <file>=<field>; terms and extra sets keep src; use src_asr on a cascade set; scoring keeps gold src),
+#   SKIP_TERMS=1 (no terms_full set and no term report: a cascade run changes only the sermon source),
 #   METRICS, SCORE=0 (generate only), LIMIT (quick test, do not score), PORT, LLAMA_B9022, LLAMA_V120, EVAL_PY, GEN_PY.
 
 set -uo pipefail
@@ -52,6 +53,7 @@ ARMS="${ARMS:-control_e4b_q4km_b9022 riva4b_q4km_us riva4b_q8_0_es e4b_sft_v3 e2
 METRICS="${METRICS:-chrf comet22 xcomet-xl metricx-xl-ref metricx-xl-qe cometkiwi}"
 PORT="${PORT:-8094}"
 SRC_FIELD="${SRC_FIELD:-src}"
+SKIP_TERMS="${SKIP_TERMS:-0}"
 DRY="${DRY:-0}"; SCORE="${SCORE:-1}"; SETS_EXTRA="${SETS_EXTRA:-}"
 LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
 LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
@@ -103,7 +105,8 @@ XLOG="server_${SETS_EXTRA// /_}.log"   # server log of a later extra-set pass in
 arm_sets() {
     local d="$OUT/$1" name f
     SETS=(); PENDING=()
-    local x specs=("sermon_en_es:$DATA/mt_sermon_en_es/$EN_ES_DEV" "terms_full:$TERMS")
+    local x specs=("sermon_en_es:$DATA/mt_sermon_en_es/$EN_ES_DEV")
+    [ "$SKIP_TERMS" = 1 ] || specs+=("terms_full:$TERMS")
     for x in $SETS_EXTRA; do specs+=("$x:$(extra_file "$x")"); done
     for spec in "${specs[@]}"; do
         name=${spec%%:*}; f=${spec#*:}
@@ -164,7 +167,7 @@ run env STARK_MT_DEV_FILES="sermon_en_es=$EN_ES_DEV" "$EVAL_PY" -m evals.rebasel
     --control "$CONTROL" --device cuda --ref-agg mean --metrics $METRICS || { echo "FAIL scoring"; status=1; }
 [ "$DRY" = 1 ] || nvidia-smi --query-gpu=memory.used --format=csv,noheader   # must fall back before the next job
 for arm in $ARMS; do
-    [ "$arm" = "$CONTROL" ] && continue
+    [ "$arm" = "$CONTROL" ] || [ "$SKIP_TERMS" = 1 ] && continue
     [ -e "$OUT/$arm/terms_full_report.json" ] && { echo "keep $OUT/$arm/terms_full_report.json"; continue; }
     run "$EVAL_PY" -m evals.terms --items "$TERMS" --system "$OUT/$arm/terms_full.jsonl" \
         --control "$OUT/$CONTROL/terms_full.jsonl" --subset full --out "$OUT/$arm/terms_full_report.json" \
