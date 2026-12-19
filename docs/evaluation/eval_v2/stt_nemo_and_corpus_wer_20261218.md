@@ -152,3 +152,14 @@ changes, both from the Holm family (#305) and the batch-1 inputs:
   4.7x the W16 batch-1 footprint, and Canary passes at about 10 GB. A
   per-component budget is Willem's decision. Until then no STT default
   changes on these dev results.
+
+## Correction 2026-12-18 (night)
+
+The addendum above says that Cohere Nano on ES Common Voice "still passes"
+in `scores_b1`. That is wrong. The verdict in
+`/mnt/e/data/stt_screen/fair_20261217/scores_b1/cohere-nano__stt_es_common_voice_dev/report.json`
+is `fail`, on the term guardrails `all` (bound −0.0667) and `other` (bound
+−0.3750), the same as in `scores_corpus`. The WER claim holds and the
+latency-or-memory claim does not, but a failed guardrail makes the verdict
+fail. "All 12 verdicts are the same" is still correct. Found by the Carbon
+review of 22:57.
