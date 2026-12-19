@@ -7,6 +7,7 @@ import types
 import pytest
 
 from evals import gen_mt, rebaseline, run, run_stt_screen, terms, test_ledger
+from evals.mt_candidates import riva_translate
 
 
 @pytest.fixture
@@ -144,3 +145,48 @@ def test_run_terms_items_guard(sets, ledger, monkeypatch):
         run.main(base)
     assert "--tier release" in str(e.value)
     assert not ledger.exists() and not seen
+
+
+@pytest.fixture
+def mixed_terms(tmp_path):
+    p = tmp_path / "terms_v1.1.jsonl"
+    rows = [{"id": "a", "split": "dev"}, {"id": "b", "split": "test"}]
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return p
+
+
+def _seen_kwargs(monkeypatch, module):
+    seen = []
+
+    def spy(*a, **k):
+        seen.append(k)
+        raise Stop
+
+    monkeypatch.setattr(module, "read_items", spy)
+    if module is riva_translate:  # no server: the engine load must not connect
+        monkeypatch.setattr(riva_translate.RivaLlamaCppEngine, "load", lambda self: self)
+    return seen
+
+
+@pytest.mark.parametrize("module", [gen_mt, riva_translate])
+def test_release_reads_test_rows_of_a_mixed_file_and_ledgers_it(module, mixed_terms, ledger, monkeypatch):
+    seen = _seen_kwargs(monkeypatch, module)
+    with pytest.raises(Stop):
+        module.main(_mt_argv(mixed_terms, release=True))
+    assert seen[0]["exclude_splits"] == ()
+    assert len(ledger.read_text().splitlines()) == 1  # the mixed file holds test rows: logged
+
+
+@pytest.mark.parametrize("module", [gen_mt, riva_translate])
+def test_without_release_a_mixed_file_drops_test_rows_and_is_not_ledgered(module, mixed_terms, ledger, monkeypatch):
+    seen = _seen_kwargs(monkeypatch, module)
+    with pytest.raises(Stop):
+        module.main(_mt_argv(mixed_terms))
+    assert seen[0]["exclude_splits"] == ("test",)
+    assert not ledger.exists()
+
+
+def test_has_test_rows_scans_rows_not_names(mixed_terms, sets):
+    assert test_ledger.has_test_rows(mixed_terms)
+    assert not test_ledger.has_test_rows(sets["dev"])
+    assert not test_ledger.has_test_rows(mixed_terms.parent / "missing.jsonl")

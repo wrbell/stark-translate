@@ -351,6 +351,7 @@ def main(argv=None):
             for path, out in zip(a.sets, a.outs, strict=True):
                 items = read_items(
                     path,
+                    exclude_splits=() if a.release else ("test",),
                     only_smoke=a.smoke_terms and "terms" in path,
                     lang_pair=a.lang_pair,
                     src_field=src_field_for(a.src_field, path),
