@@ -37,6 +37,22 @@ def test_row_spans_and_missing():
     assert spans == {"v-0001": (0.0, 1.75), "v-0002": (1.75, 3.75)}
 
 
+def test_row_spans_stop_at_neighbour_words():
+    """The margin never reaches into the previous or next Deepgram word (Carbon 0657 F1: bleed into 203/848 rows)."""
+    dg = {
+        "duration": 3.0,
+        "words": [
+            {"word": "a", "start": 0.0, "end": 0.5},
+            {"word": "b", "start": 0.6, "end": 1.0},
+            {"word": "c", "start": 1.05, "end": 1.5},
+        ],
+    }
+    spans = f.row_spans([{"id": "v-0001", "src": "b"}], dg, margin=0.3)
+    assert spans == {"v-0001": (0.5, 1.05)}
+    spans = f.row_spans([{"id": "v-0001", "src": "a"}, {"id": "v-0002", "src": "c"}], dg, margin=0.3)
+    assert spans == {"v-0001": (0.0, 0.6), "v-0002": (1.0, 1.8)}
+
+
 def test_rewrite_row_keeps_gold_src():
     row = {"id": "v-1", "src": "gold", "refs": ["r"], "src_asr": None}
     new = f.rewrite_row(row, "asr")
