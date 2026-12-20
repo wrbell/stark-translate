@@ -55,6 +55,7 @@ except ImportError:
 import argparse
 import asyncio
 import atexit
+import contextlib
 import csv
 import json
 import logging
@@ -84,6 +85,7 @@ import websockets
 
 from settings import settings
 from stark_translate.profiles import apply_profile, resolve_profile
+from tools.caption_log import CaptionLog
 from tools.capture_handoff import CaptureHandoff, CaptureTransportSummary
 from tools.final_queue_pressure import FinalQueuePressure
 from tools.isolated_audio import AudioCaptureError
@@ -171,6 +173,11 @@ _utterance_timings: dict[int, ChunkTiming] = {}
 _chunk_timings: dict[int, ChunkTiming] = {}
 _render_tracker = RenderTracker()
 _session_state = SessionState()
+WS_PING_INTERVAL_S = 20.0
+WS_PING_TIMEOUT_S = 60.0
+_caption_log = CaptionLog()
+SEND_TIMEOUT_S = 2.0
+_close_tasks: set = set()
 _speaker_pending: dict[int, tuple[float, float, str | None]] = {}
 _warmup_future = None
 _translation_active = threading.Event()
@@ -4117,6 +4124,9 @@ async def ws_handler(websocket, path=None):
                 message = json.loads(raw)
             except (ValueError, TypeError):
                 continue
+            if isinstance(message, dict) and message.get("type") == "resync":
+                await _send_snapshot(websocket, message.get("last_event_id"))
+                continue
             if not isinstance(message, dict) or message.get("type") != "caption_rendered":
                 continue
             record = _render_tracker.acknowledge(websocket, message, time.perf_counter())
@@ -4134,6 +4144,30 @@ async def ws_handler(websocket, path=None):
             "ws_disconnect clients=%d total_disconnections=%d", len(ws_clients), _session_state.ws_total_disconnections
         )
         print(f"  Browser disconnected ({len(ws_clients)} client(s))")
+
+
+def _close_slow_client(client):
+    """Close a dropped client in the background; it reconnects and resyncs."""
+
+    async def close():
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(client.close(code=1013, reason="slow client"), SEND_TIMEOUT_S)
+
+    task = asyncio.create_task(close())
+    _close_tasks.add(task)
+    task.add_done_callback(_close_tasks.discard)
+
+
+async def _send_snapshot(websocket, last_event_id):
+    """Answer a display's resync with the finals it missed and the live preview."""
+    last = last_event_id if isinstance(last_event_id, int) and not isinstance(last_event_id, bool) else 0
+    snapshot = _caption_log.snapshot(max(last, 0), SESSION_ID)
+    # Direct send in both delivery modes. Snapshot is built and written with no
+    # await between, so it stays ordered ahead of later broadcasts.
+    try:
+        await asyncio.wait_for(websocket.send(json.dumps(snapshot)), SEND_TIMEOUT_S)
+    except (TimeoutError, websockets.ConnectionClosed):
+        pass
 
 
 def _caption_before_send(client, data, started, queue_ms):
@@ -4210,9 +4244,6 @@ async def broadcast(data):
     data.setdefault("caption_delivery_mode", "queued" if _latency.async_captions else "awaited")
     if _health is not None and data.get("type") == "translation":
         _health.caption(data)
-    if not ws_clients:
-        print("  [ws] No clients connected, skipping broadcast")
-        return
     global _caption_delivery
     # Add the correlation id to the producer record too, so diagnostics can
     # be joined to acknowledgments. Never add post-send durations to payload.
@@ -4225,6 +4256,11 @@ async def broadcast(data):
         data.setdefault("utterance_id", timing.utterance_id)
         for name, value in timing.sample_metadata().items():
             data.setdefault(name, value)
+    # Log before the client check: a phone that connects later gets a snapshot.
+    _caption_log.stamp(data)
+    if not ws_clients:
+        print("  [ws] No clients connected, skipping broadcast")
+        return
     if _latency.async_captions:
         from tools.caption_delivery import CaptionDelivery
 
@@ -4252,7 +4288,11 @@ async def broadcast(data):
         # An awaited broadcast can be scheduled before discard but only start
         # sending afterwards. Already-started sends need the consumer tombstone.
         if _caption_message_allowed(data):
-            await client.send(msg)
+            # Healthy clients are unaffected. A stalled client (phone asleep,
+            # Wi-Fi lost) would hold gather() until TCP gives up, so cap each
+            # send. 2 s is longer than a normal LAN send and short enough that
+            # the next caption is not late for everyone else.
+            await asyncio.wait_for(client.send(msg), SEND_TIMEOUT_S)
 
     _t0 = time.perf_counter()
     results = await asyncio.gather(*[send(client) for client in clients], return_exceptions=True)
@@ -4264,6 +4304,7 @@ async def broadcast(data):
             logger.warning("ws_send_failure: %s", result)
             print(f"  [ws] Send failed: {result}")
             dead.add(client)
+            _close_slow_client(client)
     ws_clients.difference_update(dead)
     ok = len(clients) - len(dead)
     if ok > 0:
@@ -5776,7 +5817,10 @@ async def main_async(args):
         ws_handler,
         "0.0.0.0",
         args.ws_port,
-        ping_interval=None,  # disable pings — inference blocks event loop
+        # Keepalive detects dead phones. The long timeout tolerates an
+        # inference stall that delays the pong; see docs/agents/displays.md.
+        ping_interval=WS_PING_INTERVAL_S,
+        ping_timeout=WS_PING_TIMEOUT_S,
     )
 
     # Start TTS audio WebSocket server (separate port for binary PCM)

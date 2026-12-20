@@ -267,7 +267,6 @@
 <script>
 (function() {
   const WS_URL = StarkDisplayConnection.websocketUrl(location);
-  const RECONNECT_MS = 2000;
   const MAX_VISIBLE_CHUNKS = 10;
 
   // State
@@ -413,10 +412,13 @@
   }
 
   // ── WebSocket connection ──
+  const link = StarkDisplayConnection.link({wakeLock: true});
+
   function connect() {
     ws = new WebSocket(WS_URL);
 
     ws.onopen = function() {
+      link.opened(ws);
       statusDot.classList.add('connected');
 
       // Fade out status dot after 4 seconds of stable connection
@@ -429,7 +431,7 @@
     ws.onclose = function() {
       statusDot.classList.remove('connected');
       statusDot.classList.remove('fade-out');
-      setTimeout(connect, RECONNECT_MS);
+      link.closed(connect);
     };
 
     ws.onerror = function() {
