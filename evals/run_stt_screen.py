@@ -267,7 +267,7 @@ def run_latency_pass(cand, rows: list[dict], n: int = 100, seed: int = 0, clock=
     lat = [x["latency_ms"] for x in recs]
     audio_s = sum(x["audio_s"] for x in recs)
     # the ordered clip ids (row "id"): same n/seed/set on other rows (stride, limit) times other clips
-    ids = hashlib.sha256("\n".join(x["id"] for x in recs).encode()).hexdigest()
+    ids = hashlib.sha256("\n".join(str(x["id"]) for x in recs).encode()).hexdigest()
     return {
         "n": len(recs),
         "seed": seed,
