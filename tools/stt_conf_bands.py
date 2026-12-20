@@ -52,7 +52,8 @@ def load_live_suppress(path: Path = LIVE_PIPELINE) -> Callable:
             consts.append(n)
     module = ast.Module(body=[*consts, *funcs], type_ignores=[])
     ns: dict = {}
-    exec(compile(ast.fix_missing_locations(module), str(path), "exec"), ns)
+    # Runs only functions and constants taken from this repo's own dry_run_ab.py, never outside input.
+    exec(compile(ast.fix_missing_locations(module), str(path), "exec"), ns)  # nosec B102
     return ns["_should_suppress"]
 
 
