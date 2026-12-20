@@ -32,7 +32,9 @@ from pathlib import Path
 
 from evals import glossary_prompt, test_ledger
 
-SERVER_FLAGS = ["-ngl", "999", "-c", "512", "-ctk", "q8_0", "-ctv", "q8_0"]
+# --cache-ram 0: no host prompt cache. Its saves stalled requests by 1-2.4 s (GPU job 128, 2026-12-20,
+# llama_stall_diag_20261220); outputs were identical with and without it (200/200).
+SERVER_FLAGS = ["-ngl", "999", "-c", "512", "-ctk", "q8_0", "-ctv", "q8_0", "--cache-ram", "0"]
 WARMUP = (("Hello.", "en", "es"), ("The Lord is my shepherd.", "en", "es"), ("Dios es amor.", "es", "en"))
 
 
@@ -198,7 +200,7 @@ class VramSampler:
 
 
 def start_server(server_bin, model, port=8090, extra=()):
-    """Start llama-server with the start_server.sh flags. Return the Popen (the caller stops it by PID)."""
+    """Start llama-server with the start_server.sh flags plus `--cache-ram 0`. Return the Popen (the caller stops it by PID)."""
     cmd = [server_bin, "-m", str(model), "--host", "127.0.0.1", "--port", str(port), *SERVER_FLAGS, *extra]
     log = open(os.environ.get("STARK_SERVER_LOG", os.devnull), "ab")
     return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)

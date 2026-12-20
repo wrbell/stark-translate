@@ -160,3 +160,13 @@ def test_read_items_src_field_and_missing_field(tmp_path):
         read_items(p, src_field="nope")
     assert src_field_for(["src_asr"], "a") == "src_asr"
     assert src_field_for([f"{p}=src_asr"], p) == "src_asr" and src_field_for([f"{p}=src_asr"], "other") == "src"
+
+
+def test_server_flags_turn_off_the_host_prompt_cache(monkeypatch):
+    # GPU job 128 (2026-12-20): host prompt-cache saves stalled requests 1-2.4 s; --cache-ram 0 removed every stall
+    # with 200/200 identical outputs. Both pinned servers (b9022, v1.2.0) accept the flag.
+    seen = {}
+    monkeypatch.setattr(gen_mt.subprocess, "Popen", lambda cmd, **k: seen.setdefault("cmd", cmd))
+    gen_mt.start_server("llama-server", "m.gguf")
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--cache-ram") + 1] == "0"
