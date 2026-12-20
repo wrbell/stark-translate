@@ -293,6 +293,61 @@ def test_cohere_warmup_runs_one_generate_per_bucket(monkeypatch):
     assert d["warmup_n_buckets"] == 6 and d["warmup_s"] >= 0 and d["warmup_buckets"] is True
 
 
+def _reuse_cohere(monkeypatch, **extra):
+    monkeypatch.setattr(cohere, "load_audio_16k", lambda p: np.ones(20000, np.float32))
+    model, _ = _cohere_fakes(monkeypatch)
+    cache = MagicMock()
+    shape = {"n": 100}
+    inputs = {"audio_chunk_index": [0], "input_features": MagicMock(), "decoder_input_ids": MagicMock()}
+
+    def to(*a, **k):
+        inputs["input_features"].shape = (1, 80, shape["n"])
+        inputs["decoder_input_ids"].shape = (1, 9)
+        return inputs
+
+    c = cohere.CohereTranscribe()
+    c.load("cpu", static_cache=True, compile=True, pad_bucket_s=1.0, reuse_cache=True, **extra)
+    c.processor.apply_transcription_request.return_value.to = to
+    model.generate.side_effect = lambda **kw: (
+        MagicMock(cache=cache, sequences="seq") if kw.get("return_dict_in_generate") else "seq"
+    )
+    return c, model, cache, shape
+
+
+def test_cohere_reuse_cache_needs_static_cache_and_buckets(monkeypatch):
+    _cohere_fakes(monkeypatch)
+    for opts in (
+        {"reuse_cache": True},
+        {"reuse_cache": True, "static_cache": True},
+        {"reuse_cache": True, "pad_bucket_s": 1.0},
+    ):
+        with pytest.raises(ValueError, match="reuse_cache"):
+            cohere.CohereTranscribe().load("cpu", **opts)
+
+
+def test_cohere_reuse_cache_passes_same_cache_and_resets(monkeypatch):
+    c, model, cache, shape = _reuse_cohere(monkeypatch)
+    c.transcribe(["a.wav"], "en")
+    first = model.generate.call_args.kwargs
+    assert first["return_dict_in_generate"] is True and first["cache_implementation"] == "static"
+    cache.reset.assert_not_called()
+    c.transcribe(["a.wav"], "en")
+    second = model.generate.call_args.kwargs
+    assert second["cache"] is cache and "cache_implementation" not in second
+    assert "return_dict_in_generate" not in second and "compile_config" in second
+    cache.reset.assert_called_once()
+    shape["n"] = 200  # a new bucket gets its own cache
+    c.transcribe(["a.wav"], "en")
+    assert "cache" not in model.generate.call_args.kwargs
+    assert c.decoding()["reuse_cache"] is True
+
+
+def test_cohere_reuse_cache_off_keeps_default_call(monkeypatch):
+    c, _, gen = _cohere_run(monkeypatch, static_cache=True, compile=True)
+    assert "cache" not in gen and "return_dict_in_generate" not in gen
+    assert "reuse_cache" not in c.decoding()
+
+
 def _fake_faster_whisper(seen):
     fw = types.ModuleType("faster_whisper")
 
