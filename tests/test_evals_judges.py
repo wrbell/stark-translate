@@ -322,9 +322,9 @@ def test_check_judges_and_gate_refusal(tmp_path):
     )  # guardrails hold, no claim
     failed = {"verdict": "fail", "judges": ["hydrogen"]}
     assert run.gate_verdict({}, cfg, {}, failed, calibration_path=path)["verdict"] == "fail"
-    # a verdict that names no judge cannot fill the slot: no hand-written "pass"
+    # a verdict that names no judge pair cannot fill the slot: no hand-written "pass"
     anon = run.gate_verdict({}, cfg, {}, {"verdict": "pass"}, calibration_path=path)
-    assert anon["verdict"] == "incomplete" and any("names no judge" in m for m in anon["missing_inputs"])
+    assert anon["verdict"] == "incomplete" and any("required judge pair" in m for m in anon["missing_inputs"])
     # a fail verdict still fails, named or not
     assert run.gate_verdict({}, cfg, {}, {"verdict": "fail"}, calibration_path=path)["verdict"] == "fail"
 

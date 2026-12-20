@@ -388,3 +388,32 @@ The rule now:
 
 The re-gate folder `stt_screen/regate_termfix_20261220` used the #351 rule. It is superseded. The re-gate runs
 again into a new folder.
+
+## Addendum 2026-12-20: judge pair and paired latency in the default gate
+
+Two gaps in the automatic default gate are closed. This addendum changes the
+rules above where they disagree.
+
+- **Judge pair.** AGENTS.md needs the Gemini hydrogen and neon judges for a
+  default change. A judge verdict now gates a default only when its `judges`
+  list has `hydrogen` and a neon variant (a name that starts with `neon`), and
+  each is calibrated. Terra (codex) may be present as well, so the agy and
+  Terra split of the judging load still works. Terra never replaces hydrogen or
+  neon. Without the pair the gate is `incomplete` and the reason names the
+  missing judge. Code: `evals/run.py` (`judge_pair_gap`, `gate_verdict`).
+- **Latency claim.** The claim "a latency or memory gain of 15 % or more" now
+  counts a latency gain only when two conditions hold. The tier has a latency
+  budget (`budgets.latency_p95_ms`), and the system and the control timed the
+  same batch-1 clip sample. The gate reads the sample from `latency_b1`
+  (`n`, `seed`) and `set` in the two `summary.json` files. If they differ, or
+  a summary does not record them, the gain is listed as report only and cannot
+  promote. A memory gain is not changed: `peak_mem_mb` is the VRAM delta of
+  the run, not a per-clip statistic. Code: `evals/gate.py`
+  (`evaluate`), `evals/run.py` (`latency_from_meta`, `stt_summary_side`).
+- **Evidence.** The report
+  `/mnt/e/data/stt_screen/regate_termfix2_20261220/default__cohere-bk__dev_fresh_dev/report.md`
+  said "Default gate: pass" with only `latency_p95_ms` at 76 %, and the same
+  report lists `latency_p95_ms` as report only (no budget set). The system
+  summary used n=300 clips and the control n=100
+  ([cohere_speed_lora_20261220.md](cohere_speed_lora_20261220.md)). Under the
+  new rule its verdict is `no-promotion`. Earlier reports are not rewritten.
