@@ -1,7 +1,7 @@
 """STT screen candidates (Phase 2). Each adapter has `load(device, **opts)` and `transcribe(paths, lang)`.
 
 Venv per stack (see scripts/cuda/make_stt_screen_venvs.sh):
-  stark-hfasr   nemotron-3.5, cohere, cohere-nano, granite-2b, granite-nar
+  stark-hfasr   nemotron-3.5, cohere, cohere-nano, granite-2b, granite-nar, gemma4-e2b-audio, gemma4-e4b-audio
   stark-nemo    parakeet-v3, canary-v2
   stark-cuda312 w16-ct2 (the control arm), w16-ct2-fa (the control with CT2 flash attention)
 """
@@ -20,6 +20,8 @@ CANDIDATES: dict[str, tuple[str, str, dict, str]] = {
     "cohere-nano": ("cohere", "CohereNano", {}, "stark-hfasr"),
     "granite-2b": ("granite", "GraniteSpeech", {}, "stark-hfasr"),
     "granite-nar": ("granite", "GraniteSpeechNAR", {}, "stark-hfasr"),
+    "gemma4-e2b-audio": ("gemma_audio", "Gemma4E2BAudio", {}, "stark-hfasr"),
+    "gemma4-e4b-audio": ("gemma_audio", "Gemma4E4BAudio", {}, "stark-hfasr"),
     "parakeet-v3": ("nemo", "Parakeet", {}, "stark-nemo"),
     "canary-v2": ("nemo", "Canary", {}, "stark-nemo"),
 }

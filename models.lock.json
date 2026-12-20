@@ -458,6 +458,44 @@
       ],
       "comment": "Tokenizer and config for the COMET-22 and CometKiwi encoder (evals/gpu/download_and_selftest.sh). Eval metric only: not a live path. Revision read from the local HF cache refs/main on 2026-12-18."
     },
+    "gemma-4-e2b-it": {
+      "type": "hf-snapshot",
+      "repo_id": "google/gemma-4-E2B-it",
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "subdir": "gemma-4-E2B-it",
+      "required_for": [],
+      "screen_only": true,
+      "required_files": [
+        "config.json",
+        "model.safetensors",
+        "processor_config.json",
+        "tokenizer.json",
+        "chat_template.jinja"
+      ],
+      "file_sha256": {
+        "model.safetensors": "2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550"
+      },
+      "comment": "Gemma 4 E2B instruction-tuned, bf16 safetensors (10246621918 bytes), audio-input STT screen (evals/stt_candidates/gemma_audio.py). Not wired into any live path. File sha256 equals the HF LFS blob name in the local cache."
+    },
+    "gemma-4-e4b-it": {
+      "type": "hf-snapshot",
+      "repo_id": "google/gemma-4-E4B-it",
+      "revision": "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c",
+      "subdir": "gemma-4-E4B-it",
+      "required_for": [],
+      "screen_only": true,
+      "required_files": [
+        "config.json",
+        "model.safetensors",
+        "processor_config.json",
+        "tokenizer.json",
+        "chat_template.jinja"
+      ],
+      "file_sha256": {
+        "model.safetensors": "cfbd3d2f1cd71bd471c37fe2bf8546d5028d41e5736f64e1ca6c6b8893125503"
+      },
+      "comment": "Gemma 4 E4B instruction-tuned, bf16 safetensors (15992595884 bytes), audio-input STT screen (evals/stt_candidates/gemma_audio.py). Not wired into any live path. File sha256 equals the HF LFS blob name in the local cache."
+    },
     "gemma-4-e4b-it-qat-q4_0-gguf": {
       "type": "hf-snapshot",
       "repo_id": "google/gemma-4-E4B-it-qat-q4_0-gguf",
