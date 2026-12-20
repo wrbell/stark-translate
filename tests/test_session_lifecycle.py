@@ -345,6 +345,8 @@ def test_actual_stop_handler_drains_pipeline_and_only_then_marks_complete(
         "request_graceful_stop": request_graceful_stop,
         "_stream_token_queue": None,
         "speaker_task": None,
+        "lag_probe": None,
+        "telemetry_task": None,
         "_marian_engine": None,
         "_pytorch_pool": native_pool,
         "_pipeline_pool": None,
