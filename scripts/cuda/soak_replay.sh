@@ -26,6 +26,8 @@ PORT="${PORT:-8090}"
 HEALTH_TIMEOUT_S="${HEALTH_TIMEOUT_S:-180}"
 REPLAY_HF_HUB_CACHE="${REPLAY_HF_HUB_CACHE:-/mnt/d/Data/stt-data/cache/hub}"
 STARK_MAIN_CHECKOUT="${STARK_MAIN_CHECKOUT:-$ROOT}"
+FAULTS="${FAULTS:-}"
+LLAMA_PID_FILE=""   # set below when FAULTS is not empty
 
 usage() {
     cat <<USAGE
@@ -44,8 +46,15 @@ Env / defaults:
   REPLAY_HF_HUB_CACHE  hub cache with the pinned snapshots      [$REPLAY_HF_HUB_CACHE]
   STARK_MAIN_CHECKOUT  checkout whose adapters/ is linked       [$STARK_MAIN_CHECKOUT]
   HEALTH_TIMEOUT_S     llama-server READY wait                  [$HEALTH_TIMEOUT_S]
+  FAULTS               opt-in fault injection, empty = none     [$FAULTS]
+                       ';'-separated, minutes count from the replay start:
+                         llama_kill@<min>:<restart_after_s>
+                         ws_clients=<N>[,slow][,drop@<min>:<s>|,drop1@<min>:<s>]
+                       e.g. FAULTS='llama_kill@30:20;ws_clients=3,slow,drop@60:30'
+                       Writes \$OUT/faults.jsonl and \$OUT/ws_clients/. See tools/soak_faults.py.
 
-Output: \$OUT/{stack,replay,metrics}/, \$OUT/samples.csv, \$OUT/SHA256SUMS.
+Output: \$OUT/{stack,replay,metrics}/, \$OUT/samples.csv, \$OUT/SHA256SUMS
+(with FAULTS: also \$OUT/faults.jsonl, \$OUT/ws_clients/, \$OUT/replay/faults.log).
 Exit 6 when the replay log shows a fallback model (STACK MISMATCH).
 USAGE
 }
@@ -60,6 +69,10 @@ if [ -z "$SOAK_AUDIO" ] || [ ! -f "$SOAK_AUDIO" ]; then echo "ERROR: set SOAK_AU
 [ -n "$OUT" ] || { echo "ERROR: set OUT (a new directory)" >&2; exit 1; }
 [ ! -e "$OUT" ] || { echo "ERROR: $OUT exists. A soak is never overwritten." >&2; exit 1; }
 [ -x "$PY" ] || { echo "ERROR: interpreter not found: $PY" >&2; exit 1; }
+FAULT_LINES=""
+if [ -n "$FAULTS" ]; then
+    FAULT_LINES="$("$PY" -I "$ROOT/tools/soak_faults.py" "$FAULTS")" || exit 1
+fi
 if nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | grep -q .; then
     echo "ERROR: another process uses the GPU. Stop it first." >&2
     exit 1
@@ -74,7 +87,20 @@ export HF_HUB_CACHE="$REPLAY_HF_HUB_CACHE"   # stark-env.sh sets the E: cache, w
 
 mkdir -p "$OUT"/{stack,replay,metrics}
 SERVER_PID=""; REPLAY_PID=""; SAMPLER_PID=""
+FAULT_PIDS=""   # pids of fault helpers (FAULTS only); the fault dir holds the current server wrapper pid
 cleanup() {
+    if [ -n "$FAULTS" ]; then
+        for p in $FAULT_PIDS; do kill -TERM "$p" 2>/dev/null || true; done
+        for p in $FAULT_PIDS; do wait "$p" 2>/dev/null || true; done
+        FAULT_PIDS=""
+        if [ -f "$OUT/stack/server_wrapper_pid.txt" ]; then   # the wrapper of a restarted llama-server
+            kill -TERM "$(cat "$OUT/stack/server_wrapper_pid.txt")" 2>/dev/null || true
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+                kill -0 "$(cat "$OUT/stack/server_wrapper_pid.txt")" 2>/dev/null || break
+                sleep 1
+            done
+        fi
+    fi
     if [ -n "$SAMPLER_PID" ]; then kill "$SAMPLER_PID" 2>/dev/null || true; fi
     if [ -n "$REPLAY_PID" ]; then kill -TERM "$REPLAY_PID" 2>/dev/null || true; fi
     if [ -n "$SERVER_PID" ]; then
@@ -106,6 +132,11 @@ done
 grep -q READY "$OUT/replay/llama_server.log" || { echo "ERROR: llama-server not ready in ${HEALTH_TIMEOUT_S}s" >&2; exit 4; }
 LLAMA_PID="$(pgrep -f "llama-server.*--port $PORT" | head -1 || true)"
 echo "$LLAMA_PID" > "$OUT/stack/llama_server_pid.txt"
+if [ -n "$FAULTS" ]; then
+    LLAMA_PID_FILE="$OUT/stack/llama_pid_current.txt"
+    echo "$LLAMA_PID" > "$LLAMA_PID_FILE"
+    echo "$SERVER_PID" > "$OUT/stack/server_wrapper_pid.txt"
+fi
 
 # --- 3. Replay and sampler ---------------------------------------------------
 SESSION="soak_$(date +%Y%m%d_%H%M%S)"
@@ -115,12 +146,14 @@ echo "$SESSION" > "$OUT/stack/session_id.txt"
     --session-id "$SESSION" --ws-port 8865 --http-port 8866 \
     --telemetry --telemetry-interval "$TELEMETRY_INTERVAL" > "$OUT/replay/replay_$LANG_CODE.log" 2>&1 &
 REPLAY_PID=$!
+[ -n "$FAULTS" ] && START_EPOCH="$(date +%s)"   # FAULTS minutes count from here
 
 rss_kib() { awk '/^VmRSS:/ {print $2}' "/proc/$1/status" 2>/dev/null || true; }
 sampler() {
     echo "epoch,py_rss_kib,llama_rss_kib,gpu_used_mib,gpu_py_mib,gpu_llama_mib,threads,fds"
     while kill -0 "$REPLAY_PID" 2>/dev/null; do
         local apps gpu gp gl th fd
+        [ -n "$FAULTS" ] && LLAMA_PID="$(cat "$LLAMA_PID_FILE" 2>/dev/null || true)"   # llama_kill: new pid after a restart
         apps="$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits 2>/dev/null || true)"
         gpu="$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d ' ' || true)"
         gp="$(echo "$apps" | awk -F', *' -v p="$REPLAY_PID" '$1==p {s+=$2} END {print s+0}')"
@@ -133,6 +166,56 @@ sampler() {
 }
 sampler > "$OUT/samples.csv" &
 SAMPLER_PID=$!
+
+# --- 3b. Fault injection (FAULTS only; see tools/soak_faults.py) --------------
+fault_log() { printf '%s\n' "$1" >> "$OUT/faults.jsonl"; }
+sleep_until() {   # sleep until epoch $1
+    local now; now="$(date +%s)"
+    [ "$1" -gt "$now" ] && sleep $(( $1 - now ))
+    return 0
+}
+fault_llama_kill() {   # $1 index, $2 minute, $3 restart_after_s; runs as a background job
+    local n="$1" pid ready=0
+    sleep_until "$(awk -v m="$2" -v s="$START_EPOCH" 'BEGIN {printf "%d", s + m * 60}')"
+    pid="$(cat "$LLAMA_PID_FILE")"
+    kill -KILL "$pid" 2>/dev/null || true
+    fault_log "{\"event\": \"kill\", \"n\": $n, \"epoch\": $(date +%s.%N), \"pid\": \"$pid\", \"signal\": \"KILL\"}"
+    sleep "$3"
+    fault_log "{\"event\": \"restart\", \"n\": $n, \"epoch\": $(date +%s.%N)}"
+    MODEL_DIR="$MODELS_DIR" LLAMA_DIR="$LLAMA_DIR" ./start_server.sh --no-draft --port "$PORT" \
+        > "$OUT/replay/llama_server_restart$n.log" 2>&1 &
+    echo "$!" > "$OUT/stack/server_wrapper_pid.txt"
+    for _ in $(seq 1 "$HEALTH_TIMEOUT_S"); do
+        if grep -q READY "$OUT/replay/llama_server_restart$n.log" 2>/dev/null; then ready=1; break; fi
+        sleep 1
+    done
+    if [ "$ready" = 1 ]; then
+        pgrep -f "llama-server.*--port $PORT" | head -1 > "$LLAMA_PID_FILE" || true
+        local alive=false
+        kill -0 "$REPLAY_PID" 2>/dev/null && alive=true
+        fault_log "{\"event\": \"ready\", \"n\": $n, \"epoch\": $(date +%s.%N), \"pid\": \"$(cat "$LLAMA_PID_FILE")\", \"pipeline_alive\": $alive}"
+    else
+        fault_log "{\"event\": \"ready_timeout\", \"n\": $n, \"epoch\": $(date +%s.%N)}"
+    fi
+}
+start_faults() {
+    local kind a b c d i=0
+    while read -r kind a b c d; do
+        case "$kind" in
+            llama_kill) i=$((i + 1)); fault_llama_kill "$i" "$a" "$b" 2>> "$OUT/replay/faults.log" & FAULT_PIDS="$FAULT_PIDS $!" ;;
+            ws_clients)
+                local extra=()
+                [ "$b" = 1 ] && extra+=(--slow-client 2)
+                [ "$c" != "-" ] && extra+=(--drop-at "$c" --drop-scope "$d")
+                "$PY" tools/soak_ws_clients.py --out "$OUT" --port 8865 --clients "$a" --t0 "$START_EPOCH" \
+                    ${extra[@]+"${extra[@]}"} > "$OUT/replay/ws_clients.log" 2>&1 &
+                FAULT_PIDS="$FAULT_PIDS $!" ;;
+        esac
+    done <<< "$FAULT_LINES"
+}
+if [ -n "$FAULTS" ]; then
+    start_faults
+fi
 
 rc=0
 wait "$REPLAY_PID" || rc=$?
