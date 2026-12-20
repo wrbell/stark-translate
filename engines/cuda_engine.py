@@ -35,6 +35,22 @@ from engines.translation_prompts import (
 
 logger = logging.getLogger(__name__)
 
+# Fixed seed for CTranslate2 sampling. faster-whisper retries a weak T=0 decode
+# at T=0.2..1.0 (random sampling). A fixed seed makes that retry repeatable for
+# the same audio. It never changes a T=0 (greedy or beam) result.
+STT_SAMPLING_SEED = 1234
+
+
+def _seed_ct2_sampling() -> None:
+    """Seed CTranslate2 sampling; do nothing when ctranslate2 is not installed."""
+    try:
+        import ctranslate2
+
+        ctranslate2.set_random_seed(STT_SAMPLING_SEED)
+    except ImportError:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Guard CUDA-specific imports
 # ---------------------------------------------------------------------------
@@ -249,6 +265,7 @@ class FasterWhisperEngine(STTEngine):
         )
         if beam_size is not None:
             transcribe_kwargs["beam_size"] = beam_size
+        _seed_ct2_sampling()
         segments_gen, _info = model.transcribe(audio, **transcribe_kwargs)
 
         # Consume the generator to get all segments
