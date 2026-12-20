@@ -1,6 +1,6 @@
 # CUDA 2 h replay soak and the llama-server RAM prompt cache (2026-12-20)
 
-This board records GPU-queue jobs 144 to 148. It changes no default. The
+This board records GPU-queue jobs 144 to 150. It changes no default. The
 numbers come from the files named under each section. Job logs:
 `/mnt/e/logs/gpu_queue/<job>.log`; scripts: `/mnt/e/tmp/gpu_queue/`. It
 continues [llama_stall_gemma_audio_20261220.md](llama_stall_gemma_audio_20261220.md).
@@ -108,7 +108,29 @@ p95 windows 1 to 7 (ms): 1,974.1, 1,831.6, 1,925.3, 1,899.9, 1,893.6,
 window 8 has n = 2. `tools/soak_report.py` needs a minimum count for the
 windows of that ratio.
 
-## 6. Result
+## 6. Declared screen `sttseed`: a seed per Whisper decode (jobs 149 and 150)
+
+Declared in `STATE.md` before the runs. Branch `fix/stt-lowconf-floor`,
+commit `4847997`: `ctranslate2.set_random_seed(1234)` before each decode in
+`FasterWhisperEngine`. Runs S1 and S2. Pass: S1 and S2 each equal to A1 to A4
+on every EN final except chunk 5 and on all ES finals and translations, e2e
+p95 within max(5 %, 100 ms), and chunk 5 the same in S1 and S2. Output:
+`/mnt/e/data/baseline_20261220_sttseed_{S1,S2}/`.
+
+- S1 vs S2: EN 26 / 26 and ES 22 / 22 identical. The seed makes the replay
+  repeatable.
+- Matched by sample range against A4: the 25 shared EN finals and their
+  translations are identical; ES 22 / 22 identical.
+- Chunk 5 is present in both runs with the same text, `And we'll see you next
+  time on the next one.` (confidence 0.0). All four main runs drop it.
+- e2e p95, EN, S1 vs A3: 1,722 to 1,824 ms (+102 ms; allowance 100 ms). The
+  other seven pairs are inside the allowance.
+
+Result: FAILED as declared (p95 on one pair). The branch is closed. On this
+clip the seed alone shows a confidence-0.0 hallucination in every run, so it is
+not a fix by itself.
+
+## 7. Result
 
 - Pipeline RSS and GPU memory are flat over 2 h on the default stack.
 - llama-server RSS grows about 558 MiB/h because of its RAM prompt cache, up to
@@ -116,3 +138,5 @@ windows of that ratio.
 - No change to `start_server.sh` follows from these runs. A cache change needs a
   new declared arm after the chunk-5 STT nondeterminism is fixed, because the
   identity screen cannot pass while chunk 5 is stochastic.
+- The STT fix needs a new arm (a confidence floor, or a greedy-only decode with
+  no sampled retry), screened on EN dev WER and on the replay.
