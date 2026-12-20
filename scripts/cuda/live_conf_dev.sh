@@ -2,7 +2,8 @@
 # Queue-job template (NOT queued): WER per live stt_confidence band on live finals of clean DEV sermons.
 # Measurement only, no default change. Usage: bash live_conf_dev.sh /mnt/e/data/live_conf_dev_<date>
 #   (a) build /mnt/e/data/soak_inputs/en_dev3_conf.wav from dev-split sermons (never in W16 training), whole
-#       sermons first; the Breaking of Bread sermon is used only if SECONDS is raised above 6692;
+#       whole sermons, all three by default (the Breaking of Bread sermon has the hymns, where low-confidence
+#       finals occur);
 #   (b) replay it with scripts/cuda/soak_replay.sh (no FAULTS), same environment as the 2 h soak jobs;
 #   (c) align the finals with Deepgram words: tools/live_conf_align.py.
 set -u
@@ -14,7 +15,7 @@ SRC=("$STT/ministry/2022/general/Teaching_Message_(4_17_22)_7RKQg5nJK1A.wav"
      "$STT/gospel/2022/general/Gospel_Message_(9_18_22)_XKQoA8Gp0oU.wav"
      "$STT/conference/2022/general/Conference_2022_Breaking_of_Bread_(10_23_22)_8zsrY3l72Gc.wav")
 WAV=/mnt/e/data/soak_inputs/en_dev3_conf.wav
-SECONDS_IN="${SECONDS_IN:-6692}"   # 4144.8 s + 2545.0 s + two 1 s gaps, about 1.86 h
+SECONDS_IN="${SECONDS_IN:-14038}"   # 4144.8 + 2545.0 + 7346.2 s + two 1 s gaps (last trimmed < 1 s), about 3.9 h
 [ -e "$OUT" ] && { echo "refusing: $OUT exists"; exit 2; }
 [ -e "$WAV" ] && { echo "refusing: $WAV exists"; exit 2; }
 # (a) check the format first. make_soak_audio.py also refuses a wrong format; nothing is converted.
@@ -27,7 +28,7 @@ git -C "$REPO" log --oneline -1
 # (b) same call as soak_2h_en_cacheram0.sh, without FAULTS
 SOAK_AUDIO="$WAV" OUT="$OUT" LANG_CODE=en SAMPLE_S=10 TELEMETRY_INTERVAL=60 \
   STARK_MAIN_CHECKOUT=/mnt/e/code/stark-translate MODELS_DIR=/mnt/e/code/stark-translate/models \
-  timeout 9000 bash "$REPO/scripts/cuda/soak_replay.sh"
+  timeout $((SECONDS_IN + 1800)) bash "$REPO/scripts/cuda/soak_replay.sh"
 rc=$?
 # (c) bands, floors and dropped finals; needs whisper_normalizer, so use the eval venv
 /mnt/e/venvs/stark-eval/bin/python -I "$REPO/tools/live_conf_align.py" "$OUT" --sidecar "$WAV.json" \
