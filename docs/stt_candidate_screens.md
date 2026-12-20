@@ -14,8 +14,8 @@ changes from a screen alone (see `AGENTS.md`, "Standing constraints").
 | `cohere-nano` | `CohereLabs/cohere-transcribe-2.0-nano` | `stark-hfasr` | Apache-2.0 |
 | `granite-2b` | `ibm-granite/granite-speech-4.1-2b` (autoregressive) | `stark-hfasr` | Apache-2.0 |
 | `granite-nar` | `ibm-granite/granite-speech-4.1-2b-nar` (non-autoregressive) | `stark-hfasr` | Apache-2.0 |
-| `gemma4-e2b-audio` | `google/gemma-4-E2B-it` with audio input (exploratory smoke) | `stark-hfasr` | see model card |
-| `gemma4-e4b-audio` | `google/gemma-4-E4B-it` with audio input; per-layer embeddings on the CPU (exploratory smoke) | `stark-hfasr` | see model card |
+| `gemma4-e2b-audio` | `google/gemma-4-E2B-it` with audio input (exploratory smoke) | `stark-gemma-audio` | see model card |
+| `gemma4-e4b-audio` | `google/gemma-4-E4B-it` with audio input; per-layer embeddings on the CPU (exploratory smoke) | `stark-gemma-audio` | see model card |
 | `parakeet-v3` | `nvidia/parakeet-tdt-0.6b-v3` | `stark-nemo` | CC-BY-4.0 |
 | `canary-v2` | `nvidia/canary-1b-v2` | `stark-nemo` | CC-BY-4.0 |
 

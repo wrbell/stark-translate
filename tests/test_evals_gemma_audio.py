@@ -21,7 +21,7 @@ REVISIONS = {
 
 def test_candidates_are_registered_on_the_hfasr_venv():
     for name, key in KEYS.items():
-        assert name in CANDIDATES and venv_of(name) == "stark-hfasr"
+        assert name in CANDIDATES and venv_of(name) == "stark-gemma-audio"
         cand = get_candidate(name)
         assert cand.name == name and cand.lock_entry == key
 
