@@ -205,7 +205,7 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         scorers=scorers,
         tier_cfg=cfg,
         term_results={"names": {"regression": False}},
-        judge={"verdict": "pass", "judges": ["hydrogen", "neon-high"]},
+        judge=[{"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": m} for m in ("pairwise", "mqm")],
         calibration_path=cal,
     )
     assert r["gate"]["verdict"] == "pass"

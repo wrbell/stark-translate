@@ -426,3 +426,13 @@ sample. Two runs with the same n and seed could time different clips. The
 latency pass now writes `clip_ids_sha256`, a SHA-256 of the ordered clip ids it
 timed. The gate pairs two sides only when this hash is present and equal.
 Older summaries have no hash, so they are unpaired. Earlier reports are not rewritten.
+
+### Addendum 2026-12-20 (3): release needs both judge verdicts
+
+DESIGN says the release tier is the screen plus the MQM verdict. The screen includes the pairwise verdict. The gate
+did not check this. One verdict of either mode could fill the judge slot, and a verdict made for another system
+could too. The release tier now has `judge_modes: ["pairwise", "mqm"]`. Give `--judge-verdict` twice, once for each
+mode. A missing mode, a verdict with no `mode`, or a verdict that names a different system or control is
+`incomplete`. A `fail` in either verdict fails the gate. Verdicts from `--run-judges` carry `system` and `control`;
+a verdict file written by hand may not, and then only the mode is checked (open item). An STT release run is
+`incomplete` because no STT judge path exists yet (open item). Earlier reports are not rewritten.

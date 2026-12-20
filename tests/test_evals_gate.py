@@ -707,3 +707,52 @@ def test_missing_clip_hash_is_unpaired_with_a_note(tmp_path):
     c = _summary(tmp_path, "c", 100, 0, 1000, ids=None)
     lat = run.latency_from_meta(tmp_path, tmp_path, "s", "c", system_summary=s, control_summary=c)
     assert lat["paired"] is False and "clip_ids_sha256" in lat["pair_note"]
+
+
+# ---- release needs both a pairwise and an MQM judge verdict (DESIGN addendum 2026-12-20 (3))
+REL = CFG | {"require_judge": True, "judge_modes": ["pairwise", "mqm"], "judge_tasks": ["mt"]}
+PAIR = {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise",
+        "report": {"judges": {"hydrogen": {"win_rate": 0.6, "ci_low": 0.55, "lower_1s": 0.55}}}}  # fmt: skip
+
+
+def test_release_pairwise_only_is_incomplete(cal_ok):
+    g = run.gate_verdict(res(), REL, None, PAIR)
+    assert g["verdict"] == "incomplete" and "mqm verdict" in g["missing_inputs"][0]
+
+
+def test_release_mqm_only_is_incomplete(cal_ok):
+    g = run.gate_verdict(res(), REL, None, mqm(0.0))
+    assert g["verdict"] == "incomplete" and "pairwise verdict" in g["missing_inputs"][0]
+
+
+def test_release_both_verdicts_can_pass(cal_ok):
+    g = run.gate_verdict(res(), REL, None, [PAIR, mqm(0.0)])
+    assert g["missing_inputs"] == [] and g["verdict"] == "pass"
+
+
+def test_release_a_failing_verdict_fails(cal_ok):
+    g = run.gate_verdict(res(), REL, None, [PAIR, mqm(0.0) | {"verdict": "fail"}])
+    assert g["verdict"] == "fail" and any("mqm" in r for r in g["reasons"])
+
+
+def test_release_verdict_for_another_system_is_incomplete(cal_ok):
+    ids = {"system": "out/cand.jsonl", "control": "out/ctl.jsonl"}
+    other = PAIR | {"system": "out/other.jsonl", "control": "out/ctl.jsonl"}
+    g = run.gate_verdict(res(), REL, None, [other, mqm(0.0)], ids=ids)
+    assert g["verdict"] == "incomplete" and "not out/cand.jsonl" in g["missing_inputs"][0]
+    mine = [PAIR | ids, mqm(0.0) | ids]
+    assert run.gate_verdict(res(), REL, None, mine, ids=ids)["missing_inputs"] == []
+
+
+def test_release_stt_names_the_missing_judge_path(cal_ok):
+    cfg = {k: v for k, v in REL.items() if k != "judge_tasks"}
+    g = run.gate_verdict(res(), cfg, None, None, task="stt")
+    assert g["verdict"] == "incomplete" and "no STT judge path exists yet" in g["missing_inputs"][0]
+
+
+def test_screen_tier_still_takes_one_pairwise_verdict(cal_ok):
+    from evals import tiers
+
+    assert "judge_modes" not in tiers.TIERS["screen"] and tiers.TIERS["release"]["judge_modes"] == ["pairwise", "mqm"]
+    g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR, task="mt")
+    assert not [m for m in g["missing_inputs"] if "judge" in m]

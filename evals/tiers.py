@@ -38,7 +38,9 @@ TIERS: dict[str, dict] = {
         "term_subset": "full",
         "require_judge": True,
         "judge_mode": "mqm",  # error spans; Gemini and terra families split the segments
+        "judge_modes": ["pairwise", "mqm"],  # DESIGN: the screen's pairwise verdict AND the MQM verdict
         "judge_n": 300,
+        "judge_n_pairwise": 200,
     },
 }
 
