@@ -43,6 +43,69 @@ def test_hits_never_exceed_the_reference_count():
     assert got["name"] == (1, 1)
 
 
+VARIANT_TABLE = {
+    "terms": {
+        "1 Peter": {
+            "cls": "book",
+            "default_es": "1 Pedro",
+            "en_accepted": ["1 Peter", "First Peter"],
+            "es_accepted": ["1 Pedro", "Primera de Pedro"],
+        },
+        "2 Corinthians": {
+            "cls": "book",
+            "default_es": "2 Corintios",
+            "en_accepted": ["Second Corinthians"],
+            "es_accepted": ["2 Corintios"],
+        },
+        "Corinthians": {
+            "cls": "name",
+            "default_es": "Corintios",
+            "en_accepted": ["Corinthians"],
+            "en_forbidden": ["Korinthians"],
+        },
+        "Paul": {"cls": "name", "default_es": "Pablo", "en_forbidden": ["Pol"]},
+        "1 Corinthians": {
+            "cls": "book",
+            "default_es": "1 Corintios",
+            "es_accepted": ["1 Corintios", "Primera de Corintios"],
+        },
+    }
+}
+
+
+def test_en_accepted_variant_counts_as_a_hit():
+    got = metrics_stt.clip_term_hits("Read 1 Peter today.", "Read first Peter today.", "en", VARIANT_TABLE)
+    assert got["book"] == (1, 1)
+
+
+def test_second_corinthians_matches_2_corinthians():
+    got = metrics_stt.clip_term_hits("See 2 Corinthians.", "See Second Corinthians.", "en", VARIANT_TABLE)
+    assert got["book"] == (1, 1)
+    assert "name" not in got  # the longest span goes to the book, not to "Corinthians"
+
+
+def test_longest_span_is_credited_to_one_term_only():
+    got = metrics_stt.clip_term_hits(
+        "Second Corinthians, then Corinthians.", "Second Corinthians.", "en", VARIANT_TABLE
+    )
+    assert got["book"] == (1, 1) and got["name"] == (1, 0)
+
+
+def test_forbidden_variant_is_not_a_hit():
+    got = metrics_stt.clip_term_hits("Paul spoke.", "Pol spoke.", "en", VARIANT_TABLE)
+    assert got["name"] == (1, 0)
+
+
+def test_es_accepted_variant_counts_as_a_hit():
+    got = metrics_stt.clip_term_hits("Lee 1 Corintios.", "Lee Primera de Corintios.", "es", VARIANT_TABLE)
+    assert got["book"] == (1, 1)
+
+
+def test_term_without_variants_behaves_as_before():
+    assert metrics_stt.clip_term_hits("Paul spoke.", "Paul spoke.", "en", VARIANT_TABLE)["name"] == (1, 1)
+    assert metrics_stt.clip_term_hits("Pablo habló.", "Habló.", "es", VARIANT_TABLE)["name"] == (1, 0)
+
+
 def _segs(rows):
     return [schema.Segment(id=i, stratum="s", src="a.wav", refs=(r,), lang_pair="en-es", group=g) for i, r, g in rows]
 
