@@ -4,14 +4,16 @@
 Syntax: items separated by ``;``. Minutes count from the replay start.
 
   llama_kill@<min>:<restart_after_s>       SIGKILL llama-server at minute <min>, restart it after <s> s
-  ws_clients=<N>[,slow][,drop@<min>:<s>]   N display clients; ``slow`` makes the last one read slowly;
+  ws_clients=<N>[,slow][,stall][,drop@<min>:<s>]   N display clients; ``slow`` makes the last one read slowly;
+                                           ``stall`` makes the last one connect and never read (tiny
+                                           receive buffer, so the server sees real backpressure);
                                            ``drop@`` closes ALL clients at minute <min> and holds them
                                            off for <s> s; ``drop1@`` closes only client 0.
 
 Example: ``llama_kill@30:20;ws_clients=3,slow,drop@60:30``. An empty string means no faults.
 
 CLI: ``python tools/soak_faults.py "<spec>"`` prints one shell-readable line per fault
-(``llama_kill <min> <s>`` and ``ws_clients <n> <slow 0|1> <drop MIN:S or -> <scope all|first>``).
+(``llama_kill <min> <s>`` and ``ws_clients <n> <slow 0|1> <drop MIN:S or -> <scope all|first> <stall 0|1>``).
 Exit 2 and a message on stderr for a bad spec. Standard library only.
 """
 
@@ -52,10 +54,12 @@ def parse_faults(spec: str) -> dict[str, Any]:
                 raise ValueError(f"bad ws_clients count '{parts[0]}'") from exc
             if n < 1:
                 raise ValueError("ws_clients count must be at least 1")
-            ws = {"n": n, "slow": False, "drop": None}
+            ws = {"n": n, "slow": False, "stall": False, "drop": None}
             for opt in parts[1:]:
                 if opt == "slow":
                     ws["slow"] = True
+                elif opt == "stall":
+                    ws["stall"] = True
                 elif opt.startswith(("drop@", "drop1@")):
                     scope = "first" if opt.startswith("drop1@") else "all"
                     minute, secs = _pair(opt.split("@", 1)[1], "drop")
@@ -78,7 +82,7 @@ def shell_lines(parsed: dict[str, Any]) -> list[str]:
     if ws:
         d = ws["drop"]
         drop = f"{_num(d['minute'])}:{_num(d['seconds'])}" if d else "-"
-        lines.append(f"ws_clients {ws['n']} {int(ws['slow'])} {drop} {d['scope'] if d else 'all'}")
+        lines.append(f"ws_clients {ws['n']} {int(ws['slow'])} {drop} {d['scope'] if d else 'all'} {int(ws['stall'])}")
     return lines
 
 

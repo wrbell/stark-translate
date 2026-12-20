@@ -35,8 +35,13 @@ def test_parse_empty_is_no_faults():
 def test_parse_full_spec():
     p = sf.parse_faults("llama_kill@30:20;ws_clients=3,slow,drop@60:30")
     assert p["llama_kills"] == [{"minute": 30.0, "restart_after_s": 20.0}]
-    assert p["ws_clients"] == {"n": 3, "slow": True, "drop": {"minute": 60.0, "seconds": 30.0, "scope": "all"}}
-    assert sf.shell_lines(p) == ["llama_kill 30 20", "ws_clients 3 1 60:30 all"]
+    assert p["ws_clients"] == {
+        "n": 3,
+        "slow": True,
+        "stall": False,
+        "drop": {"minute": 60.0, "seconds": 30.0, "scope": "all"},
+    }
+    assert sf.shell_lines(p) == ["llama_kill 30 20", "ws_clients 3 1 60:30 all 0"]
 
 
 def test_parse_drop1_and_two_kills_sorted():
@@ -329,3 +334,58 @@ def test_faults_bad_spec_exits_before_any_output(tmp_path):
     r = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env)
     assert r.returncode == 1 and "FAULTS error" in r.stderr
     assert not (tmp_path / "o").exists()
+
+
+def test_parse_ws_clients_stall():
+    p = sf.parse_faults("ws_clients=3,slow,stall")
+    assert p["ws_clients"]["stall"] is True and p["ws_clients"]["slow"] is True
+    assert sf.shell_lines(p) == ["ws_clients 3 1 - all 1"]
+    assert sf.shell_lines(sf.parse_faults("ws_clients=2")) == ["ws_clients 2 0 - all 0"]
+
+
+def test_ws_stall_client_never_reads_and_logs_disconnect(tmp_path):
+    _need_websockets()
+    scenario = """
+import asyncio, sys, time, websockets
+from tools import soak_ws_clients as wc
+
+async def main(out):
+    async def handler(ws, path=None):
+        try:
+            await ws.send("x" * 100)
+            await asyncio.sleep(0.2)
+            await ws.close(code=1013, reason="slow client")
+        except websockets.ConnectionClosed:
+            pass
+    async with websockets.serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        args = wc.build_parser().parse_args(["--out", out, "--port", str(port), "--clients", "2",
+            "--stall-client", "--reconnect-backoff", "5", "--duration", "1.5"])
+        await wc.run_clients(args)
+asyncio.run(main(sys.argv[1]))
+"""
+    r = _run_py(scenario, str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    recs0 = [json.loads(x) for x in (tmp_path / "ws_clients/client_0.jsonl").read_text().splitlines()]
+    recs1 = [json.loads(x) for x in (tmp_path / "ws_clients/client_1.jsonl").read_text().splitlines()]
+    assert recs1[0]["stall"] is True and recs0[0]["stall"] is False
+    assert not any(x["ev"] == "msg" for x in recs1)
+    assert any(x["ev"] == "msg" for x in recs0)
+    assert any(x["ev"] == "disconnect" and x["code"] == 1013 for x in recs1)
+
+
+def test_ws_report_shows_stalled_client_and_close_code(tmp_path):
+    d = tmp_path / "ws_clients"
+    d.mkdir()
+    _client(d / "client_0.jsonl", 0.0, [("e1", 10)])
+    recs = [
+        {"ev": "start", "slow_s": 0.0, "stall": True, "epoch": T0},
+        {"ev": "connect", "epoch": T0 + 1},
+        {"ev": "disconnect", "code": 1013, "epoch": T0 + 9},
+    ]
+    (d / "client_1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    s = sr.ws_client_stats(d)
+    c = {x["client"]: x for x in s["clients"]}
+    assert c["client_1"]["stall"] is True and c["client_1"]["close_codes"] == [1013]
+    md = "\n".join(sr.render_faults_md({"ws": s}))
+    assert "stall" in md and "1013" in md
