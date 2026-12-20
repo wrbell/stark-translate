@@ -203,8 +203,9 @@ def main(argv=None) -> int:
         manifest = {
             "session": args.session,
             "display": args.display,
-            "page": (config or {}).get("page", PAGES[args.display]),
-            "query": (config or {}).get("query", {}),
+            "page": PAGES[args.display],
+            "query": {},
+            "comparison": {"page": config.get("page"), "query": config.get("query", {})} if config else None,
             "speed": args.speed,
             "interval_seconds": args.interval,
             "image_count": len(list(args.out.rglob("*.png"))),

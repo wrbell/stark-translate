@@ -60,7 +60,11 @@ class CohereTranscribe(SttCandidate):
             self.opts.get("pad_bucket_s") is not None and self.opts.get("compile")
         ):
             raise ValueError("cohere: opt warmup_buckets needs pad_bucket_s and compile=true")
-        kw = {"attn_implementation": self.opts["attn"]} if self.opts.get("attn") else {}
+        # use_kernels=False: transformers 5.27 enables hub kernels by default when `kernels` is installed;
+        # keep the pinned torch code path (no unpinned hub downloads).
+        kw = {"use_kernels": False}
+        if self.opts.get("attn"):
+            kw["attn_implementation"] = self.opts["attn"]
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=dtype, **kw).to(self.device).eval()
         if self.opts.get("lora"):
             # PEFT adapter from training/train_cohere_lora.py; merged into the weights, so decoding is unchanged.
