@@ -233,7 +233,7 @@ def ws_client_stats(directory: Path) -> dict[str, Any]:
             "n_matched": len(diffs),
             "n_unmatched": len(fast) - len(diffs),
             "mean_s": round(sum(diffs) / len(diffs), 3) if diffs else None,
-            "p95_s": round(percentile(diffs, 0.95), 3) if diffs else None,
+            "p95_s": round(p95, 3) if (p95 := percentile(diffs, 0.95)) is not None else None,
             "max_s": round(max(diffs), 3) if diffs else None,
         }
     return {"clients": clients, "slow_lag": lag}
@@ -325,7 +325,7 @@ def build_report(
     last = max(
         [int((s["epoch"] - t0) // window_s) for s in samples] + [int(t // window_s) for t, _ in lat if t >= 0] + [-1]
     )
-    windows = []
+    windows: list[dict[str, Any]] = []
     for i in range(last + 1):
         ss = [s for s in samples if int((s["epoch"] - t0) // window_s) == i]
         lv = [v for t, v in lat if t >= 0 and int(t // window_s) == i]
@@ -361,9 +361,10 @@ def build_report(
         return round(slope(pts), 4) if len(pts) >= 2 else None
 
     full = [w for w in windows if w["e2e_p95_ms"] is not None and w["n_latency"] >= min_ratio_n]
-    ratio = ratio_windows = None
+    ratio: float | None = None
+    ratio_windows: list[int] | None = None
     if len(full) >= 2 and full[0]["e2e_p95_ms"]:
-        ratio = full[-1]["e2e_p95_ms"] / full[0]["e2e_p95_ms"]
+        ratio = float(full[-1]["e2e_p95_ms"]) / float(full[0]["e2e_p95_ms"])
         ratio_windows = [full[0]["index"], full[-1]["index"]]
     return {
         "window_s": window_s,
