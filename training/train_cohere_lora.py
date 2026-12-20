@@ -85,12 +85,21 @@ def split_val_sermons(ids: list[str], frac: float, seed: int) -> tuple[list[str]
 
 
 def build_segments(dg: dict, *, max_s=20.0, max_gap_s=1.0, min_s=1.0, min_chars=20, min_conf=0.85) -> list[dict]:
-    """Merge neighbouring Deepgram utterances into clips of at most `max_s` seconds."""
-    segs = [s for s in dg.get("segments", []) if (s.get("confidence") or 0) >= min_conf and s.get("text", "").strip()]
+    """Merge neighbouring Deepgram utterances into clips of at most `max_s` seconds.
+
+    A low-confidence or empty segment ends the current clip. A clip never spans it,
+    because the audio there holds speech that has no label words.
+    """
     out: list[dict] = []
     cur = None
-    for s in segs:
-        t0, t1, text = float(s["start"]), float(s["end"]), s["text"].strip()
+    for s in dg.get("segments", []):
+        text = s.get("text", "").strip()
+        if (s.get("confidence") or 0) < min_conf or not text:
+            if cur:
+                out.append(cur)
+            cur = None
+            continue
+        t0, t1 = float(s["start"]), float(s["end"])
         if cur and t0 - cur["end"] <= max_gap_s and t1 - cur["start"] <= max_s:
             cur["end"], cur["text"] = t1, f"{cur['text']} {text}"
             continue
@@ -100,6 +109,34 @@ def build_segments(dg: dict, *, max_s=20.0, max_gap_s=1.0, min_s=1.0, min_chars=
     if cur:
         out.append(cur)
     return [s for s in out if min_s <= s["end"] - s["start"] <= max_s + 5 and len(s["text"]) >= min_chars]
+
+
+def sample_val(rows: list[dict], n: int, seed: int) -> list[dict]:
+    """Seeded sample of `n` rows spread evenly over all held-out sermons (round-robin)."""
+    by_stem: dict[str, list[dict]] = {}
+    for r in rows:
+        by_stem.setdefault(r["stem"], []).append(r)
+    rng = random.Random(seed)
+    queues = []
+    for stem in sorted(by_stem):
+        q = list(by_stem[stem])
+        rng.shuffle(q)
+        queues.append(q)
+    out: list[dict] = []
+    for k in range(max((len(q) for q in queues), default=0)):
+        out.extend(q[k] for q in queues if k < len(q))
+    return out[: max(0, n)]
+
+
+def val_sample_counts(rows: list[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["stem"]] = counts.get(r["stem"], 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def checkpoint_dir(out: Path, step: int) -> Path:
+    return Path(out) / f"adapter_step{step:05d}"
 
 
 def training_prompt(prompt: str, transcript: str) -> str:
@@ -251,7 +288,8 @@ def train(args, train_rows, val_rows) -> None:
     loader = DataLoader(
         train_rows, batch_size=args.batch_size, shuffle=True, collate_fn=col, num_workers=2, generator=gen
     )
-    vloader = DataLoader(val_rows[: args.val_max], batch_size=args.batch_size, collate_fn=col, num_workers=2)
+    val_sample = sample_val(val_rows, args.val_max, args.seed)
+    vloader = DataLoader(val_sample, batch_size=args.batch_size, collate_fn=col, num_workers=2)
 
     def to_dev(b):
         return {k: v.to("cuda") for k, v in b.items()}
@@ -268,6 +306,7 @@ def train(args, train_rows, val_rows) -> None:
 
     out = Path(args.out)
     log = (out / "train_log.jsonl").open("a", encoding="utf-8")
+    _log(log, val_sample_rows=len(val_sample), val_sample_by_sermon=val_sample_counts(val_sample))
     model.train()
     step, micro, t0, run = 0, 0, time.time(), 0.0
     while step < args.max_steps:
@@ -290,7 +329,7 @@ def train(args, train_rows, val_rows) -> None:
             run = 0.0
             if step % args.eval_every == 0 or step == args.max_steps:
                 _log(log, step=step, val_loss=round(val_loss(), 5))
-                model.save_pretrained(out / "adapter")
+                model.save_pretrained(checkpoint_dir(out, step))
             if step >= args.max_steps:
                 break
     model.save_pretrained(out / "adapter")
