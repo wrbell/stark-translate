@@ -91,7 +91,7 @@ def test_registry_builds_every_candidate_without_model_libraries():
     for name in CANDIDATES:
         cand = get_candidate(name)
         assert cand.name == name
-        assert venv_of(name) in {"stark-hfasr", "stark-nemo", "stark-cuda312"}
+        assert venv_of(name) in {"stark-hfasr", "stark-nemo", "stark-cuda312", "stark-gemma-audio"}
     with pytest.raises(KeyError):
         get_candidate("nope")
 
