@@ -133,3 +133,55 @@ def test_training_load_disables_hub_kernels():
     # downloads unpinned kernels (job 118 failed on the hub rate limit). The recipe must turn them off.
     assert tcl.MODEL_LOAD_KWARGS["use_kernels"] is False
     assert tcl.HUB_KERNELS_ENV == ("USE_HUB_KERNELS", "NO")
+
+
+def test_segments_do_not_bridge_a_dropped_low_confidence_segment():
+    dg = {
+        "segments": [
+            {"text": "First sentence is here.", "start": 0.0, "end": 4.0, "confidence": 0.99},
+            {"text": "Spoken but unreliable words.", "start": 4.2, "end": 4.6, "confidence": 0.2},
+            {"text": "Third sentence follows it.", "start": 4.8, "end": 8.8, "confidence": 0.99},
+        ]
+    }
+    segs = tcl.build_segments(dg, max_s=20.0, max_gap_s=1.0, min_s=1.0, min_chars=10, min_conf=0.8)
+    assert [(s["start"], s["end"]) for s in segs] == [(0.0, 4.0), (4.8, 8.8)]
+
+
+def test_segments_do_not_bridge_an_empty_segment():
+    dg = {
+        "segments": [
+            {"text": "First sentence is here.", "start": 0.0, "end": 4.0, "confidence": 0.99},
+            {"text": "  ", "start": 4.2, "end": 4.6, "confidence": 0.99},
+            {"text": "Third sentence follows it.", "start": 4.8, "end": 8.8, "confidence": 0.99},
+        ]
+    }
+    segs = tcl.build_segments(dg, max_s=20.0, max_gap_s=1.0, min_s=1.0, min_chars=10)
+    assert [(s["start"], s["end"]) for s in segs] == [(0.0, 4.0), (4.8, 8.8)]
+
+
+def _val_rows():
+    return [{"stem": f"s{k}", "i": i} for k, n in ((0, 30), (1, 5), (2, 12)) for i in range(n)]
+
+
+def test_sample_val_spreads_over_all_sermons_and_is_deterministic():
+    rows = _val_rows()
+    a = tcl.sample_val(rows, 9, seed=3)
+    assert a == tcl.sample_val(rows, 9, seed=3)
+    assert len(a) == 9
+    assert {r["stem"] for r in a} == {"s0", "s1", "s2"}
+    assert tcl.val_sample_counts(a) == {"s0": 3, "s1": 3, "s2": 3}
+    assert a != rows[:9]
+
+
+def test_sample_val_handles_small_sermons_and_oversized_n():
+    rows = _val_rows()
+    assert len(tcl.sample_val(rows, 1000, seed=1)) == len(rows)
+    counts = tcl.val_sample_counts(tcl.sample_val(rows, 30, seed=1))
+    assert counts == {"s0": 13, "s1": 5, "s2": 12}
+    assert tcl.sample_val(rows, 0, seed=1) == []
+
+
+def test_checkpoint_dir_is_per_step_and_sorts_in_order(tmp_path):
+    assert tcl.checkpoint_dir(tmp_path, 25).name == "adapter_step00025"
+    names = [tcl.checkpoint_dir(tmp_path, s).name for s in (5, 100, 20)]
+    assert sorted(names) == [tcl.checkpoint_dir(tmp_path, s).name for s in (5, 20, 100)]
