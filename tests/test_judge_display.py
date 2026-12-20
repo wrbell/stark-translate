@@ -240,3 +240,22 @@ def test_capture_only_skips_calibration_and_judges(tmp_path, monkeypatch):
     assert manifest["chromium_version"] == "999.0"
     assert "playwright_version" in manifest
     assert not (out / "report.json").exists()
+
+
+def test_capture_only_manifest_keeps_primary_and_comparison_apart(tmp_path, monkeypatch):
+    replay = display_replay.Replay("s", "en", [display_replay.Event(0, {"stage": "partial"})], [])
+    monkeypatch.setattr(judge_display.display_replay, "load_session", lambda session, directory: replay)
+
+    async def fake_capture(replay, display, output, *, config=None, speed=1, interval=1, info=None):
+        output.mkdir(parents=True)
+        (output / "00000.png").write_bytes(b"png" if config is None else b"other")
+
+    monkeypatch.setattr(judge_display, "capture", fake_capture)
+    cfg = tmp_path / "cmp.json"
+    cfg.write_text(json.dumps({"page": "mobile_display.html", "query": {"stable": "1"}}))
+    out = tmp_path / "out"
+    argv = ["--session", "s", "--display", "audience", "--out", str(out), "--capture-only", "--compare", str(cfg)]
+    assert judge_display.main(argv) == 0
+    m = json.loads((out / "capture_manifest.json").read_text())
+    assert m["page"] == judge_display.PAGES["audience"] and m["query"] == {}
+    assert m["comparison"] == {"page": "mobile_display.html", "query": {"stable": "1"}}

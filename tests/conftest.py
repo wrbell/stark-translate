@@ -156,3 +156,25 @@ def _local_operator_test_client(monkeypatch):
         return original_ws(self, urljoin(base, url), *args, **kwargs)
 
     monkeypatch.setattr(TestClient, "websocket_connect", local_websocket)
+
+
+@pytest.fixture(scope="session")
+def _fake_nvidia_smi_dir(tmp_path_factory):
+    d = tmp_path_factory.mktemp("fake_gpu_tools")
+    tool = d / "nvidia-smi"
+    tool.write_text("#!/bin/sh\necho 0\n")
+    tool.chmod(0o755)
+    return d
+
+
+@pytest.fixture(autouse=True)
+def _hide_nvidia_smi(monkeypatch, _fake_nvidia_smi_dir):
+    """Replace nvidia-smi on PATH with a stub that prints 0: unit tests never reach the GPU driver.
+
+    A real call can block in D state while a GPU job runs, which hung the local gate on 2026-12-19.
+    """
+    import os
+    import shutil
+
+    keep = [d for d in os.environ.get("PATH", "").split(os.pathsep) if not shutil.which("nvidia-smi", path=d)]
+    monkeypatch.setenv("PATH", os.pathsep.join([str(_fake_nvidia_smi_dir), *keep]))

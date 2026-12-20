@@ -158,7 +158,7 @@ def test_cohere_passes_language_and_batch(monkeypatch):
     model.generate.return_value = "tokens"
     tf.AutoProcessor = MagicMock(from_pretrained=lambda p: proc)
     tf.AutoModelForSpeechSeq2Seq = MagicMock(
-        from_pretrained=lambda p, dtype: MagicMock(to=lambda d: MagicMock(eval=lambda: model))
+        from_pretrained=lambda p, dtype, **kw: MagicMock(to=lambda d: MagicMock(eval=lambda: model))
     )
     monkeypatch.setitem(sys.modules, "transformers", tf)
     monkeypatch.setattr(cohere, "resolve_snapshot", lambda key, local_only=True: f"/snap/{key}")
@@ -718,3 +718,9 @@ def test_nemo_cuda_graphs_off_by_default_on_cuda(monkeypatch):
         c._after_restore()
         assert c.model.disable_cuda_graphs.call_count == calls
         assert c.describe()["cuda_graphs"] == bool(opts.get("cuda_graphs", False))
+
+
+def test_cohere_load_turns_off_hub_kernels(monkeypatch):
+    # transformers 5.27 enables hub kernels by default when `kernels` is installed: no unpinned downloads.
+    _, load_kw, _ = _cohere_run(monkeypatch)
+    assert load_kw.get("use_kernels") is False
