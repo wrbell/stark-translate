@@ -608,7 +608,9 @@ def main(argv=None):
     ap.add_argument(
         "--judge-verdict", action="append", help="verdict JSON; give it twice at release (pairwise and mqm)"
     )
-    ap.add_argument("--run-judges", action="store_true", help="run the tier judge (screen: pairwise, release: MQM)")
+    ap.add_argument(
+        "--run-judges", action="store_true", help="run the tier judges (screen: pairwise; release: pairwise and MQM)"
+    )
     ap.add_argument(
         "--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges when the split is off"
     )
