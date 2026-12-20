@@ -369,3 +369,22 @@ credit. Hits are still min(reference count, hypothesis count).
 Effect on earlier results: every STT term-class verdict written before this
 date used the key-only rule. They are not edited here. They are re-gated with
 the new rule in new folders.
+
+## Correction 2026-12-20 (2): STT term variants are orthographic only
+
+PR #351 made STT term recall count every `en_accepted` and `es_accepted` entry of the term table. Those lists are
+translation alternatives for MT, not spelling variants. STT does not translate. So "belief" counted as "faith",
+and "fellowship" counted as a sacrament term (dev_fresh sacrament n rose from 7 to 16). #351 also let the longest
+span win across terms, which changed the denominators of nested terms ("sin" in "original sin").
+
+The rule now:
+
+- Each term is counted on its own. Terms do not compete for text. Hits are min(reference count, hypothesis count).
+- The surfaces of a term are its key (en) or `default_es` (es). An accepted variant is added only if it is an
+  orthographic variant: after lower-casing, accent folding and mapping ordinals to digits (first, 1st, primera,
+  1.ª and so on up to 3, and a "de" after an ordinal dropped), it equals the normalized key. Example: "First
+  Samuel" for "1 Samuel", "Primera de Corintios" for "1 Corintios".
+- Variants in `*_forbidden` are never surfaces.
+
+The re-gate folder `stt_screen/regate_termfix_20261220` used the #351 rule. It is superseded. The re-gate runs
+again into a new folder.
