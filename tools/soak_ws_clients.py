@@ -10,6 +10,8 @@ carries type, event_id, chunk_id, stage, utterance_id and bytes. The clients ret
 until the pipeline's server is up, and stop cleanly on SIGTERM or SIGINT.
 
   --slow-client [S]   the last client sleeps S s (default 2) after each message read
+  --stall-client      the last client connects (receive buffer 4 KiB) and never reads, so the server
+                      sees real backpressure; the log shows the close code when the server evicts it
   --drop-at MIN:S     close the connection at minute MIN (from --t0) and stay away S seconds
   --drop-scope        all (default) or first
 """
@@ -20,6 +22,7 @@ import argparse
 import asyncio
 import json
 import signal
+import socket
 import time
 from pathlib import Path
 from typing import Any
@@ -33,9 +36,12 @@ def _pair(text: str) -> tuple[float, float]:
 
 
 class Client:
-    def __init__(self, idx: int, url: str, path: Path, slow_s: float, backoff: float, t0: float, drop, stop):
+    def __init__(
+        self, idx: int, url: str, path: Path, slow_s: float, backoff: float, t0: float, drop, stop, stall: bool = False
+    ):
         self.idx, self.url, self.slow_s, self.backoff = idx, url, slow_s, backoff
         self.t0, self.drop, self.stop = t0, drop, stop
+        self.stall = stall
         self._fh = open(path, "w", buffering=1)
         self._hold_until = 0.0
         self._ws: Any = None
@@ -68,7 +74,7 @@ class Client:
                 await asyncio.sleep(self.slow_s)
 
     async def run(self) -> None:
-        self.log(ev="start", client=self.idx, slow_s=self.slow_s)
+        self.log(ev="start", client=self.idx, slow_s=self.slow_s, stall=self.stall)
         dropper = asyncio.create_task(self._drop_task()) if self.drop else None
         try:
             while not self.stop.is_set():
@@ -77,10 +83,19 @@ class Client:
                     await self._sleep(wait)
                     continue
                 try:
-                    async with websockets.connect(self.url, ping_interval=None, open_timeout=5, max_size=None) as ws:
+                    kw: dict[str, Any] = {}
+                    if self.stall:
+                        kw["sock"] = await self._stall_socket()
+                    async with websockets.connect(
+                        self.url, ping_interval=None, open_timeout=5, max_size=None, **kw
+                    ) as ws:
                         self._ws = ws
                         self.log(ev="connect")
-                        reader = asyncio.create_task(self._read(ws))
+                        if self.stall:
+                            # Never read: the kernel buffers fill, then the server's send blocks.
+                            reader = asyncio.create_task(ws.wait_closed())
+                        else:
+                            reader = asyncio.create_task(self._read(ws))
                         stopper = asyncio.create_task(self.stop.wait())
                         await asyncio.wait({reader, stopper}, return_when=asyncio.FIRST_COMPLETED)
                         stopper.cancel()
@@ -98,6 +113,15 @@ class Client:
                 dropper.cancel()
             self.log(ev="stop")
             self._fh.close()
+
+    async def _stall_socket(self) -> socket.socket:
+        """A connected socket with a tiny receive buffer (set before connect so the window stays small)."""
+        host, port = self.url[len("ws://") :].rsplit(":", 1)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        sock.setblocking(False)
+        await asyncio.get_running_loop().sock_connect(sock, (host, int(port)))
+        return sock
 
     async def _sleep(self, seconds: float) -> None:
         try:
@@ -120,7 +144,8 @@ async def run_clients(args: argparse.Namespace) -> None:
     for i in range(args.clients):
         slow = args.slow_client if (args.slow_client and i == args.clients - 1) else 0.0
         d = drop if (drop and (args.drop_scope == "all" or i == 0)) else None
-        clients.append(Client(i, url, out / f"client_{i}.jsonl", slow, args.reconnect_backoff, t0, d, stop))
+        stall = bool(args.stall_client and i == args.clients - 1)
+        clients.append(Client(i, url, out / f"client_{i}.jsonl", slow, args.reconnect_backoff, t0, d, stop, stall))
     tasks = [asyncio.create_task(c.run()) for c in clients]
     if args.duration:
         loop.call_later(args.duration, stop.set)
@@ -134,6 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8865)
     p.add_argument("--clients", type=int, default=1)
     p.add_argument("--slow-client", nargs="?", type=float, const=2.0, default=0.0, metavar="S")
+    p.add_argument("--stall-client", action="store_true")
     p.add_argument("--drop-at", metavar="MIN:S")
     p.add_argument("--drop-scope", choices=("all", "first"), default="all")
     p.add_argument("--reconnect-backoff", type=float, default=1.0, metavar="S")

@@ -49,7 +49,7 @@ Env / defaults:
   FAULTS               opt-in fault injection, empty = none     [$FAULTS]
                        ';'-separated, minutes count from the replay start:
                          llama_kill@<min>:<restart_after_s>
-                         ws_clients=<N>[,slow][,drop@<min>:<s>|,drop1@<min>:<s>]
+                         ws_clients=<N>[,slow][,stall][,drop@<min>:<s>|,drop1@<min>:<s>]
                        e.g. FAULTS='llama_kill@30:20;ws_clients=3,slow,drop@60:30'
                        Writes \$OUT/faults.jsonl and \$OUT/ws_clients/. See tools/soak_faults.py.
 
@@ -199,13 +199,14 @@ fault_llama_kill() {   # $1 index, $2 minute, $3 restart_after_s; runs as a back
     fi
 }
 start_faults() {
-    local kind a b c d i=0
-    while read -r kind a b c d; do
+    local kind a b c d e i=0
+    while read -r kind a b c d e; do
         case "$kind" in
             llama_kill) i=$((i + 1)); fault_llama_kill "$i" "$a" "$b" 2>> "$OUT/replay/faults.log" & FAULT_PIDS="$FAULT_PIDS $!" ;;
             ws_clients)
                 local extra=()
                 [ "$b" = 1 ] && extra+=(--slow-client 2)
+                [ "$e" = 1 ] && extra+=(--stall-client)
                 [ "$c" != "-" ] && extra+=(--drop-at "$c" --drop-scope "$d")
                 "$PY" tools/soak_ws_clients.py --out "$OUT" --port 8865 --clients "$a" --t0 "$START_EPOCH" \
                     ${extra[@]+"${extra[@]}"} > "$OUT/replay/ws_clients.log" 2>&1 &

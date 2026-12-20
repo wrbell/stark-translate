@@ -212,6 +212,8 @@ def ws_client_stats(directory: Path) -> dict[str, Any]:
             {
                 "client": name,
                 "slow_s": start.get("slow_s"),
+                "stall": bool(start.get("stall")),
+                "close_codes": [r.get("code") for r in recs if r.get("ev") == "disconnect"],
                 "messages": len(msgs),
                 "max_gap_s": round(max(gaps), 3) if gaps else None,
                 "connects": connects,
@@ -287,13 +289,15 @@ def render_faults_md(fl: dict[str, Any]) -> list[str]:
     if ws is not None:
         lines += [
             "",
-            "| client | slow s | messages | max gap s | connects | reconnects | connect fails |",
-            "|---|---|---|---|---|---|---|",
+            "| client | slow s | stall | close codes | messages | max gap s | connects | reconnects | connect fails |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for c in ws["clients"]:
             cells = [
                 c["client"],
                 c["slow_s"],
+                "yes" if c["stall"] else "no",
+                ",".join(str(x) for x in c["close_codes"]) or None,
                 c["messages"],
                 c["max_gap_s"],
                 c["connects"],

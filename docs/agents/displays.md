@@ -33,6 +33,23 @@ Displays resolve the WebSocket host from the page location (same LAN host, port 
 `session_id` in that message resets the caption history so chunk ids from a previous session
 cannot collide with the new one.
 
+## Keepalive and slow clients
+
+The caption server (`--ws-port`) sends a websocket ping every `WS_PING_INTERVAL_S` (20 s) and
+closes a peer that gives no pong within `WS_PING_TIMEOUT_S` (60 s). The values are large on
+purpose: inference can block the event loop on CPU tiers. The TTS audio server keeps pings off.
+
+`broadcast()` bounds each client send with `WS_SEND_TIMEOUT_S` (5 s). A client is evicted when
+its send exceeds that bound, or when its transport write buffer already holds more than
+`WS_WRITE_BUFFER_HIGH_BYTES` (4 MiB, over a thousand captions) before the send. Eviction removes
+the client from the broadcast set, counts it in `ws_slow_evictions` (also in the stats record),
+logs `ws_slow_client_evicted`, and schedules a close with code 1013 and reason `slow client`
+without waiting for it. A stuck client can therefore stall the other displays for one timeout,
+once. Healthy clients get the same bytes in the same order as before.
+
+Displays reconnect on any close and receive `lang_config` again. A snapshot of recent captions on
+connect is a later step; a display that reconnects shows only new captions.
+
 ## Message types (server → display)
 
 | `type` | When | Key fields |

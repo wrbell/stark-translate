@@ -140,6 +140,16 @@ MIC_SAMPLE_RATE = 48000  # Most mics are 48kHz native; will resample to 16kHz
 CHUNK_DURATION = 2.0  # seconds of speech — more context = better word accuracy
 VAD_THRESHOLD = 0.3  # Lower threshold for better sensitivity
 WS_PORT = 8765
+# Caption WebSocket delivery bounds (docs/agents/displays.md, "Keepalive and slow clients").
+# A caption is 1-3 KB, so a healthy LAN client drains it in milliseconds. 5 s is far above that
+# and bounds the stall one stuck client can cause to one timeout, once. 4 MiB of unsent data is
+# over a thousand captions, so a client that holds that much has stopped reading.
+WS_SEND_TIMEOUT_S = 5.0
+WS_WRITE_BUFFER_HIGH_BYTES = 4 * 1024 * 1024
+WS_SLOW_CLOSE_CODE = 1013  # "try again later": displays reconnect on any close
+# Pings are generous because inference can block the event loop on slow CPU tiers.
+WS_PING_INTERVAL_S = 20
+WS_PING_TIMEOUT_S = 60
 MIC_DEVICE = None  # None = auto-detect best input device
 MIC_DEVICE_NAME = MIC_DEVICE_HOST_API = None
 # Session paths — set in main() after SOURCE_LANG is resolved so the language
@@ -4201,6 +4211,31 @@ def _caption_failed(client, error):
     logger.warning("caption_client_failed: %s", error)
 
 
+_SLOW = object()
+_close_tasks: set = set()
+
+
+def _ws_write_buffer_size(client) -> int:
+    try:
+        size = client.transport.get_write_buffer_size()
+    except AttributeError:
+        return 0
+    if asyncio.iscoroutine(size):  # a test double, not a real transport
+        size.close()
+    return size if isinstance(size, int) else 0
+
+
+def _evict_slow_client(client):
+    """Drop a client that stopped reading; close it in the background so broadcast never waits."""
+    _session_state.ws_slow_evictions += 1
+    ws_clients.discard(client)
+    logger.warning("ws_slow_client_evicted: remaining=%d", len(ws_clients))
+    print("  [ws] Slow client evicted")
+    task = asyncio.ensure_future(client.close(code=WS_SLOW_CLOSE_CODE, reason="slow client"))
+    _close_tasks.add(task)
+    task.add_done_callback(_close_tasks.discard)
+
+
 async def broadcast(data):
     """Send data to all connected WebSocket clients."""
     if not _caption_message_allowed(data):
@@ -4251,21 +4286,33 @@ async def broadcast(data):
     async def send(client):
         # An awaited broadcast can be scheduled before discard but only start
         # sending afterwards. Already-started sends need the consumer tombstone.
-        if _caption_message_allowed(data):
-            await client.send(msg)
+        if not _caption_message_allowed(data):
+            return None
+        if _ws_write_buffer_size(client) > WS_WRITE_BUFFER_HIGH_BYTES:
+            return _SLOW
+        try:
+            await asyncio.wait_for(client.send(msg), WS_SEND_TIMEOUT_S)
+        except TimeoutError:
+            return _SLOW
+        return None
 
     _t0 = time.perf_counter()
     results = await asyncio.gather(*[send(client) for client in clients], return_exceptions=True)
     if _telemetry is not None:
         _telemetry.record("broadcast", (time.perf_counter() - _t0) * 1000)
+    slow = set()
     for client, result in zip(clients, results):
-        if isinstance(result, Exception):
+        if result is _SLOW:
+            slow.add(client)
+        elif isinstance(result, Exception):
             _session_state.ws_send_failures += 1
             logger.warning("ws_send_failure: %s", result)
             print(f"  [ws] Send failed: {result}")
             dead.add(client)
+    for client in slow:
+        _evict_slow_client(client)
     ws_clients.difference_update(dead)
-    ok = len(clients) - len(dead)
+    ok = len(clients) - len(dead) - len(slow)
     if ok > 0:
         print(f"  [ws] Sent to {ok} client(s)")
 
@@ -4794,6 +4841,7 @@ def print_summary():
             "ws_total_connections": _session_state.ws_total_connections,
             "ws_total_disconnections": _session_state.ws_total_disconnections,
             "ws_send_failures": _session_state.ws_send_failures,
+            "ws_slow_evictions": _session_state.ws_slow_evictions,
             "latency_experiment_counters": _experiment_snapshot(),
             "latency_experiment_configuration": _latency.as_dict(),
             "latency_trace": _latency_trace.snapshot(),
@@ -5776,7 +5824,8 @@ async def main_async(args):
         ws_handler,
         "0.0.0.0",
         args.ws_port,
-        ping_interval=None,  # disable pings — inference blocks event loop
+        ping_interval=WS_PING_INTERVAL_S,  # generous: inference can block the event loop
+        ping_timeout=WS_PING_TIMEOUT_S,
     )
 
     # Start TTS audio WebSocket server (separate port for binary PCM)
