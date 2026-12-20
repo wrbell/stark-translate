@@ -417,3 +417,12 @@ rules above where they disagree.
   summary used n=300 clips and the control n=100
   ([cohere_speed_lora_20261220.md](cohere_speed_lora_20261220.md)). Under the
   new rule its verdict is `no-promotion`. Earlier reports are not rewritten.
+
+### Addendum 2026-12-20 (2): latency pairing needs the same ordered clip list
+
+The gate counted a latency gain when both sides had the same n, seed and set.
+But the STT screen applies `--stride` and `--limit` before it draws the batch-1
+sample. Two runs with the same n and seed could time different clips. The
+latency pass now writes `clip_ids_sha256`, a SHA-256 of the ordered clip ids it
+timed. The gate pairs two sides only when this hash is present and equal.
+Older summaries have no hash, so they are unpaired. Earlier reports are not rewritten.

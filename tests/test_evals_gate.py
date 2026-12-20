@@ -665,10 +665,10 @@ def test_latency_gain_needs_paired_sample_and_budget():
     assert g["verdict"] == "no-promotion" and any("no budget set" in r for r in g["report_only"])
 
 
-def _summary(tmp_path, name, n, seed, p95, vram=1000):
+def _summary(tmp_path, name, n, seed, p95, vram=1000, ids="aaa"):
     f = tmp_path / f"{name}.summary.json"
     f.write_text(json.dumps({"vram_schema": 5, "set": "dev", "latency_b1": {
-        "n": n, "seed": seed, "latency_ms": {"p95": p95},
+        "n": n, "seed": seed, "clip_ids_sha256": ids, "latency_ms": {"p95": p95},
         "vram": {"batch1_valid": True, "delta_mib": vram}}}))  # fmt: skip
     return str(f)
 
@@ -689,3 +689,21 @@ def test_summary_without_sample_is_unpaired(tmp_path):
     f.write_text(json.dumps({"vram_schema": 5, "quality_pass_batch_latency_ms": {"p95": 5}}))
     lat = run.latency_from_meta(tmp_path, tmp_path, "x", system_summary=str(f), control_summary=str(f))
     assert lat["paired"] is False
+
+
+def test_same_n_seed_set_but_different_clip_list_is_unpaired(tmp_path):
+    s = _summary(tmp_path, "s", 100, 0, 760, ids="aaa")
+    same = _summary(tmp_path, "c1", 100, 0, 1000, ids="aaa")
+    other = _summary(tmp_path, "c2", 100, 0, 1000, ids="bbb")
+    assert (
+        run.latency_from_meta(tmp_path, tmp_path, "s", "c1", system_summary=s, control_summary=same)["paired"] is True
+    )
+    lat = run.latency_from_meta(tmp_path, tmp_path, "s", "c2", system_summary=s, control_summary=other)
+    assert lat["paired"] is False and "clip" in lat["pair_note"]
+
+
+def test_missing_clip_hash_is_unpaired_with_a_note(tmp_path):
+    s = _summary(tmp_path, "s", 100, 0, 760, ids=None)  # an older summary: null hash
+    c = _summary(tmp_path, "c", 100, 0, 1000, ids=None)
+    lat = run.latency_from_meta(tmp_path, tmp_path, "s", "c", system_summary=s, control_summary=c)
+    assert lat["paired"] is False and "clip_ids_sha256" in lat["pair_note"]

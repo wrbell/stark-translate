@@ -223,7 +223,12 @@ def stt_summary_side(f):
     vals = {"latency_p95_ms": lat, "peak_mem_mb": mem}
     out = {k: v for k, v in vals.items() if v is not None}
     if out and b1.get("n") is not None:  # the batch-1 sample: `latency_sample(rows, n, seed)` in run_stt_screen
-        out["sample"] = {"n": b1["n"], "seed": b1.get("seed"), "set": d.get("set")}
+        out["sample"] = {
+            "n": b1["n"],
+            "seed": b1.get("seed"),
+            "set": d.get("set"),
+            "clip_ids_sha256": b1.get("clip_ids_sha256"),  # absent in older summaries: never paired
+        }
     return out
 
 
@@ -268,9 +273,13 @@ def latency_from_meta(
     out = {"system": s, "control": c}
     if schemas:  # STT summaries: p95 is paired only when both sides timed the same batch-1 sample
         ss, cs = s.pop("sample", None), c.pop("sample", None)
-        out["paired"] = ss is not None and ss == cs and ss.get("seed") is not None
+        out["paired"] = (
+            ss is not None and ss == cs and ss.get("seed") is not None and ss.get("clip_ids_sha256") is not None
+        )
         if not out["paired"]:
-            out["pair_note"] = f"latency samples differ or are not recorded: system {ss}, control {cs}"
+            out["pair_note"] = (
+                f"latency samples differ, or the clip list (clip_ids_sha256) is not recorded: system {ss}, control {cs}"
+            )
     if len(schemas) == 2 and schemas[0] != schemas[1]:
         # peak_mem_mb differs in meaning across vram_schema (5 adds the load window): do not compare it
         s.pop("peak_mem_mb", None)

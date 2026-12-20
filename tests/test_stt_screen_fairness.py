@@ -241,3 +241,15 @@ def test_batch1_valid_needs_half_the_expected_samples_when_known():
     assert run_stt_screen.batch1_vram_valid({**r, "n_samples": 11}, 216) is False  # the parakeet-v3 case
     assert run_stt_screen.batch1_vram_valid({**r, "expected_samples": 12, "n_samples": 10}, 216) is True
     assert run_stt_screen.batch1_vram_valid({**r, "expected_samples": 0, "n_samples": 10}, 216) is True
+
+
+def test_latency_pass_records_a_hash_of_the_ordered_clip_ids(wavs):  # noqa: F811
+    rows = _rows(wavs)
+    cand = FakeCandidate()
+    cand.load("cpu", batch_size=1)
+    a = run_stt_screen.run_latency_pass(cand, rows, n=6, seed=1)
+    b = run_stt_screen.run_latency_pass(cand, list(rows), n=6, seed=1)
+    c = run_stt_screen.run_latency_pass(cand, rows[::2], n=6, seed=1)  # another stride
+    assert len(a["clip_ids_sha256"]) == 64
+    assert a["clip_ids_sha256"] == b["clip_ids_sha256"]
+    assert a["clip_ids_sha256"] != c["clip_ids_sha256"]
