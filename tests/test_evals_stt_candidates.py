@@ -342,6 +342,28 @@ def test_cohere_reuse_cache_passes_same_cache_and_resets(monkeypatch):
     assert c.decoding()["reuse_cache"] is True
 
 
+def test_cohere_reuse_cache_resets_inside_inference_mode(monkeypatch):
+    # The cache tensors are made under torch.inference_mode(); an in-place reset outside it raises in real torch.
+    c, model, cache, _ = _reuse_cohere(monkeypatch)
+    torch = sys.modules["torch"]
+    state = {"on": False}
+
+    def enter(s):
+        state["on"] = True
+
+    def leave(s, *a):
+        state["on"] = False
+        return False
+
+    torch.inference_mode.return_value.__enter__ = enter
+    torch.inference_mode.return_value.__exit__ = leave
+    seen = []
+    cache.reset.side_effect = lambda: seen.append(state["on"])
+    c.transcribe(["a.wav"], "en")
+    c.transcribe(["a.wav"], "en")
+    assert seen == [True]
+
+
 def test_cohere_reuse_cache_off_keeps_default_call(monkeypatch):
     c, _, gen = _cohere_run(monkeypatch, static_cache=True, compile=True)
     assert "cache" not in gen and "return_dict_in_generate" not in gen
