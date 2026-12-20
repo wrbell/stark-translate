@@ -1954,6 +1954,20 @@ def _translate_cuda_b(engine, text):
     return result.text, result.latency_ms, result.tokens_per_second
 
 
+# chunk_id -> short error kind, set when a non-strict engine could not translate that chunk.
+# The final then goes out English-only (empty target text) with a ``translation_error`` field.
+_translation_errors: dict[int, str] = {}
+
+
+def _apply_translation_error(result_data, gen_stats):
+    """Mark a final whose translation failed; return the (possibly extended) gen stats."""
+    kind = _translation_errors.pop(result_data["chunk_id"], None)
+    if kind is None:
+        return gen_stats
+    result_data["translation_error"] = kind
+    return {**gen_stats, "finish_reason_a": "translation_error"}
+
+
 def translate_cuda_gemma_streaming(engine, text, chunk_id):
     """Translate using CUDAGemmaStreamingEngine with token streaming.
 
@@ -1978,6 +1992,8 @@ def translate_cuda_gemma_streaming(engine, text, chunk_id):
         target_lang=TARGET_LANG,
         token_callback=_token_callback,
     )
+    if result.error:
+        _translation_errors[chunk_id] = result.error
     return result.text, result.latency_ms, result.tokens_per_second
 
 
@@ -3633,7 +3649,7 @@ async def _pipeline_translate_and_finalize(
             "final_stt_route": timing.final_stt_route or "full",
             "timestamp": datetime.now().isoformat(),
         }
-        result_data.update(gen_stats)
+        result_data.update(_apply_translation_error(result_data, gen_stats))
         if final_translation_route == "marian":
             # No Gemma lock was acquired: null is not a measured zero wait.
             result_data["generation_lock_wait_ms_a"] = None

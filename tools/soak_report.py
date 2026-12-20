@@ -111,10 +111,12 @@ def telemetry_windows(lines: list[dict[str, Any]], t0: float, window_s: float, s
 
 
 # --- Fault runs (OUT/faults.jsonl, OUT/ws_clients/) -----------------------------------------------
-# A translation that failed shows in the metrics CSV in one of three ways (dry_run_ab.py and
-# engines/llamacpp_engine.py): spanish_a starts with one of ERROR_TEXTS (non-strict engine, written
-# as the translation with latency_a_ms 0); spanish_a is empty (English only); or the chunk has no
-# row at all (the engine raised, "ERROR in chunk #N translation" goes to the replay log).
+# A translation that failed shows in the metrics CSV in one of four ways (dry_run_ab.py and
+# engines/llamacpp_engine.py): finish_reason_a is "translation_error" with an empty spanish_a (the
+# non-strict engine; the display gets English only); spanish_a starts with one of ERROR_TEXTS
+# (older runs, which wrote the error text as the translation); spanish_a is empty with no marker
+# (English only); or the chunk has no row at all (the engine raised, "ERROR in chunk #N
+# translation" goes to the replay log).
 ERROR_TEXTS = ("(llama-server error", "(no response from llama-server")
 
 
@@ -132,6 +134,8 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def _final_class(row: dict[str, str]) -> str:
     text = (row.get("spanish_a") or "").strip()
+    if row.get("finish_reason_a") == "translation_error":
+        return "error_text"
     if not text:
         return "english_only"
     if text.startswith(ERROR_TEXTS):

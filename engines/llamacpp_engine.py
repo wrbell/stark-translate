@@ -145,7 +145,7 @@ class LlamaCppEngine(TranslationEngine):
             if self._strict_errors:
                 raise RuntimeError(f"Owned llama-server request failed: {exc}") from exc
             logger.error("llama-server request failed: %s", exc)
-            return TranslationResult(text=f"(llama-server error: {exc})", latency_ms=0.0)
+            return TranslationResult(text="", latency_ms=0.0, error="unreachable")
 
         latency_ms = (time.perf_counter() - t0) * 1000
 
@@ -154,7 +154,8 @@ class LlamaCppEngine(TranslationEngine):
         if not choices:
             if self._strict_errors:
                 raise RuntimeError("Owned llama-server returned no translation choice")
-            return TranslationResult(text="(no response from llama-server)", latency_ms=latency_ms)
+            logger.error("llama-server returned no translation choice")
+            return TranslationResult(text="", latency_ms=latency_ms, error="no_choices")
 
         raw_text = choices[0].get("message", {}).get("content", "").strip()
         clean = clean_translation(raw_text, model_family=self._model_family)

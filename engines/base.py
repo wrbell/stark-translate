@@ -54,6 +54,9 @@ class TranslationResult:
     prompt_cache_prepare_ms: float | None = None
     generation_lock_wait_ms: float | None = None
     prompt_cache_hit: bool | None = None
+    # Short kind (for example "unreachable") when a non-strict engine could not translate.
+    # ``text`` is then "" so that no error string can reach a caption.
+    error: str | None = None
 
 
 class STTEngine(ABC):

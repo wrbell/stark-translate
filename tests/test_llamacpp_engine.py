@@ -144,7 +144,65 @@ class TestLlamaCppEngineTranslate:
         with patch("urllib.request.urlopen", return_value=mock_response):
             result = engine.translate("Hello")
 
-        assert "no response" in result.text
+        assert result.text == ""
+        assert result.error == "no_choices"
+
+    def test_translate_unreachable_server_is_not_caption_text(self):
+        import urllib.error
+
+        engine = LlamaCppEngine()
+        engine._loaded = True
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("Connection refused")):
+            result = engine.translate("Hello")
+        assert result.text == ""
+        assert result.error == "unreachable"
+        assert "llama-server error" not in result.text
+
+    def test_http_503_is_not_caption_text(self):
+        import urllib.error
+
+        engine = LlamaCppEngine()
+        engine._loaded = True
+        exc = urllib.error.HTTPError("http://x", 503, "Service Unavailable", {}, None)
+        with patch("urllib.request.urlopen", side_effect=exc):
+            result = engine.translate("Hello")
+        assert (result.text, result.error) == ("", "unreachable")
+
+    def test_stream_failure_falls_back_with_error_marker(self):
+        import urllib.error
+
+        engine = LlamaCppEngine()
+        engine._loaded = True
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+            result = engine.translate_streaming("Hello")
+        assert (result.text, result.error) == ("", "unreachable")
+
+    def test_strict_errors_still_raise(self):
+        import urllib.error
+
+        engine = LlamaCppEngine(strict_errors=True)
+        engine._loaded = True
+        with (
+            patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")),
+            pytest.raises(RuntimeError),
+        ):
+            engine.translate("Hello")
+        empty = MagicMock()
+        empty.read.return_value = json.dumps({"choices": []}).encode()
+        empty.__enter__ = lambda s: s
+        empty.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=empty), pytest.raises(RuntimeError):
+            engine.translate("Hello")
+
+    def test_success_has_no_error_marker(self):
+        engine = LlamaCppEngine()
+        engine._loaded = True
+        ok = MagicMock()
+        ok.read.return_value = json.dumps({"choices": [{"message": {"content": "Hola"}}]}).encode()
+        ok.__enter__ = lambda s: s
+        ok.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=ok):
+            assert engine.translate("Hello").error is None
 
 
 class TestFactoryLlamaCpp:

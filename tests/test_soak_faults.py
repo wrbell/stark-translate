@@ -459,3 +459,19 @@ def test_kill_gap_caption_not_recorded_for_old_logs(tmp_path):
         )
     )
     assert "not recorded" in md
+
+
+def test_error_marker_counts_as_error_text_without_caption_text():
+    rows = [
+        _row(1, 10, "hola"),
+        _row(2, 100, "hola"),
+        {**_row(3, 105, ""), "finish_reason_a": "translation_error"},
+        _row(4, 108, ""),
+        _row(5, 140, "ya"),
+    ]
+    events = [
+        {"event": "kill", "n": 1, "epoch": T0 + 101},
+        {"event": "ready", "n": 1, "epoch": T0 + 125, "pipeline_alive": True},
+    ]
+    k = sr.llama_kill_stats(events, rows)[0]
+    assert k["finals_in_gap"] == {"total": 2, "english_only": 1, "error_text": 1, "translated": 0}
