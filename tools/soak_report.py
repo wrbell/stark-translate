@@ -2,7 +2,8 @@
 """Soak report for scripts/cuda/soak_replay.sh: `python tools/soak_report.py <OUT>`.
 
 Reads OUT/samples.csv (sampler), OUT/metrics/diagnostics_*.jsonl (telemetry lines) and
-OUT/metrics/ab_metrics_*.csv. Writes OUT/report.json and OUT/report.md. It prints numbers and
+OUT/metrics/ab_metrics_*.csv. When OUT/faults.jsonl or OUT/ws_clients/ exist (FAULTS runs of
+soak_replay.sh) it adds a "Faults" section with numbers only. Writes OUT/report.json and OUT/report.md. It prints numbers and
 PROPOSED thresholds only; it never returns a pass or fail verdict.
 
 Telemetry lines hold cumulative per-stage counters (count, sum_ms, max_ms, p50/p95/p99 over the
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import csv
 import glob
+import itertools
 import json
 import math
 import sys
@@ -108,6 +110,208 @@ def telemetry_windows(lines: list[dict[str, Any]], t0: float, window_s: float, s
     return out
 
 
+# --- Fault runs (OUT/faults.jsonl, OUT/ws_clients/) -----------------------------------------------
+# A translation that failed shows in the metrics CSV in one of three ways (dry_run_ab.py and
+# engines/llamacpp_engine.py): spanish_a starts with one of ERROR_TEXTS (non-strict engine, written
+# as the translation with latency_a_ms 0); spanish_a is empty (English only); or the chunk has no
+# row at all (the engine raised, "ERROR in chunk #N translation" goes to the replay log).
+ERROR_TEXTS = ("(llama-server error", "(no response from llama-server")
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for ln in path.read_text().splitlines():
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(rec, dict):
+            out.append(rec)
+    return out
+
+
+def _final_class(row: dict[str, str]) -> str:
+    text = (row.get("spanish_a") or "").strip()
+    if not text:
+        return "english_only"
+    if text.startswith(ERROR_TEXTS):
+        return "error_text"
+    return "translated"
+
+
+def _final_rows(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    out = []
+    for r in rows:
+        try:
+            ts = datetime.fromisoformat(r["timestamp"]).timestamp()
+        except (KeyError, ValueError, TypeError):
+            continue
+        try:
+            cid: int | None = int(r["chunk_id"])
+        except (KeyError, ValueError, TypeError):
+            cid = None
+        out.append({"ts": ts, "cid": cid, "cls": _final_class(r)})
+    return sorted(out, key=lambda x: x["ts"])
+
+
+def llama_kill_stats(events: list[dict[str, Any]], rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """One entry per llama-server kill in faults.jsonl. Times are epoch seconds; CSV timestamps are local time."""
+    finals = _final_rows(rows)
+    out = []
+    for kill in (e for e in events if e.get("event") == "kill"):
+        n = kill.get("n")
+        k_ep = float(kill["epoch"])
+        restart = next((e for e in events if e.get("event") == "restart" and e.get("n") == n), None)
+        ready = next((e for e in events if e.get("event") == "ready" and e.get("n") == n), None)
+        r_ep = float(ready["epoch"]) if ready else None
+        good = None
+        if r_ep is not None:
+            good = next((f for f in finals if f["ts"] >= r_ep and f["cls"] == "translated"), None)
+        end = good["ts"] if good else float("inf")
+        gap = [f for f in finals if k_ep <= f["ts"] < end]
+        before = [f for f in finals if f["ts"] < k_ep and f["cid"] is not None]
+        absent: list[int] = []
+        if good and good["cid"] is not None and before:
+            seen = {f["cid"] for f in finals}
+            absent = [c for c in range(before[-1]["cid"] + 1, good["cid"]) if c not in seen]
+        counts = {c: sum(1 for f in gap if f["cls"] == c) for c in ("english_only", "error_text", "translated")}
+        out.append(
+            {
+                "n": n,
+                "kill_epoch": k_ep,
+                "restart_epoch": float(restart["epoch"]) if restart else None,
+                "ready_epoch": r_ep,
+                "down_s": round(r_ep - k_ep, 3) if r_ep is not None else None,
+                "restart_to_ready_s": round(r_ep - float(restart["epoch"]), 3)
+                if restart and r_ep is not None
+                else None,
+                "recovery_s": round(good["ts"] - r_ep, 3) if good and r_ep is not None else None,
+                "finals_in_gap": {"total": len(gap), **counts},
+                "chunk_ids_absent": absent,
+                "pipeline_alive_at_ready": ready.get("pipeline_alive") if ready else None,
+            }
+        )
+    return out
+
+
+def ws_client_stats(directory: Path) -> dict[str, Any]:
+    """Per-client message count, largest gap, reconnects; lag of the slow client against the fastest receive."""
+    clients = []
+    recv: dict[str, dict[str, float]] = {}
+    slow_name = None
+    for path in sorted(directory.glob("client_*.jsonl")):
+        recs = _read_jsonl(path)
+        name = path.stem
+        msgs = sorted(r["epoch"] for r in recs if r.get("ev") == "msg" and "epoch" in r)
+        connects = sum(1 for r in recs if r.get("ev") == "connect")
+        start = next((r for r in recs if r.get("ev") == "start"), {})
+        if (start.get("slow_s") or 0) > 0:
+            slow_name = name
+        gaps = [b - a for a, b in itertools.pairwise(msgs)]
+        clients.append(
+            {
+                "client": name,
+                "slow_s": start.get("slow_s"),
+                "messages": len(msgs),
+                "max_gap_s": round(max(gaps), 3) if gaps else None,
+                "connects": connects,
+                "reconnects": max(connects - 1, 0),
+                "connect_fails": sum(1 for r in recs if r.get("ev") == "connect_fail"),
+            }
+        )
+        recv[name] = {str(r["event_id"]): r["epoch"] for r in recs if r.get("ev") == "msg" and "event_id" in r}
+    lag = None
+    if slow_name:
+        fast: dict[str, float] = {}
+        for name, m in recv.items():
+            if name != slow_name:
+                for eid, t in m.items():
+                    fast[eid] = min(t, fast.get(eid, t))
+        diffs = [m - fast[eid] for eid, m in recv[slow_name].items() if eid in fast]
+        lag = {
+            "client": slow_name,
+            "n_matched": len(diffs),
+            "n_unmatched": len(fast) - len(diffs),
+            "mean_s": round(sum(diffs) / len(diffs), 3) if diffs else None,
+            "p95_s": round(p95, 3) if (p95 := percentile(diffs, 0.95)) is not None else None,
+            "max_s": round(max(diffs), 3) if diffs else None,
+        }
+    return {"clients": clients, "slow_lag": lag}
+
+
+def build_faults(out: Path, rows: list[dict[str, str]]) -> dict[str, Any] | None:
+    """Faults section from OUT/faults.jsonl and OUT/ws_clients/; None when neither exists."""
+    fpath, wdir = out / "faults.jsonl", out / "ws_clients"
+    if not fpath.exists() and not wdir.is_dir():
+        return None
+    section: dict[str, Any] = {}
+    if fpath.exists():
+        section["llama_kills"] = llama_kill_stats(_read_jsonl(fpath), rows)
+        errs = 0
+        for lg in glob.glob(str(out / "replay" / "replay_*.log")):
+            errs += sum(1 for ln in Path(lg).read_text(errors="replace").splitlines() if "ERROR in chunk #" in ln)
+        section["translation_error_log_lines"] = errs
+    if wdir.is_dir():
+        section["ws"] = ws_client_stats(wdir)
+    return section
+
+
+def render_faults_md(fl: dict[str, Any]) -> list[str]:
+    def f(v: Any) -> str:
+        return "-" if v is None else str(v)
+
+    lines = ["", "## Faults (numbers only; no verdict)", ""]
+    kills = fl.get("llama_kills")
+    if kills is not None:
+        lines += [
+            "| kill | down s (kill to ready) | restart to ready s | recovery s (ready to first translated final) | finals in gap | english only | error text | translated | chunk ids absent | pipeline alive at ready |",
+            "|---|---|---|---|---|---|---|---|---|---|",
+        ]
+        for k in kills:
+            g = k["finals_in_gap"]
+            cells = [
+                k["n"],
+                k["down_s"],
+                k["restart_to_ready_s"],
+                k["recovery_s"],
+                g["total"],
+                g["english_only"],
+                g["error_text"],
+                g["translated"],
+                k["chunk_ids_absent"],
+                k["pipeline_alive_at_ready"],
+            ]
+            lines.append("| " + " | ".join(f(c) for c in cells) + " |")
+        lines += ["", f"Replay-log lines with 'ERROR in chunk #': {fl['translation_error_log_lines']}."]
+    ws = fl.get("ws")
+    if ws is not None:
+        lines += [
+            "",
+            "| client | slow s | messages | max gap s | connects | reconnects | connect fails |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for c in ws["clients"]:
+            cells = [
+                c["client"],
+                c["slow_s"],
+                c["messages"],
+                c["max_gap_s"],
+                c["connects"],
+                c["reconnects"],
+                c["connect_fails"],
+            ]
+            lines.append("| " + " | ".join(f(x) for x in cells) + " |")
+        lag = ws["slow_lag"]
+        if lag:
+            lines += [
+                "",
+                f"Slow client {lag['client']} receive lag against the earliest receive of the same event_id: "
+                f"n {lag['n_matched']} (unmatched {lag['n_unmatched']}), mean {f(lag['mean_s'])} s, "
+                f"p95 {f(lag['p95_s'])} s, max {f(lag['max_s'])} s.",
+            ]
+    return lines
+
+
 def build_report(
     samples: list[dict[str, float]],
     metric_rows: list[dict[str, str]],
@@ -121,7 +325,7 @@ def build_report(
     last = max(
         [int((s["epoch"] - t0) // window_s) for s in samples] + [int(t // window_s) for t, _ in lat if t >= 0] + [-1]
     )
-    windows = []
+    windows: list[dict[str, Any]] = []
     for i in range(last + 1):
         ss = [s for s in samples if int((s["epoch"] - t0) // window_s) == i]
         lv = [v for t, v in lat if t >= 0 and int(t // window_s) == i]
@@ -157,9 +361,10 @@ def build_report(
         return round(slope(pts), 4) if len(pts) >= 2 else None
 
     full = [w for w in windows if w["e2e_p95_ms"] is not None and w["n_latency"] >= min_ratio_n]
-    ratio = ratio_windows = None
+    ratio: float | None = None
+    ratio_windows: list[int] | None = None
     if len(full) >= 2 and full[0]["e2e_p95_ms"]:
-        ratio = full[-1]["e2e_p95_ms"] / full[0]["e2e_p95_ms"]
+        ratio = float(full[-1]["e2e_p95_ms"]) / float(full[0]["e2e_p95_ms"])
         ratio_windows = [full[0]["index"], full[-1]["index"]]
     return {
         "window_s": window_s,
@@ -222,6 +427,8 @@ def render_md(rep: dict[str, Any]) -> str:
     ]
     t = rep["proposed_thresholds"]
     lines += ["## Proposed thresholds (not applied; no verdict here)", ""] + [f"- {k}: {v}" for k, v in t.items()]
+    if "faults" in rep:
+        lines += render_faults_md(rep["faults"])
     return "\n".join(lines) + "\n"
 
 
@@ -246,6 +453,9 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(rec, dict) and rec.get("event") == "telemetry":
                 tele.append(rec)
     rep = build_report(samples, rows, tele)
+    faults = build_faults(out, rows)
+    if faults is not None:
+        rep["faults"] = faults
     (out / "report.json").write_text(json.dumps(rep, indent=2) + "\n")
     (out / "report.md").write_text(render_md(rep))
     print(render_md(rep))
