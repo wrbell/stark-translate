@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import hashlib
 import json
 import random
 import statistics
@@ -265,9 +266,12 @@ def run_latency_pass(cand, rows: list[dict], n: int = 100, seed: int = 0, clock=
         recs.append({"id": r["id"], "latency_ms": (clock() - t0) * 1000, "audio_s": audio_seconds(r["audio"])})
     lat = [x["latency_ms"] for x in recs]
     audio_s = sum(x["audio_s"] for x in recs)
+    # the ordered clip ids (row "id"): same n/seed/set on other rows (stride, limit) times other clips
+    ids = hashlib.sha256("\n".join(x["id"] for x in recs).encode()).hexdigest()
     return {
         "n": len(recs),
         "seed": seed,
+        "clip_ids_sha256": ids,
         "batch_size": 1,
         "latency_ms": {"p50": _pct(lat, 50), "p95": _pct(lat, 95), "mean": statistics.fmean(lat) if lat else None},
         "rtf": (sum(lat) / 1000 / audio_s) if audio_s else None,
@@ -383,6 +387,7 @@ def main(argv=None) -> int:
             # one sampler thread: the batch-1 footprint is the whole-run samples taken inside this pass
             m0 = vram.mark()
             lat_b1 = run_latency_pass(cand, rows, args.latency_n, args.latency_seed)
+            lat_b1["stride"], lat_b1["limit"] = args.stride, args.limit
             b1_vram = vram.window(m0, vram.mark())
             lat_b1["vram"] = {
                 **b1_vram,
