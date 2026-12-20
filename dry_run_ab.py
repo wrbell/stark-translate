@@ -108,6 +108,7 @@ from tools.pipeline_timing import (
 from tools.preview_candidates import RollingPreview, TranslationCandidate, common_prefix_words
 from tools.replay_client_barrier import ReplayClientBarrier, validate_replay_client_wait
 from tools.source_coverage import SourceCoverage
+from tools.telemetry import LoopLagProbe, StageHistogram, add_telemetry_args
 
 RUNTIME_PROFILE = resolve_profile(settings.profile)
 _managed_llama_server = None
@@ -186,6 +187,7 @@ _PARTIAL_DEFERRED = object()
 _replay_client_wait = ReplayClientBarrier()
 _stt_scheduler = None
 _caption_delivery = None
+_telemetry: StageHistogram | None = None  # set by --telemetry; hot paths only test it for None
 _vad_pool = None
 _marian_memo = ExactTextMemo(0)
 _closed_utterances = set()
@@ -853,6 +855,18 @@ def _log_stt_drop(stage, uid_or_cid, buffer_duration):
         "timestamp": datetime.now().isoformat(),
     }
     _io_pool.submit(_write_jsonl_record, record)
+
+
+def _emit_telemetry():
+    """Append one telemetry line (all stage histograms) to the diagnostics file."""
+    if _telemetry is not None:
+        _io_pool.submit(_write_jsonl_record, {"event": "telemetry", "t": time.time(), "stages": _telemetry.snapshot()})
+
+
+async def _telemetry_reporter(interval_s):
+    while True:
+        await asyncio.sleep(interval_s)
+        _emit_telemetry()
 
 
 def _write_jsonl_record(record):
@@ -2876,6 +2890,8 @@ async def process_partial(
                 **sample_bounds,
             )
             elapsed = (time.perf_counter() - started) * 1000
+            if _telemetry is not None:
+                _telemetry.record("stt_partial", elapsed)
             if margin:
                 _partial_runtime.observe(original_audio_duration, elapsed)
                 _latency_trace.record(
@@ -2957,6 +2973,8 @@ async def process_partial(
 
         # --- Step 2: MarianMT on the separate PyTorch pool (frees MLX thread) ---
         spanish, marian_latency = await loop.run_in_executor(_pytorch_pool, translate_marian, english)
+        if _telemetry is not None:
+            _telemetry.record("mt_preview", marian_latency)
         if request_session != SESSION_ID or _preview_was_finalized(utterance_id, request_session):
             _latency_event("partial_suppressed_published_final")
             return
@@ -3336,6 +3354,8 @@ async def _pipeline_translate_and_finalize(
                     try:
                         return fn(*args)
                     finally:
+                        if _telemetry is not None:
+                            _telemetry.record("mt_final", (time.perf_counter() - started) * 1000)
                         _latency_trace.record(
                             "physical_translation_finished",
                             chunk_id=cid,
@@ -3829,6 +3849,8 @@ async def _pipeline_coordinator():
                         )
                     finally:
                         clock.stt_finished = time.perf_counter()
+                        if _telemetry is not None:
+                            _telemetry.record("stt_final", (clock.stt_finished - clock.stt_started) * 1000)
 
                 if _stt_scheduler is not None:
                     stt_future = asyncio.wrap_future(_stt_scheduler.submit("final", timed_stt, key=timing.utterance_id))
@@ -4213,8 +4235,11 @@ async def broadcast(data):
                 on_event=_latency_event,
                 allow_message=_caption_message_allowed,
             )
+        _t0 = time.perf_counter()
         for client in list(ws_clients):
             _caption_delivery.publish(client, data)
+        if _telemetry is not None:
+            _telemetry.record("broadcast", (time.perf_counter() - _t0) * 1000)
         return
     msg = json.dumps(data)
     dead = set()
@@ -4229,7 +4254,10 @@ async def broadcast(data):
         if _caption_message_allowed(data):
             await client.send(msg)
 
+    _t0 = time.perf_counter()
     results = await asyncio.gather(*[send(client) for client in clients], return_exceptions=True)
+    if _telemetry is not None:
+        _telemetry.record("broadcast", (time.perf_counter() - _t0) * 1000)
     for client, result in zip(clients, results):
         if isinstance(result, Exception):
             _session_state.ws_send_failures += 1
@@ -5797,6 +5825,14 @@ async def main_async(args):
     # Rolling stats task — prints averages every 5 minutes
     rolling_task = asyncio.create_task(_rolling_stats_task())
 
+    global _telemetry
+    lag_probe = telemetry_task = None
+    if args.telemetry:
+        _telemetry = StageHistogram()
+        lag_probe = LoopLagProbe(_telemetry)
+        lag_probe.start()
+        telemetry_task = asyncio.create_task(_telemetry_reporter(args.telemetry_interval))
+
     if _health is not None:
 
         def health_provider():
@@ -5851,6 +5887,10 @@ async def main_async(args):
     finally:
         shutdown_exception = sys.exc_info()[1]
         rolling_task.cancel()
+        if lag_probe is not None:
+            telemetry_task.cancel()
+            await lag_probe.stop()
+            _emit_telemetry()
         if speaker_task is not None:
             speaker_task.cancel()
             await asyncio.gather(speaker_task, return_exceptions=True)
@@ -5976,6 +6016,7 @@ def main():
     parser.add_argument("--partial-interval", type=float, default=None)
     parser.add_argument("--idle-warmup-only", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--final-aware-partials", action=argparse.BooleanOptionalAction, default=None)
+    add_telemetry_args(parser)
     parser.add_argument("--routing-policy", choices=["legacy", "conservative", "off"], default=None)
     parser.add_argument("--terminology-prompt", choices=["none", "church"], default=None)
     parser.add_argument("--device", type=int, default=None, help="Audio input device index (default: auto-detect)")
