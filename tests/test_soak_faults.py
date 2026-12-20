@@ -198,7 +198,7 @@ def test_llama_kill_recovery_numbers():
     k = f[0]
     assert k["down_s"] == 24.0 and k["restart_to_ready_s"] == 14.0
     assert abs(k["recovery_s"] - 15.0) < 1e-6  # ready at 125, first translated final at 140
-    assert k["finals_in_gap"] == {"total": 3, "english_only": 1, "error_text": 2, "translated": 0}
+    assert k["finals_in_gap"] == {"total": 3, "english_only": 1, "marked_error": 0, "error_text": 2, "translated": 0}
     assert k["chunk_ids_absent"] == [
         3
     ]  # last row before the kill is 2, first translated after ready is 7; 3 has no row
@@ -461,7 +461,7 @@ def test_kill_gap_caption_not_recorded_for_old_logs(tmp_path):
     assert "not recorded" in md
 
 
-def test_error_marker_counts_as_error_text_without_caption_text():
+def test_error_marker_is_its_own_class_not_error_text():
     rows = [
         _row(1, 10, "hola"),
         _row(2, 100, "hola"),
@@ -474,4 +474,11 @@ def test_error_marker_counts_as_error_text_without_caption_text():
         {"event": "ready", "n": 1, "epoch": T0 + 125, "pipeline_alive": True},
     ]
     k = sr.llama_kill_stats(events, rows)[0]
-    assert k["finals_in_gap"] == {"total": 2, "english_only": 1, "error_text": 1, "translated": 0}
+    # a marked failure shows English only on screen: it is not error text on the caption
+    assert k["finals_in_gap"] == {
+        "total": 2,
+        "english_only": 1,
+        "marked_error": 1,
+        "error_text": 0,
+        "translated": 0,
+    }

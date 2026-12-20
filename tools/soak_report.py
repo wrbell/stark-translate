@@ -113,7 +113,7 @@ def telemetry_windows(lines: list[dict[str, Any]], t0: float, window_s: float, s
 # --- Fault runs (OUT/faults.jsonl, OUT/ws_clients/) -----------------------------------------------
 # A translation that failed shows in the metrics CSV in one of four ways (dry_run_ab.py and
 # engines/llamacpp_engine.py): finish_reason_a is "translation_error" with an empty spanish_a (the
-# non-strict engine; the display gets English only); spanish_a starts with one of ERROR_TEXTS
+# non-strict engine; the display gets English only; counted as marked_error); spanish_a starts with one of ERROR_TEXTS
 # (older runs, which wrote the error text as the translation); spanish_a is empty with no marker
 # (English only); or the chunk has no row at all (the engine raised, "ERROR in chunk #N
 # translation" goes to the replay log).
@@ -135,7 +135,7 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 def _final_class(row: dict[str, str]) -> str:
     text = (row.get("spanish_a") or "").strip()
     if row.get("finish_reason_a") == "translation_error":
-        return "error_text"
+        return "marked_error"  # English only on screen, with the error marker
     if not text:
         return "english_only"
     if text.startswith(ERROR_TEXTS):
@@ -219,7 +219,10 @@ def llama_kill_stats(
         if good and good["cid"] is not None and before:
             seen = {f["cid"] for f in finals}
             absent = [c for c in range(before[-1]["cid"] + 1, good["cid"]) if c not in seen]
-        counts = {c: sum(1 for f in gap if f["cls"] == c) for c in ("english_only", "error_text", "translated")}
+        counts = {
+            c: sum(1 for f in gap if f["cls"] == c)
+            for c in ("english_only", "marked_error", "error_text", "translated")
+        }
         out.append(
             {
                 "n": n,
@@ -312,8 +315,8 @@ def render_faults_md(fl: dict[str, Any]) -> list[str]:
     kills = fl.get("llama_kills")
     if kills is not None:
         lines += [
-            "| kill | down s (kill to ready) | restart to ready s | recovery s (ready to first translated final) | finals in gap | english only | error text | translated | chunk ids absent | pipeline alive at ready |",
-            "|---|---|---|---|---|---|---|---|---|---|",
+            "| kill | down s (kill to ready) | restart to ready s | recovery s (ready to first translated final) | finals in gap | english only | marked error (english only) | error text | translated | chunk ids absent | pipeline alive at ready |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for k in kills:
             g = k["finals_in_gap"]
@@ -324,6 +327,7 @@ def render_faults_md(fl: dict[str, Any]) -> list[str]:
                 k["recovery_s"],
                 g["total"],
                 g["english_only"],
+                g["marked_error"],
                 g["error_text"],
                 g["translated"],
                 k["chunk_ids_absent"],
