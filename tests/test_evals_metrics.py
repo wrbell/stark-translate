@@ -183,7 +183,7 @@ def test_gate_term_judge_and_incomplete(tmp_path):
     r = run.run_eval("mt", "release", segs, good, bad, scorers=scorers, tier_cfg=cfg)
     assert r["gate"]["verdict"] == "incomplete" and r["gate"]["missing_inputs"] == ["term_suite", "judge"]
     cal = tmp_path / "calibration.json"
-    cal.write_text(json.dumps({"judges": {"hydrogen": {"pass": True}}}))
+    cal.write_text(json.dumps({"judges": {"hydrogen": {"pass": True}, "neon-high": {"pass": True}}}))
     r = run.run_eval(
         "mt",
         "release",
@@ -205,7 +205,7 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         scorers=scorers,
         tier_cfg=cfg,
         term_results={"names": {"regression": False}},
-        judge={"verdict": "pass", "judges": ["hydrogen"]},
+        judge={"verdict": "pass", "judges": ["hydrogen", "neon-high"]},
         calibration_path=cal,
     )
     assert r["gate"]["verdict"] == "pass"
