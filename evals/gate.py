@@ -93,6 +93,8 @@ def required_metrics(tier_cfg, task):
 
 def _leaves(judge):
     """(name, summary) for each judge summary of a pairwise or MQM report, split or not."""
+    if isinstance(judge, list):  # release: a pairwise and an MQM verdict
+        return [x for j in judge for x in _leaves(j)]
     rep = (judge or {}).get("report") or {}
     out = []
     for k, v in (rep.get("judges") or {}).items():

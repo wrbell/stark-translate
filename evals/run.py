@@ -18,7 +18,7 @@ A missing input that the tier requires gives "incomplete", never "pass".
 A judge verdict counts only when it names its judges (`"judges": [...]`) and every
 named judge has a passing latest calibration (`evals/judge_calibration.py`);
 otherwise it is a missing input. `--run-judges` runs the tier judge (screen:
-pairwise, release: MQM) and fills this slot. By default the judge load is split between the
+pairwise, release: pairwise and MQM; at release give `--judge-verdict` twice) and fills this slot. By default the judge load is split between the
 Gemini family (hydrogen, neon-high) and the terra family (`--judge-split gemini,terra`): each
 segment goes to one family by a hash of its id and `--judge-overlap` (0.2) of the segments go to
 both. The verdict is `incomplete` when a family is uncalibrated or the families disagree on the
@@ -299,34 +299,65 @@ def judge_pair_gap(judges):
     return f"verdict lacks the required judge pair: no {' and no '.join(lack)} (has {names})" if lack else None
 
 
+def _judge_check(j, calibration_path, ids, modes):
+    """("fail"|"incomplete"|"ok", message) for one judge verdict."""
+    v = str(j.get("verdict", "")).lower()
+    if v == "fail":
+        return "fail", f"judge verdict fail ({j.get('mode') or 'unknown mode'})"
+    if v == "incomplete":
+        return "incomplete", "judge (incomplete: " + "; ".join(j.get("report", {}).get("reasons", [])) + ")"
+    if gap := judge_pair_gap(j.get("judges", [])):
+        # No human gate exists: AGENTS.md needs the Gemini hydrogen and neon judges. Terra may add to them.
+        return "incomplete", "judge (" + gap + ")"
+    if problems := judge_calibration.check_judges(
+        j.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
+    ):
+        return "incomplete", "judge (not calibrated: " + "; ".join(problems) + ")"
+    if modes and j.get("mode") not in modes:
+        return "incomplete", f"judge (mode {j.get('mode')!r} is not one of {modes})"
+    for k in ("system", "control"):  # verdicts from run_judges name them; a bare file may not
+        if j.get(k) and ids and ids.get(k) and Path(str(j[k])).stem != Path(str(ids[k])).stem:
+            return "incomplete", f"judge ({j.get('mode')} verdict was made for {k} {j[k]}, not {ids[k]})"
+    return "ok", ""
+
+
 def gate_verdict(
-    results, tier_cfg, term_results=None, judge=None, calibration_path=None, monitors=None, latency=None, task=None
+    results,
+    tier_cfg,
+    term_results=None,
+    judge=None,
+    calibration_path=None,
+    monitors=None,
+    latency=None,
+    task=None,
+    ids=None,
 ):
     """DESIGN "Automatic default gate": guardrails (`evals.gate`), then a promotion claim.
 
     fail: a guardrail fails. incomplete: a required input is missing. no-promotion: all guardrails
     hold but no claim holds. pass: guardrails hold and a claim holds.
     """
-    reasons, missing, usable = [], [], None
+    reasons, missing, usable = [], [], []
     if term_results is None and tier_cfg["require_term_suite"]:
         missing.append("term_suite")
-    if judge is None:
-        if tier_cfg["require_judge"] and (task is None or task in tier_cfg.get("judge_tasks", [task])):
-            missing.append("judge")
-    elif str(judge.get("verdict", "")).lower() == "fail":
-        reasons.append("judge verdict fail")
-        usable = judge
-    elif str(judge.get("verdict", "")).lower() == "incomplete":
-        missing.append("judge (incomplete: " + "; ".join(judge.get("report", {}).get("reasons", [])) + ")")
-    elif gap := judge_pair_gap(judge.get("judges", [])):
-        # No human gate exists: AGENTS.md needs the Gemini hydrogen and neon judges. Terra may add to them.
-        missing.append("judge (" + gap + ")")
-    elif problems := judge_calibration.check_judges(
-        judge.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
-    ):
-        missing.append("judge (not calibrated: " + "; ".join(problems) + ")")
-    else:
-        usable = judge
+    judges = [] if judge is None else judge if isinstance(judge, list) else [judge]
+    needs = tier_cfg["require_judge"] and (task is None or task in tier_cfg.get("judge_tasks", [task]))
+    if task == "stt" and tier_cfg["require_judge"] and "judge_tasks" not in tier_cfg:
+        missing.append("judge (incomplete: release needs judge evidence; no STT judge path exists yet)")
+    elif not judges and needs:
+        missing.append("judge")
+    modes = tier_cfg.get("judge_modes") or []
+    for j in judges:
+        state, msg = _judge_check(j, calibration_path, ids, modes)
+        if state == "fail":
+            reasons.append(msg)
+        elif state == "incomplete":
+            missing.append(msg)
+        if state != "incomplete":
+            usable.append(j)
+    if judges and needs and task != "stt":  # the tier names the verdict modes it needs (release: both)
+        have = {j.get("mode") for j in judges}
+        missing += [f"judge (the tier needs a {m} verdict; none given)" for m in modes if m not in have]
     missing += [
         f"metric {m} (a guardrail the tier scores)" for m in gate.required_metrics(tier_cfg, task) if m not in results
     ]
@@ -334,7 +365,7 @@ def gate_verdict(
     for k, limit in (budgets or {}).items():  # a budget of None is report-only: nothing is missing
         if limit is not None and ((latency or {}).get("system") or {}).get(k) is None:
             missing.append(f"latency and memory ({k}: the tier sets a budget; no measurement given)")
-    ev = gate.evaluate(results, term_results, usable, monitors, latency, budgets)
+    ev = gate.evaluate(results, term_results, usable or None, monitors, latency, budgets)
     reasons += ev["legacy"]
     for r in ev["guardrails"]:
         if not r["pass"]:
@@ -510,6 +541,7 @@ def run_eval(
     overlap=judge_common.DEFAULT_OVERLAP,
     latency=None,
     hw_tier=None,
+    ids=None,
 ):
     cfg = tier_cfg or TIERS[tier]
     if hw_tier:
@@ -526,7 +558,12 @@ def run_eval(
     c = score_all(task, names, pc, device, scorers, normalizer)
     results = compare(task, names, segs, s, c, cfg["resamples"])
     if judge is None and do_judges and task == "mt":
-        judge = run_judges(cfg, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
+        judge = []
+        for m in cfg.get("judge_modes") or [cfg.get("judge_mode")]:
+            mc = {**cfg, "judge_mode": m, "judge_n": cfg.get(f"judge_n_{m}", cfg.get("judge_n"))}
+            j = run_judges(mc, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
+            judge += [{**j, **(ids or {})}] if j else []
+        judge = judge[0] if len(judge) == 1 else judge or None  # one verdict stays a dict
     monitors = (
         gate.failure_rates([x.src for x in ps.segments], ps.hyps, pc.hyps, [x.lang_pair for x in ps.segments])
         if task == "mt"
@@ -539,7 +576,7 @@ def run_eval(
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids),
         "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),
@@ -568,8 +605,12 @@ def main(argv=None):
     )
     ap.add_argument("--terms-items", help="term items JSONL (default: $STARK_EVAL_DATA/terms/terms.jsonl)")
     ap.add_argument("--terms-judge", action="store_true", help="let hydrogen judge unsure term items")
-    ap.add_argument("--judge-verdict")
-    ap.add_argument("--run-judges", action="store_true", help="run the tier judge (screen: pairwise, release: MQM)")
+    ap.add_argument(
+        "--judge-verdict", action="append", help="verdict JSON; give it twice at release (pairwise and mqm)"
+    )
+    ap.add_argument(
+        "--run-judges", action="store_true", help="run the tier judges (screen: pairwise; release: pairwise and MQM)"
+    )
     ap.add_argument(
         "--judges", nargs="+", default=list(GATE_JUDGES), help="judge aliases for --run-judges when the split is off"
     )
@@ -590,6 +631,7 @@ def main(argv=None):
     if a.judge_n is not None:
         cfg["judge_n"] = a.judge_n
     load = lambda p: json.loads(Path(p).read_text()) if p else None
+    verdicts = [load(p) for p in a.judge_verdict or []]
     term_results, term_report = load(a.term_results), None
     if a.terms_system or a.terms_control:
         if not (a.terms_system and a.terms_control):
@@ -625,7 +667,8 @@ def main(argv=None):
         schema.load_outputs(a.control),
         a.device,
         term_results=term_results,
-        judge=load(a.judge_verdict),
+        judge=(verdicts if len(verdicts) > 1 else verdicts[0]) if verdicts else None,
+        ids={"system": a.system, "control": a.control},
         tier_cfg=cfg,
         do_judges=a.run_judges,
         judges=tuple(a.judges),

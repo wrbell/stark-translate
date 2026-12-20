@@ -312,7 +312,8 @@ def test_check_judges_and_gate_refusal(tmp_path):
     cal.write_calibration(bad, path)
 
     cfg = tiers.TIERS["release"]
-    ok = {"verdict": "pass", "judges": ["hydrogen", "neon"]}
+    one = {"verdict": "pass", "judges": ["hydrogen", "neon"]}
+    ok = [one | {"mode": "pairwise"}, one | {"mode": "mqm"}]  # release needs both modes
     g = run.gate_verdict({}, cfg, {}, ok, calibration_path=path)
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)
