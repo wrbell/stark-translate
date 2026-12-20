@@ -156,3 +156,17 @@ def _local_operator_test_client(monkeypatch):
         return original_ws(self, urljoin(base, url), *args, **kwargs)
 
     monkeypatch.setattr(TestClient, "websocket_connect", local_websocket)
+
+
+@pytest.fixture(autouse=True)
+def _hide_nvidia_smi(monkeypatch):
+    """Drop PATH entries that hold nvidia-smi: unit tests never sample the real GPU.
+
+    The VRAM samplers treat a missing binary as "no GPU". A real call can block in D state
+    while a GPU job runs, which hung the local gate on 2026-12-19.
+    """
+    import os
+    import shutil
+
+    keep = [d for d in os.environ.get("PATH", "").split(os.pathsep) if not shutil.which("nvidia-smi", path=d)]
+    monkeypatch.setenv("PATH", os.pathsep.join(keep))
