@@ -156,12 +156,14 @@ class CohereTranscribe(SttCandidate):
             # and pass it back with `cache=`; that call must not also set `cache_implementation`.
             key = tuple(tuple(getattr(inputs.get(k), "shape", ())) for k in ("input_features", "decoder_input_ids"))
             if key in self._caches:
-                self._caches[key].reset()
                 kw.pop("cache_implementation")
                 kw["cache"] = self._caches[key]
             else:
                 kw["return_dict_in_generate"] = True  # the first call returns the cache that generate built
         with torch.inference_mode():
+            if "cache" in kw:
+                # The cache tensors were made in inference mode; an in-place reset is allowed only there.
+                kw["cache"].reset()
             outputs = self.model.generate(**inputs, **kw)
         if key is not None and key not in self._caches:
             self._caches[key] = outputs.cache
