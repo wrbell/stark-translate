@@ -66,8 +66,26 @@ def test_first_vs_last_p95_ratio(tmp_path):
         {"timestamp": datetime.fromtimestamp(T0 + t).isoformat(), "e2e_latency_ms": str(v)}
         for t, v in [(10, 100), (1000, 150)]
     ]
-    rep = sr.build_report(sr.read_samples(tmp_path / "s.csv"), rows, [], window_s=900)
+    rep = sr.build_report(sr.read_samples(tmp_path / "s.csv"), rows, [], window_s=900, min_ratio_n=1)
     assert abs(rep["p95_last_over_first"] - 1.5) < 1e-9
+
+
+def test_p95_ratio_skips_windows_with_few_finals(tmp_path):
+    # Windows 0 and 1 hold 60 finals each; window 2 (the shutdown tail) holds 2 fast finals.
+    _samples(tmp_path / "s.csv", 40, lambda m: 1)
+    pts = [(10 + i, 100) for i in range(60)] + [(910 + i, 120) for i in range(60)] + [(1810, 10), (1811, 10)]
+    rows = [{"timestamp": datetime.fromtimestamp(T0 + t).isoformat(), "e2e_latency_ms": str(v)} for t, v in pts]
+    rep = sr.build_report(sr.read_samples(tmp_path / "s.csv"), rows, [], window_s=900)
+    assert rep["p95_ratio_min_n"] == sr.MIN_RATIO_N == 50
+    assert rep["p95_ratio_windows"] == [0, 1]
+    assert abs(rep["p95_last_over_first"] - 1.2) < 1e-9
+
+
+def test_p95_ratio_none_without_two_full_windows(tmp_path):
+    _samples(tmp_path / "s.csv", 20, lambda m: 1)
+    rows = [{"timestamp": datetime.fromtimestamp(T0 + 10 + i).isoformat(), "e2e_latency_ms": "100"} for i in range(60)]
+    rep = sr.build_report(sr.read_samples(tmp_path / "s.csv"), rows, [], window_s=900)
+    assert rep["p95_last_over_first"] is None and rep["p95_ratio_windows"] is None
 
 
 def test_telemetry_cumulative_to_window_differences():

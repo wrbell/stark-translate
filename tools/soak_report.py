@@ -34,6 +34,11 @@ THRESHOLDS = {
 }
 
 
+# The p95 ratio compares the first and last windows with at least this many finals, so a
+# start-up or shutdown window with a handful of finals cannot set the ratio.
+MIN_RATIO_N = 50
+
+
 def percentile(values: list[float], p: float) -> float | None:
     """Nearest-rank percentile; None for no data."""
     if not values:
@@ -108,6 +113,7 @@ def build_report(
     metric_rows: list[dict[str, str]],
     telemetry: list[dict[str, Any]],
     window_s: int = WINDOW_S,
+    min_ratio_n: int = MIN_RATIO_N,
 ) -> dict[str, Any]:
     t0 = samples[0]["epoch"] if samples else 0.0
     lat = [((t - t0), v) for t, v in _latencies(metric_rows)]
@@ -150,8 +156,11 @@ def build_report(
         pts = [((s["epoch"] - t0) / 3600.0, s[key] / scale) for s in steady if key in s]
         return round(slope(pts), 4) if len(pts) >= 2 else None
 
-    with_p95 = [w["e2e_p95_ms"] for w in windows if w["e2e_p95_ms"] is not None]
-    ratio = with_p95[-1] / with_p95[0] if len(with_p95) >= 2 and with_p95[0] else None
+    full = [w for w in windows if w["e2e_p95_ms"] is not None and w["n_latency"] >= min_ratio_n]
+    ratio = ratio_windows = None
+    if len(full) >= 2 and full[0]["e2e_p95_ms"]:
+        ratio = full[-1]["e2e_p95_ms"] / full[0]["e2e_p95_ms"]
+        ratio_windows = [full[0]["index"], full[-1]["index"]]
     return {
         "window_s": window_s,
         "steady_skip_s": STEADY_SKIP_S,
@@ -163,6 +172,8 @@ def build_report(
             "gpu_used": sl("gpu_used_mib"),
         },
         "p95_last_over_first": ratio,
+        "p95_ratio_windows": ratio_windows,
+        "p95_ratio_min_n": min_ratio_n,
         "last_threads": samples[-1].get("threads") if samples else None,
         "last_fds": samples[-1].get("fds") if samples else None,
         "windows": windows,
@@ -206,7 +217,7 @@ def render_md(rep: dict[str, Any]) -> str:
         f"{rep['loop_lag_note']}",
         "",
         f"Slopes after the first {rep['steady_skip_s'] // 60} min (MiB/h): python RSS {f(s['py_rss'])}, llama-server RSS {f(s['llama_rss'])}, GPU used {f(s['gpu_used'])}.",
-        f"p95 last/first window: {f(rep['p95_last_over_first'])}. Last threads {f(rep['last_threads'])}, fds {f(rep['last_fds'])}.",
+        f"p95 last/first window (windows {rep['p95_ratio_windows']}, each with >= {rep['p95_ratio_min_n']} finals): {f(rep['p95_last_over_first'])}. Last threads {f(rep['last_threads'])}, fds {f(rep['last_fds'])}.",
         "",
     ]
     t = rep["proposed_thresholds"]
