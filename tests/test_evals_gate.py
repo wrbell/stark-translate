@@ -600,3 +600,16 @@ def test_equal_vram_schema_keeps_memory(tmp_path):
     lat = run.latency_from_meta(a, b, "a__s", "b__s")
     assert lat["system"]["peak_mem_mb"] == 1000 and lat["control"]["peak_mem_mb"] == 3000
     assert "memory_note" not in lat
+
+
+def test_stt_summary_with_schema_but_no_batch1_pass_gives_no_latency_or_memory(tmp_path):
+    """A schema-tagged screen run with --latency-n 0 has only batch-8 numbers: never use them in the gate."""
+    import json
+
+    f = tmp_path / "x.summary.json"
+    f.write_text(json.dumps({
+        "vram_schema": 5,
+        "vram": {"baseline_mib": 700, "delta_mib": 5300, "load": {"delta_mib": 4700}},
+        "quality_pass_batch_latency_ms": {"p95": 120.0},
+    }))  # fmt: skip
+    assert run.stt_summary_side(f) == {}

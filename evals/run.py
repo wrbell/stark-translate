@@ -200,12 +200,16 @@ def stt_summary_side(f):
     valid, peak_mem_mb is the larger of the load delta and the batch-1 delta. Without `vram.load` it is
     the batch-1 delta alone.
     latency_p95_ms is the batch-1 p95: the batch-8 quality-pass p95 is "not comparable between
-    candidates" (its own note), so it is only the fallback.
+    candidates" (its own note), so it is only the fallback for old summaries. A summary with
+    `vram_schema` but no `latency_b1` (a run with --latency-n 0) gives neither value: the gate reports
+    them as missing (Carbon review 2057, finding 1).
     """
     if not Path(f).exists():
         return None
     d = json.loads(Path(f).read_text())
     b1 = d.get("latency_b1") or {}
+    if d.get("vram_schema") is not None and not b1:  # a run with --latency-n 0: batch-8 numbers only, never gated
+        return {}
     vram = d.get("vram") or {}
     lat = (b1.get("latency_ms") or {}).get("p95") or (d.get("quality_pass_batch_latency_ms") or {}).get("p95")
     b1_vram = b1.get("vram") or {}
