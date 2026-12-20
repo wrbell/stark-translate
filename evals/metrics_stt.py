@@ -7,6 +7,7 @@ fallback: a missing package raises, so a silent change of the metric is impossib
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 
@@ -104,67 +105,83 @@ def term_recall(refs: Sequence[str], hyps: Sequence[str], terms: Sequence[str]) 
 # -- glossary-term recall (tier2 glossary) ------------------------------------------------
 
 
-def _term_spans(forms, surfaces_by_term: dict[str, list[str]], lang: str) -> dict[str, int]:
-    """Count, per term, the non-overlapping spans of `forms` matched by any of its surfaces.
+_ORDINALS = {
+    "first": "1", "1st": "1", "primera": "1", "primero": "1", "primer": "1", "1a": "1", "1o": "1",
+    "second": "2", "2nd": "2", "segunda": "2", "segundo": "2", "2a": "2", "2o": "2",
+    "third": "3", "3rd": "3", "tercera": "3", "tercero": "3", "tercer": "3", "3a": "3", "3o": "3",
+}  # fmt: skip
 
-    All (term, span) candidates are collected. Spans are then taken longest first (ties: earliest start). A span
-    that overlaps one already taken is dropped, so one stretch of text is credited to the longest match only
-    ("First Epistle to the Corinthians" does not also count "Corinthians" or "epistle"). Terms that match the
-    exact same span (shared surfaces, such as "gospel" and "good news") all get credit for it.
+
+def _orthographic_form(text: str) -> str:
+    """Normalize `text` so that spelling variants of a numbered name compare equal.
+
+    Lower-case, fold accents (NFKD also turns the ordinal signs ª and º into a and o), and map ordinal forms to
+    digits: first/1st/primera/1.ª become 1, and so on up to 3. A "de" right after an ordinal is dropped, so
+    "Primera de Corintios" equals "1 Corintios". Other words are kept: this is not a translation.
     """
-    from evals import terms
-
-    by_span: dict[tuple[int, int], list[str]] = {}
-    for term, surfaces in surfaces_by_term.items():
-        for surface in surfaces:
-            for span in terms.find_variant(surface, forms, lang, terms.lemma_forms):
-                owners = by_span.setdefault(span, [])
-                if term not in owners:
-                    owners.append(term)
-    taken: list[tuple[int, int]] = []
-    counts: dict[str, int] = {}
-    for span in sorted(by_span, key=lambda sp: (sp[0] - sp[1], sp[0])):
-        if any(span[0] < t[1] and t[0] < span[1] for t in taken):
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    folded = re.sub(r"\b([123])\s*\.\s*(?=[ao]\b)", r"\1", folded)  # "1.a" -> "1a"
+    out: list[str] = []
+    after_ordinal = False
+    for tok in re.findall(r"\w+", folded):
+        digit = _ORDINALS.get(tok)
+        if digit:
+            out.append(digit)
+            after_ordinal = True
             continue
-        taken.append(span)
-        for term in by_span[span]:
-            counts[term] = counts.get(term, 0) + 1
-    return counts
+        if not (after_ordinal and tok == "de"):
+            out.append(tok)
+        after_ordinal = False
+    return " ".join(out)
+
+
+def _surfaces(key: str, entry: dict, lang: str) -> list[str]:
+    """The surfaces of one term: its key (en) or `default_es` (es), plus orthographic variants only.
+
+    `*_accepted` lists hold translation alternatives for MT ("faith" -> "belief"). STT does not translate, so only
+    a variant that equals the key after `_orthographic_form` counts. `*_forbidden` entries never count.
+    """
+    base = key if lang == "en" else entry.get("default_es")
+    if not base:
+        return []
+    forbidden = {f.lower() for f in entry.get(f"{lang}_forbidden", [])}
+    target = _orthographic_form(base)
+    out = [base]
+    for variant in entry.get(f"{lang}_accepted", []):
+        if (
+            variant
+            and variant.lower() not in forbidden
+            and variant not in out
+            and _orthographic_form(variant) == target
+        ):
+            out.append(variant)
+    return out
 
 
 def clip_term_hits(ref: str, hyp: str, lang: str, table: dict) -> dict[str, tuple[int, int]]:
     """Per class: (reference count, hits) of the glossary terms in one clip. Empty when the reference has none.
 
-    The surfaces of a term are its English key plus `en_accepted` (lang "en"), or `default_es` plus `es_accepted`
-    (lang "es"), de-duplicated, empty ones skipped. A surface listed in `*_forbidden` of the same term never
-    counts. So "first Peter" is a hit for "1 Peter". Matching is on lemma forms (`evals.terms.lemma_forms`: case,
-    accents and plural/-ed/-ing folded), the same on both sides. The occurrences of a term on one side are its
-    non-overlapping spans (`_term_spans`: the longest match wins a stretch of text, across terms). The hits of a
-    term are min(reference count, hypothesis count), as in `term_recall`.
+    A term is its English key (lang "en") or its glossary Spanish form `default_es` (lang "es"), plus its
+    orthographic variants (`_surfaces`: "first Peter" for "1 Peter"). STT does not translate, so translation
+    alternatives do not count. Each term is counted on its own: terms do not compete for text. Matching is on
+    lemma forms (`evals.terms.lemma_forms`: case, accents and plural/-ed/-ing folded), the same on both sides.
+    The occurrences of a term are its distinct match starts; the hits are min(reference count, hypothesis
+    count), as in `term_recall`.
     """
     from evals import terms
 
-    surfaces_by_term: dict[str, list[str]] = {}
-    for key, entry in table["terms"].items():
-        if lang == "en":
-            raw = [key, *entry.get("en_accepted", [])]
-            forbidden = {f.lower() for f in entry.get("en_forbidden", [])}
-        else:
-            raw = [entry.get("default_es"), *entry.get("es_accepted", [])]
-            forbidden = {f.lower() for f in entry.get("es_forbidden", [])}
-        seen: list[str] = []
-        for surface in raw:
-            if surface and surface.lower() not in forbidden and surface.lower() not in {x.lower() for x in seen}:
-                seen.append(surface)
-        if seen:
-            surfaces_by_term[key] = seen
-    ref_counts = _term_spans(terms.lemma_forms(ref, lang), surfaces_by_term, lang)
-    if not ref_counts:
-        return {}
-    hyp_counts = _term_spans(terms.lemma_forms(hyp, lang), surfaces_by_term, lang)
+    ref_forms, hyp_forms = terms.lemma_forms(ref, lang), terms.lemma_forms(hyp, lang)
+
+    def starts(surfaces: list[str], forms) -> int:
+        return len({sp[0] for s in surfaces for sp in terms.find_variant(s, forms, lang, terms.lemma_forms)})
+
     out: dict[str, list[int]] = {}
-    for key, n_ref in ref_counts.items():
-        acc = out.setdefault(table["terms"][key].get("cls", "other"), [0, 0])
+    for key, entry in table["terms"].items():
+        surfaces = _surfaces(key, entry, lang)
+        n_ref = starts(surfaces, ref_forms) if surfaces else 0
+        if not n_ref:
+            continue
+        acc = out.setdefault(entry.get("cls", "other"), [0, 0])
         acc[0] += n_ref
-        acc[1] += min(n_ref, hyp_counts.get(key, 0))
+        acc[1] += min(n_ref, starts(surfaces, hyp_forms))
     return {c: (e, h) for c, (e, h) in out.items()}

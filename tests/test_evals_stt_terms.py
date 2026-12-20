@@ -81,14 +81,36 @@ def test_en_accepted_variant_counts_as_a_hit():
 def test_second_corinthians_matches_2_corinthians():
     got = metrics_stt.clip_term_hits("See 2 Corinthians.", "See Second Corinthians.", "en", VARIANT_TABLE)
     assert got["book"] == (1, 1)
-    assert "name" not in got  # the longest span goes to the book, not to "Corinthians"
 
 
-def test_longest_span_is_credited_to_one_term_only():
+def test_terms_are_counted_independently_without_span_competition():
+    # before #351 (and again now): "Corinthians" inside a book name still counts as the name "Corinthians"
     got = metrics_stt.clip_term_hits(
         "Second Corinthians, then Corinthians.", "Second Corinthians.", "en", VARIANT_TABLE
     )
-    assert got["book"] == (1, 1) and got["name"] == (1, 0)
+    assert got["book"] == (1, 1) and got["name"] == (2, 1)
+    nested = {"terms": {"sin": {"cls": "doctrine"}, "original sin": {"cls": "doctrine"}}}
+    assert metrics_stt.clip_term_hits("Original sin is sin.", "Original sin.", "en", nested)["doctrine"] == (3, 2)
+
+
+def test_translation_alternatives_are_not_variants():
+    table = {
+        "terms": {
+            "communion": {"cls": "sacrament", "en_accepted": ["communion", "fellowship"]},
+            "faith": {"cls": "doctrine", "en_accepted": ["faith", "belief"]},
+        }
+    }
+    assert metrics_stt.clip_term_hits("Communion today.", "Fellowship today.", "en", table)["sacrament"] == (1, 0)
+    assert metrics_stt.clip_term_hits("By faith.", "By belief.", "en", table)["doctrine"] == (1, 0)
+    assert metrics_stt.clip_term_hits("We share fellowship.", "We share fellowship.", "en", table) == {}
+
+
+def test_ordinal_normalizer_folds_spelling_only():
+    f = metrics_stt._orthographic_form
+    assert f("First Peter") == f("1st Peter") == f("1 Peter") == "1 peter"
+    assert f("Primera de Corintios") == f("1.ª de Corintios") == f("1ª de Corintios") == f("1 Corintios")
+    assert f("Segundo de Crónicas") == "2 cronicas" and f("Tercera de Juan") == "3 juan"
+    assert f("belief") != f("faith")
 
 
 def test_forbidden_variant_is_not_a_hit():
@@ -99,6 +121,11 @@ def test_forbidden_variant_is_not_a_hit():
 def test_es_accepted_variant_counts_as_a_hit():
     got = metrics_stt.clip_term_hits("Lee 1 Corintios.", "Lee Primera de Corintios.", "es", VARIANT_TABLE)
     assert got["book"] == (1, 1)
+
+
+def test_forbidden_variant_is_never_a_surface():
+    table = {"terms": {"1 Peter": {"cls": "book", "en_accepted": ["First Peter"], "en_forbidden": ["First Peter"]}}}
+    assert metrics_stt.clip_term_hits("Read 1 Peter.", "Read first Peter.", "en", table)["book"] == (1, 0)
 
 
 def test_term_without_variants_behaves_as_before():
