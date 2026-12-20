@@ -350,3 +350,22 @@ It adds to the text above. It changes no earlier text.
   schema-4 summary keeps the batch-1 delta alone. The NeMo adapter option
   `cpu_restore` (default true) restores the weights on the CPU and then moves
   them to the GPU. `cpu_restore=false` restores onto the device as before.
+
+## Correction 2026-12-20: STT term recall counts accepted variants
+
+What was wrong: `evals/metrics_stt.py::clip_term_hits` counted a glossary term
+only by its English key (lang "en") or its `default_es` (lang "es"). It ignored
+the accepted surface variants in `evals/registry/term_table.json`
+(`en_accepted`, `es_accepted`). A hypothesis "first Peter" was a miss for the
+reference "1 Peter". A Cohere LoRA screen failed its `term accuracy: book`
+guardrail on 39 clips that differ only by "first/1" and "second/2".
+
+What changed: the surfaces of a term are now its key plus `en_accepted`, or
+`default_es` plus `es_accepted`. A `*_forbidden` surface never counts.
+Occurrences on each side are non-overlapping spans. The longest match wins a
+stretch of text, across terms. Terms that share the exact same span each get
+credit. Hits are still min(reference count, hypothesis count).
+
+Effect on earlier results: every STT term-class verdict written before this
+date used the key-only rule. They are not edited here. They are re-gated with
+the new rule in new folders.
