@@ -40,6 +40,36 @@ def live_prompts(path: Path = LIVE_PIPELINE) -> dict[str, str]:
     return out
 
 
+def live_confidence(avg_logprobs) -> float | None:
+    """The live pipeline's `stt_confidence`: mean segment avg_logprob, 1 + mean clamped to [0, 1], 2 decimals.
+
+    Mirrors `dry_run_ab._run_stt_faster_whisper` and `engines/cuda_engine.py`. Segments without an
+    avg_logprob (None) are skipped; no value at all gives None.
+    """
+    vals = [v for v in avg_logprobs if v is not None]
+    if not vals:
+        return None
+    return round(min(1.0, max(0.0, 1.0 + sum(vals) / len(vals))), 2)
+
+
+def segment_stats(segs) -> dict:
+    """Per-clip confidence fields from faster-whisper segments (attributes read as the live pipeline does)."""
+    meta = [{k: getattr(s, k, None) for k in ("avg_logprob", "no_speech_prob", "compression_ratio")} for s in segs]
+    lp = [m["avg_logprob"] for m in meta if m["avg_logprob"] is not None]
+    nsp = [m["no_speech_prob"] for m in meta if m["no_speech_prob"] is not None]
+    cr = [m["compression_ratio"] for m in meta if m["compression_ratio"] is not None]
+    return {
+        "n_segments": len(meta),
+        "avg_logprob_segments": lp,
+        "avg_logprob": sum(lp) / len(lp) if lp else None,
+        "stt_confidence": live_confidence(lp),
+        "no_speech_probs": nsp,
+        "no_speech_prob": max(nsp) if nsp else None,  # the live filter takes the max over segments
+        "compression_ratios": cr,
+        "compression_ratio": max(cr) if cr else None,
+    }
+
+
 def find_w16() -> str:
     env = os.environ.get("STARK_W16_CT2")
     for cand in ([env] if env else []) + list(DEFAULT_PATHS):
@@ -131,5 +161,7 @@ class W16LiveControl(W16Control):
                 condition_on_previous_text=False,
                 initial_prompt=self.prompts[lang],
             )
+            segs = list(segs)
+            self.extras.append(segment_stats(segs))
             texts.append(" ".join(s.text.strip() for s in segs).strip())
         return texts, [None] * len(paths)

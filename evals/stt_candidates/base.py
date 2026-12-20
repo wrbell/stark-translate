@@ -75,6 +75,7 @@ class SttCandidate:
         self.opts: dict = {}
         self.loaded = False
         self.lang_ids: list[str | None] = []
+        self.extras: list[dict] = []  # optional extra per-clip fields of the last call, one dict per path
 
     def load(self, device: str = "cuda", **opts) -> None:
         self.device = device
@@ -89,6 +90,7 @@ class SttCandidate:
             raise ValueError(f"{self.name}: language {lang!r} is not in {self.langs}")
         out: list[str] = []
         self.lang_ids = []
+        self.extras = []
         bs = int(self.opts.get("batch_size", 1))
         for group in chunked(list(paths), bs):
             texts, ids = self._transcribe(group, lang)

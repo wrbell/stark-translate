@@ -208,9 +208,13 @@ def run_offline(cand, rows: list[dict], batch_size: int, clock=time.perf_counter
             dt = clock() - t0
             compute += dt
             ids = list(getattr(cand, "lang_ids", [])) or [None] * len(batch)
-            for b, h, lid in zip(batch, hyps, ids, strict=True):
+            extras = list(getattr(cand, "extras", []))
+            if len(extras) != len(batch):
+                extras = [{}] * len(batch)  # an adapter without extra fields
+            for b, h, lid, ex in zip(batch, hyps, ids, extras, strict=True):
                 recs.append(
                     {
+                        **ex,
                         "id": b["id"],
                         "hyp": h,
                         "lang": lang,
