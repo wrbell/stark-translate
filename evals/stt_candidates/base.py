@@ -30,11 +30,18 @@ def lock_revision(key: str, lock_path: Path | None = None) -> tuple[str, str | N
 
 
 def resolve_snapshot(key: str, local_only: bool = True) -> str:
-    """Local path of the pinned snapshot. No unpinned download happens here."""
+    """Local path of the pinned snapshot. No unpinned download happens here.
+
+    When the lock entry lists `required_files`, only those are asked for: a cache that holds them is complete even
+    without README.md or .gitattributes (as `engines/model_paths.py` does with `allow_patterns`).
+    """
     from huggingface_hub import snapshot_download
 
-    repo_id, revision = lock_revision(key)
-    return snapshot_download(repo_id, revision=revision, local_files_only=local_only)
+    entry = json.loads(LOCK_PATH.read_text(encoding="utf-8"))["models"][key]
+    kw = {"revision": entry.get("revision"), "local_files_only": local_only}
+    if entry.get("required_files"):
+        kw["allow_patterns"] = list(entry["required_files"])
+    return snapshot_download(entry["repo_id"], **kw)
 
 
 def load_audio_16k(path: str) -> np.ndarray:

@@ -801,3 +801,23 @@ def test_cohere_load_turns_off_hub_kernels(monkeypatch):
     # transformers 5.27 enables hub kernels by default when `kernels` is installed: no unpinned downloads.
     _, load_kw, _ = _cohere_run(monkeypatch)
     assert load_kw.get("use_kernels") is False
+
+
+def test_resolve_snapshot_asks_only_for_the_locked_files(monkeypatch, tmp_path):
+    # Job 130: snapshot_download(local_files_only=True) refused a cache that held every required file but not
+    # README.md/.gitattributes. Only the files the lock entry names are required.
+    lock = tmp_path / "models.lock.json"
+    entry = {"repo_id": "org/m", "revision": "abc", "required_files": ["config.json", "model.safetensors"]}
+    lock.write_text(json.dumps({"models": {"m": entry, "bare": {"repo_id": "org/b", "revision": "def"}}}))
+    monkeypatch.setattr(base, "LOCK_PATH", lock)
+    calls = []
+    hub = types.ModuleType("huggingface_hub")
+    hub.snapshot_download = lambda repo_id, **kw: calls.append((repo_id, kw)) or str(tmp_path)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    base.resolve_snapshot("m")
+    assert calls[-1] == (
+        "org/m",
+        {"revision": "abc", "local_files_only": True, "allow_patterns": ["config.json", "model.safetensors"]},
+    )
+    base.resolve_snapshot("bare")
+    assert calls[-1] == ("org/b", {"revision": "def", "local_files_only": True})
