@@ -92,6 +92,12 @@ A display unfolds `events` through its normal handler and drops any event with `
 equal to the last one shown. A bad or missing `last_event_id` counts as `0`. A client that never
 sends `resync` gets the same live captions as before and no snapshot.
 
+After it sends `resync`, a display holds live events that carry a `seq` until the `snapshot`
+arrives, then applies the snapshot and releases the held events in order. Without this, a live
+event could raise the last `seq` first, and the snapshot would drop the missed finals. If no
+snapshot comes within 3 s (an old server), the display releases the held events. The server needs
+no change: the snapshot is built after the client joins, so it covers every earlier event.
+
 **Slow clients.** `broadcast()` stays awaited: it sends to every client with `asyncio.gather`, in
 the same order as before. Each send has a timeout (`SEND_TIMEOUT_S`, 2 s). A client that times
 out or fails is counted as a send failure, removed from `ws_clients`, and closed with code 1013

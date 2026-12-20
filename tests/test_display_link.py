@@ -56,13 +56,14 @@ assert.strictEqual(seen[seen.length - 1], 1);
 
 def test_open_sends_resync_with_last_seq_and_close_schedules_backoff():
     run_node("""
-const link = C.link({});
+const link = C.link({setTimeout: () => {}});
 const shown = [];
 link.accept({type: 'translation', seq: 7}, m => shown.push(m));
 const sent = [], got = [];
 const ws = {onmessage: e => { try { got.push(JSON.parse(e.data)); } catch (_) {} }, send: t => sent.push(JSON.parse(t))};
 link.opened(ws);
 assert.deepStrictEqual(sent, [{type: 'resync', last_event_id: 7}]);
+ws.onmessage({data: JSON.stringify({type: 'snapshot', events: []})});
 ws.onmessage({data: JSON.stringify({type: 'translation', seq: 7})});  // duplicate
 ws.onmessage({data: JSON.stringify({type: 'translation', seq: 8})});
 ws.onmessage({data: 'not json'});  // passed through, never throws
@@ -73,6 +74,52 @@ assert(ctx.timers.length === 1 && ctx.timers[0] >= 2000 && ctx.timers[0] <= 4000
 assert.strictEqual(link.state.attempt, 3);
 link.opened(ws);
 assert.strictEqual(link.state.attempt, 0);
+""")
+
+
+def test_live_event_before_snapshot_does_not_hide_missed_finals():
+    run_node("""
+const link = C.link({});
+link.accept({type: 'translation', seq: 10}, () => {});
+const got = [], sent = [];
+const ws = {onmessage: e => got.push(JSON.parse(e.data).seq), send: t => sent.push(t)};
+link.opened(ws);
+const msg = seq => ws.onmessage({data: JSON.stringify({type: 'translation', seq})});
+msg(15);  // live event arrives first
+assert.deepStrictEqual(got, []);
+ws.onmessage({data: JSON.stringify({type: 'lang_config', session_id: ''})});  // no seq: passes
+ws.onmessage({data: JSON.stringify({type: 'snapshot', events: [11, 12, 13, 14, 15].map(seq => ({type: 'translation', seq}))})});
+msg(16);  // after the snapshot: normal delivery
+assert.deepStrictEqual(got.filter(x => x), [11, 12, 13, 14, 15, 16]);
+""")
+
+
+def test_buffered_events_are_released_when_no_snapshot_arrives():
+    run_node("""
+const timers = [];
+const link = C.link({setTimeout: (fn, ms) => timers.push({fn, ms})});
+const got = [];
+const ws = {onmessage: e => got.push(JSON.parse(e.data).seq), send: () => {}};
+link.opened(ws);
+ws.onmessage({data: JSON.stringify({type: 'translation', seq: 1})});
+ws.onmessage({data: JSON.stringify({type: 'translation', seq: 2})});
+assert.deepStrictEqual(got, []);
+assert.strictEqual(timers[0].ms, 3000);
+timers[0].fn();
+assert.deepStrictEqual(got, [1, 2]);
+ws.onmessage({data: JSON.stringify({type: 'translation', seq: 3})});
+assert.deepStrictEqual(got, [1, 2, 3]);
+""")
+
+
+def test_without_resync_pending_events_are_delivered_at_once():
+    run_node("""
+const link = C.link({});
+const got = [];
+link.accept({type: 'translation', seq: 1}, m => got.push(m.seq));
+link.accept({type: 'translation', seq: 2}, m => got.push(m.seq));
+assert.deepStrictEqual(got, [1, 2]);
+assert.strictEqual(link.state.resync, null);
 """)
 
 

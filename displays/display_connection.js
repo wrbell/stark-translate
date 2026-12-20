@@ -84,7 +84,17 @@
     var opts = options || {};
     var doc = opts.document || (typeof document !== 'undefined' ? document : null);
     var nav = opts.navigator || (typeof navigator !== 'undefined' ? navigator : {});
-    var state = {attempt: 0, lastSeq: 0, session: null, marker: null, wake: null};
+    var state = {attempt: 0, lastSeq: 0, session: null, marker: null, wake: null, resync: null};
+    var later = opts.setTimeout || function (fn, ms) { return setTimeout(fn, ms); };
+    var RESYNC_WAIT_MS = opts.resyncWaitMs || 3000;
+    // Live events with a seq wait here from `resync` until the snapshot, so a
+    // live event cannot raise lastSeq above the missed finals in the snapshot.
+    function endResync() {
+      var pending = state.resync;
+      if (!pending) return;
+      state.resync = null;
+      pending.queue.forEach(function (item) { accept(item.data, item.deliver); });
+    }
     function showMarker(on) {
       if (!doc || !doc.body) return;
       if (!state.marker) {
@@ -116,8 +126,15 @@
         deliver(data);
       } else if (data.type === 'snapshot') {
         if (data.reset) state.lastSeq = 0;
+        var held = state.resync;
+        state.resync = null;
         (data.events || []).forEach(function (event) { accept(event, deliver); });
+        if (held) {
+          state.resync = held;
+          endResync();
+        }
       } else if (typeof data.seq === 'number') {
+        if (state.resync) { state.resync.queue.push({data: data, deliver: deliver}); return; }
         if (data.seq <= state.lastSeq) return;
         state.lastSeq = data.seq;
         deliver(data);
@@ -141,11 +158,15 @@
             inner.call(ws, message === data ? evt : {data: JSON.stringify(message)});
           });
         };
+        var pending = state.resync = {queue: []};
         ws.send(JSON.stringify({type: 'resync', last_event_id: state.lastSeq}));
+        // An old server never sends a snapshot: release the held events anyway.
+        later(function () { if (state.resync === pending) endResync(); }, RESYNC_WAIT_MS);
       },
       // Call from ws.onclose with the page's connect function.
       closed: function (connect) {
         showMarker(true);
+        state.resync = null;
         setTimeout(connect, backoffDelay(state.attempt++));
       },
       keepAwake: keepAwake
