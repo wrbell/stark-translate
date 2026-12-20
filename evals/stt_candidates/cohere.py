@@ -56,6 +56,12 @@ class CohereTranscribe(SttCandidate):
             raise ValueError("cohere: opt compile needs static_cache=true")
         if self.opts.get("pad_bucket_s") is not None:
             bucket_lengths(float(self.opts["pad_bucket_s"]))
+        if self.opts.get("reuse_cache") and not (
+            self.opts.get("static_cache") and self.opts.get("pad_bucket_s") is not None
+        ):
+            # Without buckets every clip length would keep its own cache.
+            raise ValueError("cohere: opt reuse_cache needs static_cache=true and pad_bucket_s")
+        self._caches = {}
         if self.opts.get("warmup_buckets") and not (
             self.opts.get("pad_bucket_s") is not None and self.opts.get("compile")
         ):
@@ -91,7 +97,16 @@ class CohereTranscribe(SttCandidate):
             "beam": getattr(gen, "num_beams", None) or 1,
             "max_new_tokens": int(self.opts.get("max_new_tokens", 448)),
         }
-        for key in ("attn", "static_cache", "compile", "compile_mode", "pad_bucket_s", "warmup_buckets", "lora"):
+        for key in (
+            "attn",
+            "static_cache",
+            "compile",
+            "compile_mode",
+            "pad_bucket_s",
+            "warmup_buckets",
+            "reuse_cache",
+            "lora",
+        ):
             if self.opts.get(key):
                 out[key] = self.opts[key]
         if self.opts.get("compile"):
@@ -133,10 +148,24 @@ class CohereTranscribe(SttCandidate):
         language = None if self.opts.get("auto_lang") else lang
         inputs = self.processor.apply_transcription_request(audio, language=language)
         inputs = inputs.to(self.model.device, dtype=self.model.dtype)
+        kw = dict(max_new_tokens=int(self.opts.get("max_new_tokens", 448)), **self._speed_kwargs())
+        key = None
+        if self.opts.get("reuse_cache"):
+            # transformers 5.27 builds a new StaticCache in every generate() (generation/utils.py
+            # `_prepare_static_cache`), so CUDA graphs see new tensor addresses. Keep one cache per input shape
+            # and pass it back with `cache=`; that call must not also set `cache_implementation`.
+            key = tuple(tuple(getattr(inputs.get(k), "shape", ())) for k in ("input_features", "decoder_input_ids"))
+            if key in self._caches:
+                self._caches[key].reset()
+                kw.pop("cache_implementation")
+                kw["cache"] = self._caches[key]
+            else:
+                kw["return_dict_in_generate"] = True  # the first call returns the cache that generate built
         with torch.inference_mode():
-            outputs = self.model.generate(
-                **inputs, max_new_tokens=int(self.opts.get("max_new_tokens", 448)), **self._speed_kwargs()
-            )
+            outputs = self.model.generate(**inputs, **kw)
+        if key is not None and key not in self._caches:
+            self._caches[key] = outputs.cache
+            outputs = outputs.sequences
         texts = self.processor.decode(outputs, skip_special_tokens=True, audio_chunk_index=inputs["audio_chunk_index"])
         return list(texts)
 
