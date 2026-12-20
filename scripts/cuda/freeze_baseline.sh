@@ -141,9 +141,10 @@ for lang in en es; do
     cut_clip "$src" "$clip" "$offset" || { echo "ERROR: bad $lang clip; baseline stopped" >&2; exit 5; }
     session="baseline_20261216_$lang"
     ws=$((8865 + i * 2)); http=$((ws + 1)); i=$((i + 1))
+    read -ra extra <<< "${REPLAY_EXTRA_ARGS:-}"  # opt-in replay flags (e.g. --telemetry); empty by default
     "$PY" dry_run_ab.py --backend cuda --engine llamacpp --llamacpp-url "http://127.0.0.1:$PORT" \
         --no-ab --lang "$lang" --audio-file "$clip" --replay-speed 1 \
-        --session-id "$session" --ws-port "$ws" --http-port "$http" \
+        --session-id "$session" --ws-port "$ws" --http-port "$http" "${extra[@]}" \
         > "$OUT/replay/replay_$lang.log" 2>&1
     cp metrics/*"$session"* "$OUT/metrics/" 2>/dev/null || echo "WARN: no metrics files for $session" >&2
 done
