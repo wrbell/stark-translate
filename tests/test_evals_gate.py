@@ -1,5 +1,7 @@
 """Eval v2 automatic gate: DESIGN.md 'Automatic default gate' (guardrails, promotion claim)."""
 
+import json
+
 import pytest
 
 from evals import gate, run, terms
@@ -72,7 +74,7 @@ def cal_ok(monkeypatch):
 
 
 def mqm(upper):
-    return {"verdict": "pass", "judges": ["hydrogen"], "mode": "mqm",
+    return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "mqm",
             "report": {"judges": {"hydrogen": {"delta": {"delta": 0.1, "upper": upper}}}}}  # fmt: skip
 
 
@@ -613,3 +615,77 @@ def test_stt_summary_with_schema_but_no_batch1_pass_gives_no_latency_or_memory(t
         "quality_pass_batch_latency_ms": {"p95": 120.0},
     }))  # fmt: skip
     assert run.stt_summary_side(f) == {}
+
+
+# ---- judge pair and paired latency (Addendum 2026-12-20)
+def _judge(names):
+    j = pw(0.6)
+    return j | {"judges": names}
+
+
+@pytest.mark.parametrize(
+    ("names", "usable"),
+    [
+        (["hydrogen"], False),
+        (["terra"], False),
+        (["neon-high"], False),
+        (["hydrogen", "terra"], False),
+        (["hydrogen", "neon-high"], True),
+        (["hydrogen", "neon-high", "terra"], True),
+    ],
+)
+def test_default_gate_needs_hydrogen_and_neon(cal_ok, names, usable):
+    cfg = CFG | {"require_judge": True}
+    g = run.gate_verdict(res(), cfg, None, _judge(names))
+    assert (not any("judge" in m for m in g["missing_inputs"])) is usable
+    if not usable:
+        assert g["verdict"] == "incomplete" and "required judge pair" in g["missing_inputs"][0]
+
+
+def test_neon_failing_calibration_is_incomplete(monkeypatch):
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: ["neon-high failed"])
+    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, _judge(["hydrogen", "neon-high"]))
+    assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
+
+
+def _p95(paired, budget=900, sys_p95=680, mem_budget=None):
+    cfg = CFG | {"budgets": {"latency_p95_ms": budget, "peak_mem_mb": mem_budget}}
+    lat = {"system": {"latency_p95_ms": sys_p95}, "control": {"latency_p95_ms": 800}}
+    if paired is not None:
+        lat["paired"] = paired
+    return run.gate_verdict(res(), cfg, None, None, latency=lat)
+
+
+def test_latency_gain_needs_paired_sample_and_budget():
+    assert _p95(True)["verdict"] == "pass"
+    assert _p95(None)["verdict"] == "pass"  # a caller that sets no flag (meta.json arms, same set)
+    g = _p95(False)  # cohere-bk shape: p95 76 % of the control, samples differ
+    assert g["verdict"] == "no-promotion" and any("samples differ" in r for r in g["report_only"])
+    g = _p95(True, budget=None)  # no latency budget: report only
+    assert g["verdict"] == "no-promotion" and any("no budget set" in r for r in g["report_only"])
+
+
+def _summary(tmp_path, name, n, seed, p95, vram=1000):
+    f = tmp_path / f"{name}.summary.json"
+    f.write_text(json.dumps({"vram_schema": 5, "set": "dev", "latency_b1": {
+        "n": n, "seed": seed, "latency_ms": {"p95": p95},
+        "vram": {"batch1_valid": True, "delta_mib": vram}}}))  # fmt: skip
+    return str(f)
+
+
+@pytest.mark.parametrize(("cn", "cseed", "paired"), [(100, 0, True), (300, 0, False), (100, 1, False)])
+def test_summary_pairing_from_n_and_seed(tmp_path, cn, cseed, paired):
+    s = _summary(tmp_path, "s", 100, 0, 760)
+    c = _summary(tmp_path, "c", cn, cseed, 1000)
+    lat = run.latency_from_meta(tmp_path, tmp_path, "s", "c", system_summary=s, control_summary=c)
+    assert lat["paired"] is paired and "sample" not in lat["system"]
+    cfg = CFG | {"budgets": {"latency_p95_ms": 2000, "peak_mem_mb": None}}
+    g = run.gate_verdict(res(), cfg, None, None, latency=lat)
+    assert g["verdict"] == ("pass" if paired else "no-promotion")
+
+
+def test_summary_without_sample_is_unpaired(tmp_path):
+    f = tmp_path / "x.summary.json"
+    f.write_text(json.dumps({"vram_schema": 5, "quality_pass_batch_latency_ms": {"p95": 5}}))
+    lat = run.latency_from_meta(tmp_path, tmp_path, "x", system_summary=str(f), control_summary=str(f))
+    assert lat["paired"] is False

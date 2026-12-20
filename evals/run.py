@@ -221,7 +221,10 @@ def stt_summary_side(f):
         if mem is not None and load.get("delta_mib") is not None:
             mem = max(mem, load["delta_mib"])
     vals = {"latency_p95_ms": lat, "peak_mem_mb": mem}
-    return {k: v for k, v in vals.items() if v is not None}
+    out = {k: v for k, v in vals.items() if v is not None}
+    if out and b1.get("n") is not None:  # the batch-1 sample: `latency_sample(rows, n, seed)` in run_stt_screen
+        out["sample"] = {"n": b1["n"], "seed": b1.get("seed"), "set": d.get("set")}
+    return out
 
 
 def latency_from_meta(
@@ -263,12 +266,28 @@ def latency_from_meta(
     if s is None or c is None:
         return None
     out = {"system": s, "control": c}
+    if schemas:  # STT summaries: p95 is paired only when both sides timed the same batch-1 sample
+        ss, cs = s.pop("sample", None), c.pop("sample", None)
+        out["paired"] = ss is not None and ss == cs and ss.get("seed") is not None
+        if not out["paired"]:
+            out["pair_note"] = f"latency samples differ or are not recorded: system {ss}, control {cs}"
     if len(schemas) == 2 and schemas[0] != schemas[1]:
         # peak_mem_mb differs in meaning across vram_schema (5 adds the load window): do not compare it
         s.pop("peak_mem_mb", None)
         c.pop("peak_mem_mb", None)
         out["memory_note"] = f"vram_schema {schemas[0]} vs {schemas[1]}: memory not compared"
     return out
+
+
+def judge_pair_gap(judges):
+    """Why a verdict cannot gate a default (it needs hydrogen AND a neon variant), or None."""
+    names = [str(j) for j in judges]
+    lack = []
+    if "hydrogen" not in names:
+        lack.append("hydrogen")
+    if not any(j.startswith("neon") for j in names):
+        lack.append("neon")
+    return f"verdict lacks the required judge pair: no {' and no '.join(lack)} (has {names})" if lack else None
 
 
 def gate_verdict(
@@ -290,9 +309,9 @@ def gate_verdict(
         usable = judge
     elif str(judge.get("verdict", "")).lower() == "incomplete":
         missing.append("judge (incomplete: " + "; ".join(judge.get("report", {}).get("reasons", [])) + ")")
-    elif not [j for j in judge.get("judges", []) if j not in ("codex", "claude")]:
-        # No human gate exists, so a verdict must name the calibrated LLM judges that made it.
-        missing.append("judge (verdict names no judge)")
+    elif gap := judge_pair_gap(judge.get("judges", [])):
+        # No human gate exists: AGENTS.md needs the Gemini hydrogen and neon judges. Terra may add to them.
+        missing.append("judge (" + gap + ")")
     elif problems := judge_calibration.check_judges(
         judge.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
     ):

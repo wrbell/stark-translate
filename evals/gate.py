@@ -148,6 +148,14 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
                 rows.append(row(k, sv, budgets[k], "upper"))
             if sv is not None and budgets and budgets.get(k) is None:
                 report_only.append(f"{k} (no budget set: report only)")
+            if k == "latency_p95_ms" and sv is not None and cv:
+                # a latency gain may promote only when the tier sets a latency budget and both p95 values
+                # come from the same clip sample (Addendum 2026-12-20); else it is report only
+                if not (budgets or {}).get(k):
+                    continue
+                if latency.get("paired", True) is not True:
+                    report_only.append(f"{k} gain (system and control samples differ: report only)")
+                    continue
             if sv is not None and cv:
                 gain.append((k, (cv - sv) / cv))
     pair = [m for m in results if m.startswith("xcomet") or (m.startswith("metricx") and m.endswith("-ref"))]
