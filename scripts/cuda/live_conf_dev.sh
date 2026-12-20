@@ -33,4 +33,9 @@ rc=$?
 # (c) bands, floors and dropped finals; needs whisper_normalizer, so use the eval venv
 /mnt/e/venvs/stark-eval/bin/python -I "$REPO/tools/live_conf_align.py" "$OUT" --sidecar "$WAV.json" \
   --json "$OUT/live_conf_align.json" | tee "$OUT/live_conf_align.txt"
-exit $rc
+arc=${PIPESTATUS[0]}
+[ "$rc" -ne 0 ] && { echo "replay failed: rc=$rc"; exit "$rc"; }
+[ "$arc" -ne 0 ] && { echo "alignment failed: rc=$arc"; exit 5; }
+/mnt/e/venvs/stark-dev312/bin/python -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d else 1)' \
+  "$OUT/live_conf_align.json" || { echo "alignment JSON missing or empty"; exit 6; }
+exit 0
