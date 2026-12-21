@@ -758,7 +758,7 @@ def test_screen_tier_still_takes_one_pairwise_verdict(cal_ok):
     from evals import tiers
 
     assert "judge_modes" not in tiers.TIERS["screen"] and tiers.TIERS["release"]["judge_modes"] == ["pairwise", "mqm"]
-    g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR | {"n_segments": 200}, task="mt")
+    g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR | cnt(200), task="mt")
     assert not [m for m in g["missing_inputs"] if "judge" in m]
 
 
@@ -883,10 +883,12 @@ def test_run_eval_judge_inputs_come_from_the_hashes():
 TERMS_CFG = CFG | {"require_term_suite": True, "term_subset": "full"}
 
 
-def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None):
-    """A term report as `terms.run_terms` writes it: class rows plus `_meta` (subset, item count, expected classes)."""
+def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None, excluded=("test",), sha="a" * 64):
+    """A term report as `terms.run_terms` writes it: class rows plus `_meta` (what was scored)."""
     rows = {c: {"n": 30, "delta": 0.0, "lower_bound_1s": 0.0, "regression": False} for c in classes}
-    return rows | {"_meta": {"subset": subset, "n_items": n_items, "expected_classes": list(expected or classes)}}
+    meta = {"subset": subset, "n_items": n_items, "expected_classes": list(expected or classes),
+            "excluded_splits": sorted(excluded), "items_sha256": sha}  # fmt: skip
+    return rows | {"_meta": meta}
 
 
 def _term_gap(term_results, **kw):
@@ -926,7 +928,9 @@ def test_ambiguity_set_counts_as_an_expected_class():
 
 
 @pytest.mark.parametrize("meta", [None, {}, {"subset": "full"}, {"subset": "full", "n_items": 0, "expected_classes": ["a"]},
-                                  {"subset": "full", "n_items": 5, "expected_classes": []}])  # fmt: skip
+                                  {"subset": "full", "n_items": 5, "expected_classes": []},
+                                  {"subset": "full", "n_items": 5, "expected_classes": ["a"], "items_sha256": "a" * 64},
+                                  {"subset": "full", "n_items": 5, "expected_classes": ["a"], "excluded_splits": ["test"]}])  # fmt: skip
 def test_term_report_without_usable_metadata_is_incomplete(meta):
     rep = {k: v for k, v in term_report().items() if k != "_meta"}
     if meta is not None:
@@ -965,13 +969,57 @@ def test_run_terms_reports_subset_count_and_every_class(tmp_path):
     # expected classes come from the whole items file (same split filter), not from the subset that was scored
     assert meta["subset"] == "smoke" and meta["n_items"] == 1
     assert meta["expected_classes"] == ["ambiguity_set", "doctrine", "names"]
+    assert meta["excluded_splits"] == ["test"] and meta["items_sha256"] == terms.items_sha256(
+        [it for it in items if it["id"] == "a"]
+    )
+    full = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "s.jsonl", tmp_path / "c.jsonl", "full", None, ())
+    assert full["gate"]["_meta"]["excluded_splits"] == [] and full["gate"]["_meta"]["n_items"] == 3
+    assert full["gate"]["_meta"]["items_sha256"] != meta["items_sha256"]
     g = run.gate_verdict(res(), TERMS_CFG, rep["gate"], None)
     assert g["verdict"] == "incomplete" and any("smoke" in m for m in g["missing_inputs"])
 
 
-# ---- judge sample coverage
+# ---- the term split and the item ids must be those the tier scores
+REL_TERMS = TERMS_CFG | {"term_exclude_splits": []}
+
+
+def test_screen_split_term_report_is_incomplete_at_release():
+    g, gap = _term_gap(term_report(excluded=("test",)), cfg=REL_TERMS)
+    assert g["verdict"] == "incomplete" and gap and "split" in gap[0]
+    assert _term_gap(term_report(excluded=()), cfg=REL_TERMS)[1] == []
+
+
+def test_release_split_term_report_is_incomplete_at_screen():
+    g, gap = _term_gap(term_report(excluded=()))  # the default tier leaves the test split out
+    assert g["verdict"] == "incomplete" and gap and "split" in gap[0]
+
+
+def test_tiers_name_the_term_split_in_one_place():
+    from evals import tiers
+
+    assert tiers.TIERS["release"]["term_exclude_splits"] == []
+    assert tiers.TIERS["screen"]["term_exclude_splits"] == ["test"] == tiers.TIERS["smoke"]["term_exclude_splits"]
+
+
+def test_item_ids_hash_must_match_when_the_run_knows_it():
+    assert _term_gap(term_report(), term_items_sha="a" * 64)[1] == []
+    g, gap = _term_gap(term_report(), term_items_sha="b" * 64)
+    assert g["verdict"] == "incomplete" and gap and "items_sha256" in gap[0]
+
+
+def test_items_sha256_covers_the_sorted_ids():
+    a, b = [{"id": "x"}, {"id": "y"}], [{"id": "y"}, {"id": "x"}]
+    assert terms.items_sha256(a) == terms.items_sha256(b) != terms.items_sha256(a[:1])
+
+
+# ---- judge sample coverage: each of hydrogen and neon must reach the tier count
 JUDGE_CFG = SCREEN | {"judge_n": 200}
 REL_N = REL | {"judge_n": 300, "judge_n_pairwise": 200}
+
+
+def cnt(n, **per):
+    """Count fields of a verdict: `n_segments` and `n_by_judge` (hydrogen and neon-high each judged n)."""
+    return {"n_segments": n, "n_by_judge": {"hydrogen": n, "neon-high": n} | per}
 
 
 def _count_gap(g):
@@ -979,38 +1027,42 @@ def _count_gap(g):
 
 
 def test_pairwise_verdict_with_50_segments_is_incomplete_at_screen(cal_ok):
-    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"n_segments": 50})
+    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | cnt(50))
     assert g["verdict"] == "incomplete" and any("50" in m and "200" in m for m in _count_gap(g))
-    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"n_segments": 200})["missing_inputs"] == []
 
 
-def test_verdict_without_a_count_is_incomplete(cal_ok):
-    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6))
-    assert g["verdict"] == "incomplete" and any("how many" in m for m in g["missing_inputs"])
+def test_non_split_verdict_with_200_each_passes_the_count_check(cal_ok):
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | cnt(200))["missing_inputs"] == []
 
 
-def test_the_judged_ids_count_when_no_count_field_exists(cal_ok):
-    ids = [f"s{i}" for i in range(200)]
-    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"ids": ids})["missing_inputs"] == []
-    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"ids": ids[:50]})["verdict"] == "incomplete"
+@pytest.mark.parametrize("who", ["hydrogen", "neon-high"])
+def test_split_verdict_where_one_judge_saw_120_of_200_is_incomplete(cal_ok, who):
+    j = pw(0.6) | cnt(200, **{who: 120})  # 200 segments sampled, but this judge scored only its share
+    g = run.gate_verdict(res(), JUDGE_CFG, None, j)
+    assert g["verdict"] == "incomplete" and any(who in m and "120" in m for m in _count_gap(g))
+
+
+@pytest.mark.parametrize("fields", [{}, {"n_segments": 200}, {"ids": [f"s{i}" for i in range(200)]},
+                                    {"n_by_judge": {"hydrogen": 200}}, {"n_by_judge": []}])  # fmt: skip
+def test_verdict_without_per_judge_counts_is_incomplete(cal_ok, fields):
+    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | fields)
+    assert g["verdict"] == "incomplete" and any("how many" in m or "neon-high" in m for m in g["missing_inputs"])
 
 
 def test_release_counts_each_mode_against_its_own_tier_number(cal_ok):
-    both = [PAIR | {"n_segments": 200}, mqm(0.0) | {"n_segments": 300}]
+    both = [PAIR | cnt(200), mqm(0.0) | cnt(300)]
     assert run.gate_verdict(res(), REL_N, None, both)["missing_inputs"] == []
-    g = run.gate_verdict(res(), REL_N, None, [PAIR | {"n_segments": 200}, mqm(0.0) | {"n_segments": 299}])
+    g = run.gate_verdict(res(), REL_N, None, [PAIR | cnt(200), mqm(0.0) | cnt(299)])
     assert g["verdict"] == "incomplete" and any("mqm" in m and "299" in m for m in _count_gap(g))
-    g = run.gate_verdict(res(), REL_N, None, [PAIR | {"n_segments": 199}, mqm(0.0) | {"n_segments": 300}])
+    g = run.gate_verdict(res(), REL_N, None, [PAIR | cnt(199), mqm(0.0) | cnt(300)])
     assert g["verdict"] == "incomplete" and any("pairwise" in m and "199" in m for m in _count_gap(g))
 
 
 def test_a_small_set_needs_all_its_segments_only(cal_ok):
-    ok = pw(0.6) | {"n_segments": 40}
-    assert run.gate_verdict(res(), JUDGE_CFG, None, ok, n_set=40)["missing_inputs"] == []
-    short = pw(0.6) | {"n_segments": 30}
-    assert run.gate_verdict(res(), JUDGE_CFG, None, short, n_set=40)["verdict"] == "incomplete"
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | cnt(40), n_set=40)["missing_inputs"] == []
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | cnt(30), n_set=40)["verdict"] == "incomplete"
     # a verdict that claims a small set does not lower the bar when the run knows the real set size
-    lie = pw(0.6) | {"n_segments": 30, "n_set": 30}
+    lie = pw(0.6) | cnt(30) | {"n_set": 30}
     assert run.gate_verdict(res(), JUDGE_CFG, None, lie, n_set=400)["verdict"] == "incomplete"
     assert run.gate_verdict(res(), JUDGE_CFG, None, lie)["missing_inputs"] == []  # no run size: the verdict's own
 
@@ -1019,14 +1071,34 @@ def test_tier_without_a_judge_count_asks_for_none(cal_ok):
     assert run.gate_verdict(res(), SCREEN, None, pw(0.6))["missing_inputs"] == []
 
 
-def test_run_judges_records_the_count_and_the_set_size(monkeypatch):
-    from evals import judge_pairwise, schema
+def _ten(n):
+    from evals import schema
 
-    segs = [schema.Segment(f"s{i}", "plain", "a", ("b",), "en-es", None, f"g{i}") for i in range(10)]
-    ps = schema.Pairing(segs, [f"h{i}" for i in range(10)])
-    pc = schema.Pairing(segs, [f"c{i}" for i in range(10)])
+    segs = [schema.Segment(f"s{i}", "plain", "a", ("b",), "en-es", None, f"g{i}") for i in range(n)]
+    return segs, schema.Pairing(segs, [f"h{i}" for i in range(n)]), schema.Pairing(segs, [f"c{i}" for i in range(n)])
+
+
+def test_run_judges_records_counts_per_judge(monkeypatch):
+    from evals import judge_pairwise
+
+    segs, ps, pc = _ten(10)
     monkeypatch.setattr(judge_pairwise, "run_pairwise", lambda items, judges, complete=None: {"verdict": "pass"})
     slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 4}, segs, ps, pc)
     assert slot["n_segments"] == 4 == len(slot["ids"]) and slot["n_set"] == 10
+    assert slot["n_by_judge"] == {"hydrogen": 4, "neon-high": 4}
     slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 50}, segs, ps, pc)
-    assert slot["n_segments"] == 10 and slot["n_set"] == 10  # fewer segments than asked: all of them
+    assert slot["n_segments"] == 10 and slot["n_by_judge"] == {"hydrogen": 10, "neon-high": 10}
+
+
+def test_run_judges_split_counts_only_the_segments_each_judge_scored(monkeypatch):
+    from evals import judge_pairwise
+
+    segs, ps, pc = _ten(60)
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: [])
+    seen = {}
+    monkeypatch.setattr(judge_pairwise, "run_pairwise_split", lambda items, fams, **kw: seen.update(n=len(items)) or {"verdict": "pass"})
+    slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])
+    nb = slot["n_by_judge"]
+    assert slot["n_segments"] == 60 == seen["n"]
+    assert nb["hydrogen"] == nb["neon-high"] < 60  # one family: its share plus the overlap
+    assert nb["hydrogen"] + nb["terra"] >= 60 and set(nb) == {"hydrogen", "neon-high", "terra"}
