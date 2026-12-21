@@ -389,3 +389,73 @@ def test_ws_report_shows_stalled_client_and_close_code(tmp_path):
     assert c["client_1"]["stall"] is True and c["client_1"]["close_codes"] == [1013]
     md = "\n".join(sr.render_faults_md({"ws": s}))
     assert "stall" in md and "1013" in md
+
+
+# --- caption fields per display message ------------------------------------------------------------
+
+
+def test_ws_client_logs_caption_fields_for_translation_only():
+    pytest.importorskip("websockets")
+    from tools import soak_ws_clients as wc
+
+    rec = wc.caption_fields(
+        {"type": "translation", "stage": "complete", "english": "hello there", "spanish_a": "(llama-server error: x)"}
+    )
+    assert rec == {
+        "en_len": 11,
+        "es_len": 23,
+        "es_empty": False,
+        "translation_error": None,
+        "es_head": "(llama-server error: x)",
+    }
+    err = wc.caption_fields(
+        {"type": "translation", "english": "hi", "spanish_a": "", "translation_error": "llama_down"}
+    )
+    assert err["es_empty"] is True and err["es_len"] == 0 and err["translation_error"] == "llama_down"
+    assert wc.caption_fields({"type": "lang_config"}) == {}
+    assert len(wc.caption_fields({"type": "translation", "english": "a", "spanish_a": "x" * 99})["es_head"]) == 24
+
+
+def _cap(t, cid, stage, es, err=None):
+    return {
+        "ev": "msg", "epoch": T0 + t, "type": "translation", "chunk_id": cid, "stage": stage, "event_id": f"s:{cid}:{stage}:{t}",
+        "en_len": 2, "es_len": len(es), "es_empty": es == "", "translation_error": err, "es_head": es[:24],
+    }  # fmt: skip
+
+
+def _kill_events():
+    return [{"event": "kill", "n": 1, "epoch": T0 + 100}, {"event": "ready", "n": 1, "epoch": T0 + 125}]
+
+
+def test_kill_gap_caption_counts_and_stale_preview(tmp_path):
+    d = tmp_path / "ws_clients"
+    d.mkdir()
+    recs = [{"ev": "start", "slow_s": 0.0, "epoch": T0}]
+    recs += [
+        _cap(90, 1, "complete", "hola"),  # before the kill: not counted
+        _cap(105, 2, "complete", "", "llama_down"),
+        _cap(106, 2, "partial", "hol"),  # preview after its final: stale
+        _cap(110, 3, "complete", "(llama-server error: boom)"),
+        _cap(112, 4, "complete", ""),
+        _cap(130, 5, "complete", "ya"),  # after ready: not counted
+    ]
+    (d / "client_0.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (d / "client_1.jsonl").write_text(json.dumps({"ev": "start", "slow_s": 2.0, "epoch": T0}) + "\n")
+    k = sr.llama_kill_stats(_kill_events(), [], d)[0]["client_captions"]
+    assert k == {
+        "client": "client_0", "finals": 3, "es_empty": 2, "translation_error": 1, "es_paren": 1, "stale_preview_chunks": [2],
+    }  # fmt: skip
+
+
+def test_kill_gap_caption_not_recorded_for_old_logs(tmp_path):
+    d = tmp_path / "ws_clients"
+    d.mkdir()
+    _client(d / "client_0.jsonl", 0.0, [("e1", 110)])
+    assert sr.llama_kill_stats(_kill_events(), [], d)[0]["client_captions"] is None
+    assert sr.llama_kill_stats(_kill_events(), [])[0]["client_captions"] is None
+    md = "\n".join(
+        sr.render_faults_md(
+            {"llama_kills": sr.llama_kill_stats(_kill_events(), [], d), "translation_error_log_lines": 0}
+        )
+    )
+    assert "not recorded" in md
