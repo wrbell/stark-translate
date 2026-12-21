@@ -463,3 +463,72 @@ Four gaps in the judge gate are closed. Each one let a verdict pass that did not
   knows these hashes, a verdict without them, or with other values, is incomplete. The release tier
   (`require_input_hashes`) needs them even when the run gives none. Old verdicts without `inputs` stay
   readable, and are incomplete.
+
+## Addendum 2026-12-20 (term and judge evidence must be complete)
+
+Two more gaps are closed. Before this change, a term report or a judge verdict could be too small
+and still pass the presence check.
+
+- **Term report.** `terms.run_terms` writes `_meta` inside its `gate` input. It holds the scored
+  `subset`, `n_items`, and `expected_classes`. The expected classes are the `cls` values of the whole
+  items file (same split filter, full subset), plus `ambiguity_set` when an item is ambiguous. The
+  gate marks the term suite `incomplete` when the report has no class row, has no `_meta`, scored a
+  subset other than the tier's `term_subset`, scored no items, or lacks an expected class. A smoke
+  report at screen or release is therefore incomplete. An old report without `_meta` is incomplete.
+  STT term recall comes from the glossary table, so for STT the gate checks only that a class row
+  exists. The gate removes `_meta` before it scores the classes.
+- **Judge coverage.** `run_judges` records `n_segments` (segments judged) and `n_set` (size of the
+  set). The gate needs `judge_n_<mode>`, else `judge_n`, judged segments for each verdict. When the set
+  is smaller, the gate needs all of its segments. The run passes the real set size to the gate, so a
+  verdict cannot lower the bar with its own `n_set`. A verdict without `n_segments` counts its distinct
+  `ids`. A verdict with neither is incomplete.
+- `--judge-n` now sets only how many segments the run judges (`judge_n_run`). The gate still needs the
+  tier's number. A `--judge-n` below the tier value gives an `incomplete` verdict. A `--tier-config`
+  file can still change the tier's own number on purpose.
+- `rebaseline --judge-n` now sets only `judge_n_run`, like `evals.run`. Its re-gate needs the screen
+  tier's `judge_n`. A re-gate knows no item or hypothesis hashes, and the screen tier does not need them.
+  Earlier reports are not rewritten.
+- **Term split and items (follow-up).** `_meta` also holds `excluded_splits` and `items_sha256` (sha256
+  over the sorted ids of the scored items). The tier names its splits in `term_exclude_splits`
+  (`tiers.py`: release `[]`, other tiers `["test"]`). `main` and the gate both read it through
+  `term_exclude_splits`, so they cannot drift. A screen report is incomplete at release, and the reverse.
+  When the run can read the items file, the gate also compares `items_sha256` with the ids that the
+  tier's subset and split filter select. A report without these fields is incomplete.
+- **Per-judge count (follow-up).** This rule replaces the single `n_segments` count above. Willem
+  decided that the Gemini family (hydrogen, neon) and the terra family share the judge segments, so in
+  a split run hydrogen and neon cannot each judge the full sample. `run_judges` records `n_by_judge`
+  (segments each judge scored) and, in split mode, `n_assigned_by_judge` (segments assigned to the
+  judge's family, from the same `assign_families` and `family_ids` as the split). The gate needs
+  `judge_n_<mode>`, else `judge_n`, capped at the set size.
+  - Non-split verdict: hydrogen and the declared neon variant each need `n_by_judge` at the tier count.
+  - Split verdict: the union of judged segments (`n_segments`) must reach the tier count. Hydrogen and
+    the declared neon must each have `n_by_judge` equal to `n_assigned_by_judge`, and above 0.
+  - `n_by_judge` comes from the split report when it has the count: the pairwise `judges[family][judge]["n"]`
+    and `combined["n"]`, or the MQM `family[family]["n"]`. MQM keeps no per-judge count. If the report has no
+    count for a judge, it gets `None` and the verdict is incomplete (see the follow-up below).
+  - A verdict without these counts is incomplete. The `ids` fallback is removed.
+- **Term evidence bound to the model pair (follow-up).** `_meta` also holds `system_sha256` and
+  `control_sha256`, the sha256 of the term output files that `run_terms` scored. `main` takes the
+  expected hashes from `--terms-system` and `--terms-control`. With `--term-results` and those paths,
+  `main` does not re-score: it compares the saved report with the files. A mismatch, or a report
+  without the hashes, is incomplete when the run knows the hashes. The release tier
+  (`require_input_hashes`) fails closed: it is incomplete when the run knows no hypothesis hashes, or
+  cannot compute the expected items hash (items file missing or unreadable). Other tiers check these
+  hashes only when known.
+- **No count fallback (follow-up).** In a split run, a judge for which the report has no judged count
+  gets `None`, and the gate marks the verdict incomplete (the report has no judged count for that
+  judge). The assigned count is no longer used in its place. The MQM report keeps a count per family,
+  not per judge. This is sound because each judge of a family must score the whole family set: a judge
+  that misses an id raises `MissingIdsError` (`evals/judge_common.py:84`), and `judge_mqm.judge_items`
+  builds a result for every item (`evals/judge_mqm.py:144-145`).
+- **Lemmatizer, item records, recounted judge counts (follow-up).**
+  - `run_terms` records `_meta.lemmatizer`. The gate accepts only `spacy:es_core_news_md`, so a saved
+    `--allow-stem` report, or an old report without the field, is incomplete on every path. Before, only
+    the direct-scoring path checked spaCy.
+  - `items_sha256` now hashes the full scoring records (canonical JSON, sorted by id), not only the ids.
+    A changed variant, class or split under the same id gives another hash.
+  - The gate no longer trusts the counts a verdict states. It recomputes the judged counts from the
+    verdict's report, and the assigned counts from the verdict's `ids` and the overlap in the report.
+    The stated `n_by_judge`, `n_assigned_by_judge` and `n_segments` must equal the recount. A split
+    verdict is incomplete when its report gives no union (`combined["n"]`, else the report `n` when every
+    family has a row). `run_judges` no longer fills `n_segments` with the sample size.

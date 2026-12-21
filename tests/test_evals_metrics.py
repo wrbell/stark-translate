@@ -204,14 +204,30 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         bad,
         scorers=scorers,
         tier_cfg=cfg,
-        term_results={"names": {"regression": False}},
+        term_results={
+            "names": {"regression": False},
+            "_meta": {
+                "subset": "full",
+                "n_items": 9,
+                "expected_classes": ["names"],
+                "excluded_splits": [],
+                "items_sha256": "a" * 64,
+                "system_sha256": "s" * 64,
+                "control_sha256": "c" * 64,
+                "lemmatizer": "spacy:es_core_news_md",
+            },
+        },
+        term_items_sha="a" * 64,
+        term_hyp_sha={"system_sha256": "s" * 64, "control_sha256": "c" * 64},
         judge=[
             {
                 "verdict": "pass",
                 "judges": ["hydrogen", "neon-high"],
                 "mode": m,
                 "inputs": HASHES,
-                "report": {"judges": {k: s for k in ("hydrogen", "neon-high")}},
+                "n_segments": len(segs),
+                "n_by_judge": {"hydrogen": len(segs), "neon-high": len(segs)},
+                "report": {"n": len(segs), "judges": {k: s for k in ("hydrogen", "neon-high")}},
             }
             for m, s in (
                 ("pairwise", {"win_rate": 0.6, "ci_low": 0.55, "lower_1s": 0.55}),

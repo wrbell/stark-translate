@@ -406,7 +406,10 @@ def main(argv=None):
         cached = {arm: m[0] for arm, m in merged.items()}
         present = [m for m in cached[a.arm] if m in cached[a.control]]  # gate on what both arms have
         base = TIERS["screen"]
-        cfg = dict(base, judge_n=a.judge_n, mt_metrics=present, require_mt_metrics=base["mt_metrics"])
+        # --judge-n sets how many segments the run judges; the gate keeps the screen tier's need
+        cfg = dict(base, judge_n_run=a.judge_n, mt_metrics=present, require_mt_metrics=base["mt_metrics"])
+        # A re-gate knows no term item or hypothesis file hashes. The screen tier does not need them (only
+        # release fails closed), so none are passed; the saved report's subset, split and classes still count.
         scorers = {
             m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co}) for m in present
         }
