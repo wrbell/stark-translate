@@ -183,8 +183,13 @@ Not repeated here. The run folder is
 earlier board [soak_faults_20261220.md](soak_faults_20261220.md) only says
 the job was queued (its section 4 and "Open"). The plateau test declared at
 21:04 (STATE.md: slope over the last 2 h <= 50 MiB/h or <= 10 % of the slope
-over the first 2 h) is TBD on this board. The result is not recorded in any
-board.
+over the first 2 h) is NOT MET. The orchestrator computed least-squares
+slopes of `llama_rss_kib` from `samples.csv` (2,120 rows over 5.713 h, not
+the full 6 h) and re-computed them for this board with the same values:
+first 2 h 869.2 MiB/h (3,193 to 4,856 MiB), last 2 h 598.6 MiB/h (5,963 to
+7,195 MiB), ratio 0.689. Hourly maxima: 4,168, 4,856, 5,600, 6,163, 6,754,
+7,195 MiB. The growth slows but does not level off. Acceptance of this growth
+is open for Willem.
 
 ### Job 164: K3, client caption fields on the fix branch
 
@@ -306,8 +311,16 @@ Read-out (`171.log`):
 | --- | --- | --- | --- | --- | --- |
 | L0 | live-rebuilt audio, T=0 | "And, um," 50/50 | 0.0 | -1.1719 | 1.00 |
 | N0 | plain slice, T=0 (control) | "And, um," 50/50 | 0.0 | -0.9853 | 0.00 |
-| LD | live audio, default ladder | "And, um," 15; "And, um." 11; "Thank you." 6; "Um." 4 (as the log prints; counts sum to 36 of 50, the rest TBD) | 0.4: 2, 0.6: 5, 0.8: 3, 1.0: 40 | min -1.1719, median -1.1514, max -0.8641 | 0.80 |
+| LD | live audio, default ladder | "And, um," 15; "And, um." 11; "Thank you." 6; "Um." 4; 14 others (the log prints the top 4; all 50 in `out_live_input_20261221_074314/LD.jsonl`) | 0.4: 2, 0.6: 5, 0.8: 3, 1.0: 40 | min -1.1719, median -1.1514, max -0.8641 | 0.80 |
 | LC | live audio, T=0, concurrent partial-like decode | "And, um," 50/50 | 0.0 | -1.1719 | 1.00 |
+
+The other 14 LD texts (`LD.jsonl`, counted for this board): "And, I'll see
+you next time." 3, "And, let's see." 2, "And, I'll see you in the next one."
+2, "The Word of God." 2, "So, let's see." 2, "The Lord, the Word of God." 1,
+"Atonement, propitiation, the Lord, the Lord, the Lord." 1, "And I'll see you
+in the next one." 1. Two of them are the extra finals of the paired screens
+("The Lord, the Word of God." in job 160 C2, "And, I'll see you next time."
+in job 162 C1).
 
 The read-out is met. N0 equals the job 167 control. Concurrent decodes (LC)
 do not matter. In LD, the final temperature is above 0 in 50/50 decodes. The
@@ -343,8 +356,10 @@ the replay's own 16 kHz -> 48 kHz -> 16 kHz round trip. It does not measure
 block-edge damage alone. STATE.md first said the live input path "degrades
 the audio (rel RMS diff 0.87)" and called per-block decimation a product
 finding (07:46). It corrected that at the end of job 172 (not re-checked).
-The block-edge defect is real but small. Most of the gap to -0.985 comes from
-the replay's round trip, which a native 48 kHz microphone does not have. The
+The block-edge defect is real but small. By subtraction (ST -1.1218 against N0 -0.9853),
+most of the gap comes from the replay's 16 kHz -> 48 kHz -> 16 kHz round trip
+and filter delay. This is an inference: a native 48 kHz microphone has no
+upsampling step, but no job measured a microphone input. The
 live-microphone benefit of a stateful decimator is unmeasured (TBD).
 
 Conclusion from jobs 167-172: chunk 5 is a knife-edge decode. In live replay
@@ -360,7 +375,7 @@ unexplained.
 - Chunk-5 handling in identity screens (STATE.md proposal, not applied): run
   with the temperature fallback off in both arms, or count only finals decoded
   at T=0 in the strict compare. This is Willem's ruling.
-- Job 163 plateau verdict against the declared test: TBD on this board.
+- Job 163: llama-server RSS growth (plateau test not met) needs an acceptance decision.
 - Job 159 floor table is evidence only. A floor needs its own declared screen
   with the Gemini judges.
 - PR #248 waits on Willem's attended checks, and the screens W1 and X both
