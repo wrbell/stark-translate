@@ -39,6 +39,7 @@ TIERS: dict[str, dict] = {
         "require_judge": True,
         "judge_mode": "mqm",  # error spans; Gemini and terra families split the segments
         "judge_modes": ["pairwise", "mqm"],  # DESIGN: the screen's pairwise verdict AND the MQM verdict
+        "require_input_hashes": True,  # the verdict must carry the sha256 of what it judged
         "judge_n": 300,
         "judge_n_pairwise": 200,
     },

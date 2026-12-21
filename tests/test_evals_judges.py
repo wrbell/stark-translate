@@ -312,7 +312,8 @@ def test_check_judges_and_gate_refusal(tmp_path):
     cal.write_calibration(bad, path)
 
     cfg = tiers.TIERS["release"]
-    one = {"verdict": "pass", "judges": ["hydrogen", "neon"]}
+    h = {"candidate_sha256": "a" * 64, "control_sha256": "b" * 64, "set_sha256": "c" * 64}  # release needs hashes
+    one = {"verdict": "pass", "judges": ["hydrogen", "neon"], "inputs": h}
     pw_s = {"win_rate": 0.5, "ci_low": 0.47, "lower_1s": 0.47}  # holds the guardrail, no claim
     mqm_s = {"delta": {"delta": 0.0, "upper": 0.0}}
     ok = [  # release needs both modes; each report holds both judges' results

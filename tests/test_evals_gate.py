@@ -637,7 +637,7 @@ def _judge(names):
     ],
 )
 def test_default_gate_needs_hydrogen_and_neon(cal_ok, names, usable):
-    cfg = CFG | {"require_judge": True}
+    cfg = CFG | {"require_judge": True, "judge_mode": "pairwise"}
     g = run.gate_verdict(res(), cfg, None, _judge(names))
     assert (not any("judge" in m for m in g["missing_inputs"])) is usable
     if not usable:
@@ -646,7 +646,9 @@ def test_default_gate_needs_hydrogen_and_neon(cal_ok, names, usable):
 
 def test_neon_failing_calibration_is_incomplete(monkeypatch):
     monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: ["neon-high failed"])
-    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, _judge(["hydrogen", "neon-high"]))
+    g = run.gate_verdict(
+        res(), CFG | {"require_judge": True, "judge_mode": "pairwise"}, None, _judge(["hydrogen", "neon-high"])
+    )
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
 
 
@@ -771,7 +773,7 @@ def test_names_without_neon_results_are_incomplete_pairwise(cal_ok, judge):
     g = run.gate_verdict(res(), REL, None, [_only_hydrogen(judge), mqm(0.0)])
     assert g["verdict"] == "incomplete"
     assert any("neon" in m and "pairwise" in m and "no result" in m for m in g["missing_inputs"])
-    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, _only_hydrogen(judge))
+    g = run.gate_verdict(res(), CFG | {"require_judge": True, "judge_mode": "pairwise"}, None, _only_hydrogen(judge))
     assert g["verdict"] == "incomplete" and any("neon" in m for m in g["missing_inputs"])
 
 
@@ -784,7 +786,7 @@ def test_names_without_neon_results_are_incomplete_mqm(cal_ok):
 def test_names_without_hydrogen_results_are_incomplete(cal_ok):
     j = pw(0.6)
     j["report"]["judges"].pop("hydrogen")
-    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, j)
+    g = run.gate_verdict(res(), CFG | {"require_judge": True, "judge_mode": "pairwise"}, None, j)
     assert g["verdict"] == "incomplete" and any("hydrogen" in m for m in g["missing_inputs"])
 
 
@@ -809,5 +811,69 @@ def test_verdict_without_pass_value_is_incomplete(cal_ok, value):
         j.pop("verdict")
     else:
         j["verdict"] = value
-    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, j)
+    g = run.gate_verdict(res(), CFG | {"require_judge": True, "judge_mode": "pairwise"}, None, j)
     assert g["verdict"] == "incomplete" and any("verdict" in m and "pass" in m for m in g["missing_inputs"])
+
+
+# ---- exact verdict match (Addendum 2026-12-20: mode, judge variant, bounds, input hashes)
+SCREEN = CFG | {"require_judge": True, "judge_mode": "pairwise", "judge_tasks": ["mt"]}
+H = {"candidate_sha256": "a" * 64, "control_sha256": "b" * 64, "set_sha256": "c" * 64}
+
+
+def test_mqm_verdict_is_not_a_pairwise_screen_verdict(cal_ok):
+    g = run.gate_verdict(res(), SCREEN, None, mqm(0.0))
+    assert g["verdict"] == "incomplete" and any("mode" in m for m in g["missing_inputs"])
+    assert run.gate_verdict(res(), SCREEN, None, pw(0.6))["verdict"] != "incomplete"
+
+
+def test_required_judge_with_no_declared_mode_is_incomplete(cal_ok):
+    cfg = CFG | {"require_judge": True, "judge_tasks": ["mt"]}
+    g = run.gate_verdict(res(), cfg, None, pw(0.6))
+    assert g["verdict"] == "incomplete" and any("no judge mode" in m for m in g["missing_inputs"])
+
+
+def test_declared_neon_a_with_results_for_neon_b_is_incomplete(cal_ok):
+    j = pw(0.6) | {"judges": ["hydrogen", "neon-a"]}
+    j["report"]["judges"] = {
+        "hydrogen": j["report"]["judges"]["hydrogen"],
+        "neon-b": j["report"]["judges"]["neon-high"],
+    }
+    g = run.gate_verdict(res(), SCREEN, None, j)
+    assert g["verdict"] == "incomplete" and any("neon-a" in m and "neon-b" in m for m in g["missing_inputs"])
+
+
+def test_calibration_is_checked_on_the_names_with_results(monkeypatch):
+    seen = []
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda names, *a, **k: seen.append(list(names)) or [])
+    run.gate_verdict(res(), SCREEN, None, pw(0.6))
+    assert seen and sorted(seen[0]) == ["hydrogen", "neon-high"]
+
+
+def test_summary_with_only_lower_1s_does_not_raise(cal_ok):
+    j = pw(0.6)
+    j["report"]["judges"] = {k: {"win_rate": 0.6, "lower_1s": 0.55} for k in ("hydrogen", "neon-high")}
+    g = run.gate_verdict(res(), SCREEN, None, j)
+    assert g["verdict"] != "incomplete" and any("judge pairwise" in r["name"] and r["pass"] for r in g["guardrails"])
+    assert any(c["holds"] for c in g["claims"] if "judge pairwise" in c["name"])
+
+
+def test_input_hashes_must_match_when_the_run_knows_them(cal_ok):
+    ok = pw(0.6) | {"inputs": H}
+    assert run.gate_verdict(res(), SCREEN, None, ok, ids=H)["verdict"] != "incomplete"
+    for bad in (pw(0.6), pw(0.6) | {"inputs": H | {"control_sha256": "d" * 64}}):
+        g = run.gate_verdict(res(), SCREEN, None, bad, ids=H)
+        assert g["verdict"] == "incomplete" and any("control_sha256" in m or "inputs" in m for m in g["missing_inputs"])
+
+
+def test_release_without_known_hashes_fails_closed(cal_ok):
+    cfg = SCREEN | {"require_input_hashes": True}
+    g = run.gate_verdict(res(), cfg, None, pw(0.6), ids={"system": "a"})
+    assert g["verdict"] == "incomplete" and any("candidate_sha256" in m for m in g["missing_inputs"])
+    assert run.gate_verdict(res(), cfg, None, pw(0.6) | {"inputs": H}, ids={"system": "a"})["verdict"] != "incomplete"
+    assert run.gate_verdict(res(), SCREEN, None, pw(0.6), ids={"system": "a"})["verdict"] != "incomplete"
+
+
+def test_run_eval_judge_inputs_come_from_the_hashes():
+    ids = {"system": "s.json", "control": "c.json"} | H
+    assert run.judge_inputs(ids) == H
+    assert run.judge_inputs({"system": "s.json"}) is None

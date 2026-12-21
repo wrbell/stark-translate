@@ -210,6 +210,7 @@ def test_gate_term_judge_and_incomplete(tmp_path):
                 "verdict": "pass",
                 "judges": ["hydrogen", "neon-high"],
                 "mode": m,
+                "inputs": HASHES,
                 "report": {"judges": {k: s for k in ("hydrogen", "neon-high")}},
             }
             for m, s in (
@@ -218,8 +219,12 @@ def test_gate_term_judge_and_incomplete(tmp_path):
             )
         ],
         calibration_path=cal,
+        ids=HASHES,  # the release tier needs input hashes on the verdict (Addendum 2026-12-20)
     )
     assert r["gate"]["verdict"] == "pass"
+
+
+HASHES = {"candidate_sha256": "a" * 64, "control_sha256": "b" * 64, "set_sha256": "c" * 64}
 
 
 def test_stt_runner_with_injected_normalizer():
