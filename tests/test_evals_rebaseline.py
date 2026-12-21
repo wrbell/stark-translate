@@ -433,3 +433,89 @@ def test_judge_n_sets_the_run_not_the_gate_need(tmp_path, monkeypatch):
     assert rebaseline.main([*argv, "--judge-n", "20", "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl")]) == 0
     assert seen["run_n"] == 20  # the run judges 20 segments
     assert seen["gate_cfg"]["judge_n"] == 200  # the gate still needs the screen tier's 200
+
+
+# --- cached scores are bound to the hypotheses they were computed on ---
+
+
+def _scored_root(tmp_path, monkeypatch):
+    root, data = _setup(tmp_path, monkeypatch)
+    rebaseline.score_arms(root, "ctl", build=lambda n, d: FakeScorer(), eval_root=data, metrics=["chrf"])
+    return root, data
+
+
+def _regate_root(root, data, tmp_path, name="gate.json", extra=()):
+    out = tmp_path / name
+    args = ["regate", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(out)]
+    assert rebaseline.main([*args, "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl"), *extra]) == 0
+    return json.loads(out.read_text()), out
+
+
+def test_written_scores_carry_a_binding(tmp_path, monkeypatch):
+    root, _ = _scored_root(tmp_path, monkeypatch)
+    entry = json.loads((root / "scores" / "sys__sermon_en_es.json").read_text())["chrf"]
+    assert {"hyps_sha256", "ids_sha256", "inputs_sha256"} <= set(entry["binding"])
+    assert rebaseline.load_scores(root, "sys", "sermon_en_es")["chrf"][1] is True  # readers unchanged
+
+
+def test_regate_uses_scores_that_match_the_outputs(tmp_path, monkeypatch):
+    root, data = _scored_root(tmp_path, monkeypatch)
+    rep, _ = _regate_root(root, data, tmp_path)
+    assert "chrf" in rep["metrics"]
+    assert rep["score_binding"]["sys"]["chrf"] == "bound"
+    assert not any("do not match" in m for m in rep["gate"]["missing_inputs"])
+
+
+def test_regenerated_outputs_do_not_inherit_stale_scores(tmp_path, monkeypatch):
+    root, data = _scored_root(tmp_path, monkeypatch)
+    f = root / "sys" / "sermon_en_es.jsonl"
+    f.write_text("\n".join(json.dumps({"id": f"s{i}", "hyp": "y" * (i + 5)}) for i in range(8)) + "\n")
+    rep, out = _regate_root(root, data, tmp_path)
+    assert "chrf" not in rep["metrics"]
+    assert rep["score_binding"]["sys"]["chrf"] == "mismatch"
+    assert any(
+        "metric chrf (cached scores do not match the current outputs)" in m for m in rep["gate"]["missing_inputs"]
+    )
+    assert rep["gate"]["verdict"] == "incomplete"
+    assert "cached scores do not match" in out.with_suffix(".md").read_text()
+
+
+def test_changed_references_do_not_match(tmp_path, monkeypatch):
+    root, data = _scored_root(tmp_path, monkeypatch)
+    dev = data / "mt_sermon_en_es" / "dev.jsonl"
+    rows = [json.loads(x) for x in dev.read_text().splitlines()]
+    rows[0]["refs"] = ["another reference"]
+    dev.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    rep, _ = _regate_root(root, data, tmp_path)
+    assert rep["score_binding"]["sys"]["chrf"] == "mismatch" and "chrf" not in rep["metrics"]
+
+
+def test_legacy_scores_count_but_are_marked_unbound(tmp_path, monkeypatch):
+    root, data = _scored_root(tmp_path, monkeypatch)
+    for arm in ("ctl", "sys"):
+        f = root / "scores" / f"{arm}__sermon_en_es.json"
+        d = json.loads(f.read_text())
+        d["chrf"].pop("binding")
+        f.write_text(json.dumps(d))
+    rep, out = _regate_root(root, data, tmp_path)
+    assert "chrf" in rep["metrics"]
+    assert rep["score_binding"]["sys"]["chrf"] == "unbound"
+    assert "unbound" in out.with_suffix(".md").read_text()
+
+
+def test_binding_is_checked_per_metric_root(tmp_path, monkeypatch):
+    root, data = _scored_root(tmp_path, monkeypatch)
+    resc = tmp_path / "rescored"
+    rebaseline.score_arms(root, "ctl", build=lambda n, d: FakeScorer(), eval_root=data, metrics=["comet22"])
+    (resc / "scores").mkdir(parents=True)
+    for arm in ("ctl", "sys"):  # comet22 moves to the second root; chrf stays in the first
+        f = root / "scores" / f"{arm}__sermon_en_es.json"
+        d = json.loads(f.read_text())
+        (resc / "scores" / f.name).write_text(json.dumps({"comet22": d.pop("comet22")}))
+        f.write_text(json.dumps(d))
+    g = resc / "scores" / "sys__sermon_en_es.json"
+    d = json.loads(g.read_text())
+    d["comet22"]["binding"]["hyps_sha256"] = "0" * 64  # only this metric's own root is stale
+    g.write_text(json.dumps(d))
+    rep, _ = _regate_root(root, data, tmp_path, extra=["--scores-root", str(root), "--scores-root", str(resc)])
+    assert rep["score_binding"]["sys"] == {"chrf": "bound", "comet22": "mismatch"}
