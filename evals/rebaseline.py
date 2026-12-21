@@ -363,6 +363,9 @@ def main(argv=None):
             p.add_argument("--judge-verdict", help="saved judge slot (JSON) to gate with")
             p.add_argument("--scores-root", action="append", help="repeatable; later roots win per metric")
             p.add_argument("--terms-report", help="report.json or terms json of this arm vs this control")
+            p.add_argument("--terms-items", help="term items JSONL the report scored (default: the data dir's)")
+            p.add_argument("--terms-system", help="term outputs of this arm (JSONL) the report scored")
+            p.add_argument("--terms-control", help="term outputs of the control (JSONL) the report scored")
         if name in ("judge", "regate"):
             p.add_argument("--set-file", help="dataset JSONL (default: data_path of --set)")
             p.add_argument("--arm", required=True)
@@ -408,8 +411,8 @@ def main(argv=None):
         base = TIERS["screen"]
         # --judge-n sets how many segments the run judges; the gate keeps the screen tier's need
         cfg = dict(base, judge_n_run=a.judge_n, mt_metrics=present, require_mt_metrics=base["mt_metrics"])
-        # A re-gate knows no term item or hypothesis file hashes. The screen tier does not need them (only
-        # release fails closed), so none are passed; the saved report's subset, split and classes still count.
+        # A saved term report counts only when bound to the item and hypothesis files it was scored on, so
+        # --terms-items/--terms-system/--terms-control give the hashes. Without them the term suite is incomplete.
         scorers = {
             m: _ScoreLookup({k: v[m] for k, v in cached.items()}, segs, {a.arm: so, a.control: co}) for m in present
         }
@@ -427,6 +430,10 @@ def main(argv=None):
             do_judges=a.cmd == "judge",
             judge=saved,
             term_results=tr,
+            term_items_sha=run.term_items_hash(
+                getattr(a, "terms_items", None), cfg.get("term_subset", "full"), run.term_exclude_splits(cfg)
+            ),
+            term_hyp_sha=run.term_hyp_hashes(getattr(a, "terms_system", None), getattr(a, "terms_control", None)),
             latency=run.latency_from_meta(root / a.arm, root / a.control, a.set),
             hw_tier=a.hw_tier,
         )

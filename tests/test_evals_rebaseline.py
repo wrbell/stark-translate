@@ -192,8 +192,78 @@ def test_regate_takes_terms_report(tmp_path, monkeypatch):
         monkeypatch,
         lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc), "--terms-report", str(tr)],
     )
-    assert not any("term_suite" in m for m in rep["gate"]["missing_inputs"])
-    assert any("doctrine" in r["name"] for r in rep["gate"]["guardrails"])
+    assert any("term_suite" in m for m in rep["gate"]["missing_inputs"])  # unbound: no term files given
+
+
+def _bound_terms(tmp_path, sys_text="x"):
+    """A terms report plus the item and hypothesis files it was scored on (hashes match)."""
+    import hashlib
+
+    from evals import terms
+
+    items = tmp_path / "items.jsonl"
+    items.write_text(json.dumps({"id": "t1", "class": "doctrine", "split": "dev"}) + "\n")
+    sysf, ctlf = tmp_path / "t_sys.jsonl", tmp_path / "t_ctl.jsonl"
+    sysf.write_text(sys_text)
+    ctlf.write_text("y")
+    sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
+    tr = tmp_path / "terms.json"
+    tr.write_text(
+        json.dumps(
+            {
+                "doctrine": {"lower_bound_1s": 0.01, "n": 50, "improvement": True},
+                "_meta": {
+                    "subset": "full",
+                    "n_items": 50,
+                    "expected_classes": ["doctrine"],
+                    "excluded_splits": ["test"],
+                    "items_sha256": terms.items_sha256(terms.load_items(items, "full", ["test"])),
+                    "system_sha256": sha(sysf),
+                    "control_sha256": sha(ctlf),
+                    "lemmatizer": "spacy:es_core_news_md",
+                },
+            }
+        )
+    )
+    return [
+        "--terms-report",
+        str(tr),
+        "--terms-items",
+        str(items),
+        "--terms-system",
+        str(sysf),
+        "--terms-control",
+        str(ctlf),
+    ]
+
+
+def _term_gap_of(rep):
+    return [m for m in rep["gate"]["missing_inputs"] if "term_suite" in m]
+
+
+def test_regate_terms_report_bound_to_its_files_counts(tmp_path, monkeypatch):
+    args = _bound_terms(tmp_path)
+    rep, _ = _regate(
+        tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc), *args]
+    )
+    assert not _term_gap_of(rep)
+
+
+def test_regate_terms_report_without_its_files_is_incomplete(tmp_path, monkeypatch):
+    args = _bound_terms(tmp_path)[:2]  # only --terms-report
+    rep, _ = _regate(
+        tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc), *args]
+    )
+    assert _term_gap_of(rep)
+
+
+def test_regate_terms_report_of_another_system_is_incomplete(tmp_path, monkeypatch):
+    args = _bound_terms(tmp_path)
+    (tmp_path / "t_sys.jsonl").write_text("another system")
+    rep, _ = _regate(
+        tmp_path, monkeypatch, lambda root, resc: ["--scores-root", str(root), "--scores-root", str(resc), *args]
+    )
+    assert _term_gap_of(rep) and "system_sha256" in _term_gap_of(rep)[0]
 
 
 def test_dev_file_env_picks_another_dev_file(tmp_path, monkeypatch):

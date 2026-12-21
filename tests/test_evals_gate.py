@@ -902,6 +902,8 @@ def term_report(
 
 
 def _term_gap(term_results, **kw):
+    kw.setdefault("term_items_sha", "a" * 64)  # a term report counts only when bound to this run's files
+    kw.setdefault("term_hyp_sha", {"system_sha256": "s" * 64, "control_sha256": "c" * 64})
     g = run.gate_verdict(res(), kw.pop("cfg", TERMS_CFG), term_results, None, **kw)
     return g, [m for m in g["missing_inputs"] if m.startswith("term_suite")]
 
@@ -1039,15 +1041,21 @@ def test_term_report_must_match_the_hypothesis_files_the_run_knows():
 def test_release_term_report_is_incomplete_when_the_run_knows_no_hypothesis_hashes():
     ok = {"term_items_sha": "a" * 64, "term_hyp_sha": HYP}
     assert _term_gap(term_report(excluded=()), cfg=REL_HASH, **ok)[1] == []
-    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_items_sha="a" * 64)
+    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_items_sha="a" * 64, term_hyp_sha=None)
     assert g["verdict"] == "incomplete" and gap and "hypothesis" in gap[0]
-    assert _term_gap(term_report())[1] == []  # other tiers check the hashes only when known
+    assert _term_gap(term_report())[1] == []  # the default helper binds the report to its files
 
 
 def test_release_term_report_is_incomplete_when_the_items_hash_cannot_be_computed():
-    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_hyp_sha=HYP)
+    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_hyp_sha=HYP, term_items_sha=None)
     assert g["verdict"] == "incomplete" and gap and "items" in gap[0]
-    assert _term_gap(term_report())[1] == []  # a screen skips an unknown items hash
+
+
+def test_screen_term_report_without_run_hashes_is_incomplete():
+    for kw in ({"term_items_sha": None}, {"term_hyp_sha": None}):
+        g, gap = _term_gap(term_report(), **kw)
+        assert g["verdict"] == "incomplete" and gap, kw
+    assert _term_gap(term_report())[1] == []
 
 
 def test_term_hyp_hashes_come_from_the_files(tmp_path):
