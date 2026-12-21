@@ -128,3 +128,25 @@ def test_strict_flag_exit_status(tmp_path):
                 w.writerows(rows)
     assert ric.main([str(tmp_path / "a"), str(tmp_path / "b"), "--strict"]) == 1
     assert ric.main([str(tmp_path / "a"), str(tmp_path / "a"), "--strict"]) == 0
+
+
+def test_strict_candidate_without_any_preview_fails():
+    # Astra 2026-12-20 20:57 F3: every candidate similarity value removed still passed
+    cand = [dict(r, marian_similarity="") for r in BASE]
+    r = ric.compare_lang(BASE, cand, strict=True)
+    assert not r["ok"] and not r["sim_ok"]
+    assert ric.compare_lang(BASE, cand)["ok"]  # the default mode is unchanged
+
+
+def test_strict_no_preview_on_either_side_fails():
+    rows = [dict(r, marian_similarity="") for r in BASE]
+    assert not ric.compare_lang(rows, [dict(r) for r in rows], strict=True)["ok"]
+
+
+def test_strict_preview_coverage_may_drop_one_row_not_two():
+    base = [_r(10 * i, 10 * i + 10, f"e{i}", f"s{i}") for i in range(22)]
+    one = [dict(r, marian_similarity="") if i == 0 else dict(r) for i, r in enumerate(base)]
+    two = [dict(r, marian_similarity="") if i < 2 else dict(r) for i, r in enumerate(base)]
+    assert ric.compare_lang(base, one, strict=True)["ok"]
+    r = ric.compare_lang(base, two, strict=True)
+    assert not r["ok"] and r["sim_n"] == (22, 20)

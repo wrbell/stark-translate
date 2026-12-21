@@ -7,7 +7,9 @@ differ or a check fails.
 
 Default: rows pair by position, and a missing measurement is not checked. ``--strict`` (identity screens): rows
 pair by ``(sample_start, sample_end)``; a range on one side only, a duplicate range, a row without a range, or a
-missing e2e value fails; p95 and mean similarity use the matched rows.
+missing e2e value fails; p95 and mean similarity use the matched rows. Previews must be measured: both sides need
+a mean similarity, and the candidate may have at most max(1, 5 % of matched rows) fewer rows with a similarity value
+than the base (main-vs-main runs differ by up to one row).
 """
 
 from __future__ import annotations
@@ -75,7 +77,17 @@ def compare_lang(base: list[dict[str, str]], cand: list[dict[str, str]], strict:
     pa, pb = p95(base, "e2e_latency_ms"), p95(cand, "e2e_latency_ms")
     ma, mb = mean(base, "marian_similarity"), mean(cand, "marian_similarity")
     latency_ok = pa is None or pb is None or pb - pa <= max(0.05 * pa, 100.0)
-    sim_ok = ma is None or mb is None or ma - mb <= 0.02 * (100.0 if max(ma, mb) > 1.0 else 1.0)
+    sim_n = (len(_values(base, "marian_similarity")), len(_values(cand, "marian_similarity")))
+    if strict:
+        coverage_ok = sim_n[0] - sim_n[1] <= max(1, int(0.05 * len(pairs)))
+        sim_ok = (
+            ma is not None
+            and mb is not None
+            and coverage_ok
+            and ma - mb <= 0.02 * (100.0 if max(ma, mb) > 1.0 else 1.0)
+        )
+    else:
+        sim_ok = ma is None or mb is None or ma - mb <= 0.02 * (100.0 if max(ma, mb) > 1.0 else 1.0)
     return {
         "rows": (len(base), len(cand)),
         "stt": stt,
@@ -83,6 +95,7 @@ def compare_lang(base: list[dict[str, str]], cand: list[dict[str, str]], strict:
         "n": n,
         "p95": (pa, pb),
         "sim": (ma, mb),
+        "sim_n": sim_n,
         "ok": stt == tr == n and latency_ok and sim_ok and len(base) == len(cand) and keyed_ok,
         "latency_ok": latency_ok,
         "sim_ok": sim_ok,
@@ -109,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
         ok &= r["ok"]
         print(
             f"{lang} | {r['rows'][0]}/{r['rows'][1]} | {r['stt']}/{r['n']} | {r['tr']}/{r['n']} | "
-            f"{_fmt(r['p95'], '.0f')} (ok={r['latency_ok']}) | {_fmt(r['sim'], '.3f')} (ok={r['sim_ok']}) | "
+            f"{_fmt(r['p95'], '.0f')} (ok={r['latency_ok']}) | {_fmt(r['sim'], '.3f')} (rows {r['sim_n'][0]}/{r['sim_n'][1]}, ok={r['sim_ok']}) | "
             f"{'PASS' if r['ok'] else 'FAIL'}"
         )
     return 0 if ok else 1
