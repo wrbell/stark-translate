@@ -14,7 +14,8 @@
 #   (rebaseline score_arms picks sets by the presence of <arm>/<set>.jsonl); it keeps metrics already scored.
 #
 # Arms (ARMS, space separated; the control must be one of them):
-#   control_e4b_q4km_b9022  models/gemma-4-e4b-it-q4km.gguf, llama.cpp b9022 (the production control)
+#   control_e4b_q4km_b9022  models/gemma-4-e4b-it-q4km.gguf, llama.cpp b9022 (the dev_v2 control; older pin)
+#   control_e4b_q4km_b10883 the same model on llama.cpp b10883 (the start_server.sh pin; gen_mt adds --cache-ram 0)
 #   riva4b_q4km_us          Riva-Translate-4B Q4_K_M, Latin American tag, llama.cpp v1.2.0
 #   riva4b_q8_0_es          Riva-Translate-4B Q8_0, card Spanish tag, llama.cpp v1.2.0
 #   e4b_sft_v3, e2b_sft_v3  merged SFT v3 GGUFs in /mnt/e/data/sft_runs/20261217_*  (trained on sft_v3_dev2b)
@@ -57,6 +58,7 @@ SKIP_TERMS="${SKIP_TERMS:-0}"
 DRY="${DRY:-0}"; SCORE="${SCORE:-1}"; SETS_EXTRA="${SETS_EXTRA:-}"
 LLAMA_B9022="${LLAMA_B9022:-/home/wbell/llama.cpp/build/bin/llama-server}"
 LLAMA_V120="${LLAMA_V120:-/mnt/e/build/llama.cpp-v1.2.0/build/bin/llama-server}"
+LLAMA_B10883="${LLAMA_B10883:-/mnt/e/build/llama.cpp-b10883/build/bin/llama-server}"  # the start_server.sh pin
 EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
 GEN_PY="${GEN_PY:-${STARK_DEV_VENV:-/mnt/e/venvs/stark-dev312}/bin/python}"
 HUB="${HF_HUB_CACHE:-${HF_HOME:-/mnt/e/cache/hf}/hub}"
@@ -75,6 +77,7 @@ arm_cfg() {
         *_gloss) PROMPT=glossary; arm_cfg "${1%_gloss}"; PROMPT=glossary; return ;;
         *_gloss2) arm_cfg "${1%_gloss2}"; PROMPT=glossary; return ;;
         control_e4b_q4km_b9022) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B9022" ;;
+        control_e4b_q4km_b10883) MODEL=$M/gemma-4-e4b-it-q4km.gguf; SERVER="$LLAMA_B10883" ;;
         e4b_q4km_v120) MODEL=$M/gemma-4-e4b-it-q4km.gguf ;;
         e2b_q4km_v120) MODEL=$M/gemma-4-e2b-it-q4km.gguf ;;
         # QAT revisions are pinned in models.lock.json (gemma-4-e4b/e2b-it-qat-q4_0-gguf).
