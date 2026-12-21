@@ -2,7 +2,8 @@
 # Gate MT pairs on a scored run root. CPU + agy only (no GPU). Per pair "arm:control":
 #   1) judged term report, 2) regate without judges, 3) the pairwise judges only when every guardrail holds,
 #   4) final regate with the judge verdict. Never overwrites a file; a failed step skips that pair.
-#   $base.inputs.sha256 hashes the inputs and the repo HEAD: a pair whose outputs predate a change is refused (STALE).
+#   $base.inputs.sha256 hashes the inputs, this script and the evals/ tree (not HEAD: an unrelated commit keeps
+#   paid judge results): a pair whose outputs predate a change is refused (STALE).
 # Outputs: $GATES/<arm>__vs__<control>.{terms,nojudge,judge,gate}.json
 # Usage:  R=<run root> DEV=<dev set file> ITEMS=<term items file> GATES=<output dir> \
 #         PAIRS="arm:control arm2:control" scripts/cuda/gate_mt_pairs.sh
@@ -30,7 +31,7 @@ for p in $PAIRS; do
     # Reuse only what the same inputs and code made: a manifest of their hashes guards every output of the pair.
     sum=$({ sha256sum "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/$arm/sermon_en_es.jsonl" \
         "$R/$ctl/sermon_en_es.jsonl" "$R/scores/${arm}__sermon_en_es.json" "$R/scores/${ctl}__sermon_en_es.json" \
-        "$DEV" "$ITEMS" | cut -d' ' -f1; git -C "$REPO" rev-parse HEAD; } | sha256sum | cut -d' ' -f1)
+        "$DEV" "$ITEMS" "${BASH_SOURCE[0]}" | cut -d' ' -f1; git -C "$REPO" rev-parse HEAD:evals; } | sha256sum | cut -d' ' -f1)
     manifest="$base.inputs.sha256"
     if [ -e "$manifest" ]; then
         [ "$(cat "$manifest")" = "$sum" ] || { echo "STALE $p: inputs or code changed since $manifest; use a new GATES dir"; continue; }
