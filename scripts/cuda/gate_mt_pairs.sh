@@ -29,17 +29,25 @@ for p in $PAIRS; do
     [ -e "$base.terms.json" ] || "$PY" -m evals.terms --items "$ITEMS" --system "$R/$arm/terms_full.jsonl" \
         --control "$R/$ctl/terms_full.jsonl" --terms-judge --out "$base.terms.json" || { echo "FAIL terms $p"; continue; }
     common=(--root "$R" --arm "$arm" --control "$ctl" --set sermon_en_es --set-file "$DEV")
-    [ -e "$base.nojudge.json" ] || "$PY" -m evals.rebaseline regate "${common[@]}" --scores-root "$R" --terms-report "$base.terms.json" \
+    # The term report counts only when bound to the item and hypothesis files it scored (#382).
+    terms=(--terms-report "$base.terms.json" --terms-items "$ITEMS" --terms-system "$R/$arm/terms_full.jsonl"
+        --terms-control "$R/$ctl/terms_full.jsonl")
+    [ -e "$base.nojudge.json" ] || "$PY" -m evals.rebaseline regate "${common[@]}" --scores-root "$R" "${terms[@]}" \
         --out "$base.nojudge.json" || { echo "FAIL regate $p"; continue; }
-    # Judges whenever every guardrail holds: a pair with no claim (a runtime pin) needs them too.
+    # Judges whenever every guardrail holds and only the judge is missing: a pair with no claim (a runtime pin)
+    # needs them too, but a gate that lacks another input (an unbound term suite, a metric) cannot pass.
     held=$("$PY" -c 'import json, sys
 g = json.load(open(sys.argv[1]))["gate"]
-print("yes" if all(r["pass"] for r in g.get("guardrails", [])) else "no")' "$base.nojudge.json")
-    echo "every guardrail held, run the judges: $held"
+ok = all(r["pass"] for r in g.get("guardrails", []))
+other = [m for m in g.get("missing_inputs", []) if not m.startswith("judge")]
+print("yes" if ok and not other else "no")
+for m in other:
+    print("missing:", m, file=sys.stderr)' "$base.nojudge.json")
+    echo "every guardrail held and only the judge is missing, run the judges: $held"
     [ "$held" = yes ] || continue
     [ -e "$base.judge.json" ] || "$PY" -m evals.rebaseline judge "${common[@]}" --judge-n 200 --out "$base.judge.json" \
         || { echo "FAIL judge $p"; continue; }
-    [ -e "$base.gate.json" ] || "$PY" -m evals.rebaseline regate "${common[@]}" --scores-root "$R" --terms-report "$base.terms.json" \
+    [ -e "$base.gate.json" ] || "$PY" -m evals.rebaseline regate "${common[@]}" --scores-root "$R" "${terms[@]}" \
         --judge-verdict "$base.judge.json" --out "$base.gate.json" || echo "FAIL final regate $p"
     "$PY" -c "import json,sys; g=json.load(open(sys.argv[1]))['gate']; print('VERDICT', g['verdict'], g.get('missing_inputs'))" "$base.gate.json"
 done
