@@ -136,12 +136,28 @@ def _write_scores(root, arm, **metrics):
     )
 
 
+def _bind(root, rescored, data):
+    """Give hand-written score files the binding `score` would write, so the gate counts them."""
+    from evals import schema
+
+    segs = schema.load_dataset(data / "mt_sermon_en_es" / "dev.jsonl")
+    for arm in ("ctl", "sys"):
+        o = schema.load_outputs(root / arm / "sermon_en_es.jsonl")
+        bind = rebaseline.score_binding(segs, [o[x.id] for x in segs])
+        for r in (root, rescored):
+            f = r / "scores" / f"{arm}__sermon_en_es.json"
+            if f.exists():
+                d = json.loads(f.read_text())
+                f.write_text(json.dumps({m: v | {"binding": bind} for m, v in d.items()}))
+
+
 def _regate(tmp_path, monkeypatch, extra, orig_metrics=("chrf", "metricx-xl-qe"), neural=("comet22", "xcomet-xl")):
     root, data = _setup(tmp_path, monkeypatch)
     rescored = tmp_path / "rescored"
     for arm, base in (("ctl", 0.5), ("sys", 0.6)):
         _write_scores(root, arm, **{m: [base + i / 100 for i in range(8)] for m in orig_metrics})
         _write_scores(rescored, arm, **{m: [base + i / 100 for i in range(8)] for m in neural})
+    _bind(root, rescored, data)
     out = tmp_path / "gate.json"
     args = ["regate", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(out)]
     assert (

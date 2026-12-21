@@ -442,6 +442,8 @@ def main(argv=None):
                 state[arm][m] = score_state(merged[arm][1][m], arm, a.set, m, bind)
             if "mismatch" in (state[a.arm][m], state[a.control][m]):
                 extra_missing.append(f"metric {m} (cached scores do not match the current outputs)")
+            elif "unbound" in (state[a.arm][m], state[a.control][m]):
+                extra_missing.append(f"metric {m} (cached scores carry no binding; re-score to bind them)")
             else:
                 present.append(m)
         base = TIERS["screen"]

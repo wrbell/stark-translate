@@ -2,6 +2,7 @@
 # Gate MT pairs on a scored run root. CPU + agy only (no GPU). Per pair "arm:control":
 #   1) judged term report, 2) regate without judges, 3) the pairwise judges only when every guardrail holds,
 #   4) final regate with the judge verdict. Never overwrites a file; a failed step skips that pair.
+#   $base.inputs.sha256 hashes the inputs and the repo HEAD: a pair whose outputs predate a change is refused (STALE).
 # Outputs: $GATES/<arm>__vs__<control>.{terms,nojudge,judge,gate}.json
 # Usage:  R=<run root> DEV=<dev set file> ITEMS=<term items file> GATES=<output dir> \
 #         PAIRS="arm:control arm2:control" scripts/cuda/gate_mt_pairs.sh
@@ -22,9 +23,22 @@ G="$GATES"
 mkdir -p "$G"
 for p in $PAIRS; do
     arm=${p%%:*}; ctl=${p#*:}; base="$G/${arm}__vs__${ctl}"
-    for need in "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/scores/${arm}__sermon_en_es.json" "$R/scores/${ctl}__sermon_en_es.json"; do
+    for need in "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/scores/${arm}__sermon_en_es.json" "$R/scores/${ctl}__sermon_en_es.json" \
+        "$R/$arm/sermon_en_es.jsonl" "$R/$ctl/sermon_en_es.jsonl" "$DEV" "$ITEMS"; do
         [ -f "$need" ] || { echo "SKIP $p: missing $need"; continue 2; }
     done
+    # Reuse only what the same inputs and code made: a manifest of their hashes guards every output of the pair.
+    sum=$({ sha256sum "$R/$arm/terms_full.jsonl" "$R/$ctl/terms_full.jsonl" "$R/$arm/sermon_en_es.jsonl" \
+        "$R/$ctl/sermon_en_es.jsonl" "$R/scores/${arm}__sermon_en_es.json" "$R/scores/${ctl}__sermon_en_es.json" \
+        "$DEV" "$ITEMS" | cut -d' ' -f1; git -C "$REPO" rev-parse HEAD; } | sha256sum | cut -d' ' -f1)
+    manifest="$base.inputs.sha256"
+    if [ -e "$manifest" ]; then
+        [ "$(cat "$manifest")" = "$sum" ] || { echo "STALE $p: inputs or code changed since $manifest; use a new GATES dir"; continue; }
+    elif compgen -G "$base.*.json" >/dev/null; then
+        echo "STALE $p: outputs exist without $manifest; use a new GATES dir"; continue
+    else
+        echo "$sum" > "$manifest"
+    fi
     echo "=== $p ($(date +%T))"
     [ -e "$base.terms.json" ] || "$PY" -m evals.terms --items "$ITEMS" --system "$R/$arm/terms_full.jsonl" \
         --control "$R/$ctl/terms_full.jsonl" --terms-judge --out "$base.terms.json" || { echo "FAIL terms $p"; continue; }
