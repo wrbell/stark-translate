@@ -493,9 +493,16 @@ and still pass the presence check.
   `term_exclude_splits`, so they cannot drift. A screen report is incomplete at release, and the reverse.
   When the run can read the items file, the gate also compares `items_sha256` with the ids that the
   tier's subset and split filter select. A report without these fields is incomplete.
-- **Per-judge count (follow-up).** This rule replaces the single `n_segments` count above. Each family
-  judges only its hash share plus the overlap, so `n_segments` is not enough. `run_judges` now records
-  `n_by_judge`, the distinct segments that each judge scored. In a split run, `run_judges` computes it
-  from the same family assignment that the split judges use. The gate needs hydrogen and the declared
-  neon variant each to reach the tier count (capped at the set size). A verdict without `n_by_judge`
-  is incomplete. The `ids` fallback is removed.
+- **Per-judge count (follow-up).** This rule replaces the single `n_segments` count above. Willem
+  decided that the Gemini family (hydrogen, neon) and the terra family share the judge segments, so in
+  a split run hydrogen and neon cannot each judge the full sample. `run_judges` records `n_by_judge`
+  (segments each judge scored) and, in split mode, `n_assigned_by_judge` (segments assigned to the
+  judge's family, from the same `assign_families` and `family_ids` as the split). The gate needs
+  `judge_n_<mode>`, else `judge_n`, capped at the set size.
+  - Non-split verdict: hydrogen and the declared neon variant each need `n_by_judge` at the tier count.
+  - Split verdict: the union of judged segments (`n_segments`) must reach the tier count. Hydrogen and
+    the declared neon must each have `n_by_judge` equal to `n_assigned_by_judge`, and above 0.
+  - `n_by_judge` comes from the split report when it has the count: the pairwise `judges[family][judge]["n"]`
+    and `combined["n"]`, or the MQM `family[family]["n"]`. MQM keeps no per-judge count. If the report has no
+    count for a judge, the assigned count stands in, which proves nothing about what the judge scored.
+  - A verdict without these counts is incomplete. The `ids` fallback is removed.

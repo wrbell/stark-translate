@@ -400,16 +400,44 @@ def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required
     if gap := _hash_gap(j, ids, require_hashes):
         return "incomplete", "judge (" + gap + ")"
     if tier_cfg and required and (need := _judge_need(tier_cfg, j.get("mode"), j, n_set)):
-        by = j.get("n_by_judge")
-        if not isinstance(by, dict):
-            return "incomplete", f"judge ({j.get('mode')} verdict does not say how many segments each judge scored)"
-        for name in sorted(_counted(scored)):  # hydrogen and neon each; a family share is not enough
-            n = by.get(name)
-            if isinstance(n, bool) or not isinstance(n, int):
-                return "incomplete", f"judge ({j.get('mode')} verdict has no segment count for {name})"
-            if n < need:
-                return "incomplete", f"judge ({j.get('mode')} verdict: {name} scored {n} segments; the tier needs {need})"
+        if gap := _count_gap(j, scored, need):
+            return "incomplete", f"judge ({j.get('mode')} verdict: {gap})"
     return "ok", ""
+
+
+def _count_gap(j, scored, need):
+    """Why the verdict's segment counts miss the tier need, or None.
+
+    Non-split: hydrogen and the neon variant each scored `need` segments. Split (Willem's decision: the
+    Gemini and terra families share the segments): the union of judged segments reaches `need`, and
+    hydrogen and neon each scored every segment assigned to their family (`n_by_judge` equals
+    `n_assigned_by_judge`, above 0).
+    """
+    by = j.get("n_by_judge")
+    if not isinstance(by, dict):
+        return "it does not say how many segments each judge scored"
+    count = lambda d, name: d.get(name) if isinstance(d, dict) and type(d.get(name)) is int else None  # noqa: E731
+    names = sorted(_counted(scored))
+    if not j.get("split"):
+        for name in names:
+            if (n := count(by, name)) is None:
+                return f"no segment count for {name}"
+            if n < need:
+                return f"{name} scored {n} segments; the tier needs {need}"
+        return None
+    union = j.get("n_segments")
+    if type(union) is not int:
+        return "a split verdict must give n_segments, the union of segments judged"
+    if union < need:
+        return f"the families judged {union} segments in all; the tier needs {need}"
+    assigned = j.get("n_assigned_by_judge")
+    for name in names:
+        n, want = count(by, name), count(assigned, name)
+        if n is None or want is None:
+            return f"no judged and assigned segment counts for {name}"
+        if want <= 0 or n != want:
+            return f"{name} scored {n} of {want} segments assigned to its family; it must score all, and at least one"
+    return None
 
 
 def _term_gap(term_results, tier_cfg, task, items_sha=None):
@@ -552,9 +580,31 @@ def _split_families(split):
 
 
 def _judge_counts(ids, fams, overlap):
-    """Distinct segments each judge scores in a split run: its family's share plus the overlap."""
+    """Distinct segments each judge is assigned in a split run: its family's share plus the overlap.
+
+    This recomputes the split's own assignment (`assign_families`, default shares); it is not a count of
+    what was scored. Use `_scored_counts` for that.
+    """
     primary, shared = judge_common.assign_families(ids, list(fams), overlap)
     return {j: len(judge_common.family_ids(primary, shared, f)) for f, js in fams.items() for j in js}
+
+
+def _scored_counts(rep, fams, assigned):
+    """(segments each judge scored, segments judged in all), read from the split report where it has them.
+
+    Pairwise: `report["judges"][family][judge]["n"]`; the union is `report["combined"]["n"]`. MQM keeps no
+    per-judge count; each judge of a family scores the whole family set, so `report["family"][f]["n"]`
+    stands for its judges, and the union is the sample size. Limitation: a judge the report has no count
+    for falls back to the recomputed assigned count, which proves nothing about what it scored.
+    """
+    by = {}
+    for f, js in fams.items():
+        for j in js:
+            row = ((rep.get("judges") or {}).get(f) or {}).get(j) or {}
+            n = row.get("n", ((rep.get("family") or {}).get(f) or {}).get("n"))
+            by[j] = n if type(n) is int else assigned[j]
+    union = (rep.get("combined") or {}).get("n")
+    return by, union if type(union) is int else None
 
 
 def run_judges(
@@ -593,10 +643,12 @@ def run_judges(
             rep = judge_mqm.run_mqm_split(mk(lambda h, c: h), mk(lambda h, c: c), fams, **kw)
         else:
             raise ValueError(f"unknown judge_mode {mode!r}")
+        assigned = _judge_counts([r[0].id for r in rows], fams, overlap)
+        by, union = _scored_counts(rep, fams, assigned)
         return {
             "verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep,
-            "ids": [r[0].id for r in rows], "n_segments": len(rows), "n_set": len(segs),
-            "n_by_judge": _judge_counts([r[0].id for r in rows], fams, overlap),
+            "ids": [r[0].id for r in rows], "n_segments": union if union is not None else len(rows), "n_set": len(segs),
+            "n_by_judge": by, "n_assigned_by_judge": assigned,
         }  # fmt: skip
     if mode == "pairwise":
         items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
