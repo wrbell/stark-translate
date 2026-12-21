@@ -148,8 +148,24 @@ class Canary(_NemoBase):
     name = "canary-v2"
     lock_entry = "canary-1b-v2"
 
+    target_lang: str | None = None  # None: ASR, the target is the spoken language
+
     def _transcribe(self, paths, lang):
         res = self.model.transcribe(
-            list(paths), source_lang=lang, target_lang=lang, batch_size=self._batch_size(paths), verbose=False
+            list(paths),
+            source_lang=lang,
+            target_lang=self.target_lang or lang,
+            batch_size=self._batch_size(paths),
+            verbose=False,
         )
         return nemo_texts(res), [None] * len(paths)
+
+
+class CanaryAst(Canary):
+    """Canary direct speech translation: English speech in, Spanish text out (a measurement, never a default)."""
+
+    name = "canary-v2-ast-es"
+    target_lang = "es"
+
+    def describe(self) -> dict:
+        return {**super().describe(), "target_lang": self.target_lang}
