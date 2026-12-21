@@ -1035,11 +1035,39 @@ def test_non_split_verdict_with_200_each_passes_the_count_check(cal_ok):
     assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | cnt(200))["missing_inputs"] == []
 
 
+def spl(union=200, assigned=120, **judged):
+    """A split verdict: the union judged, and per judge the segments judged and assigned (one Gemini family)."""
+    by = {"hydrogen": assigned, "neon-high": assigned, "terra": 80} | judged
+    return {"split": ["gemini", "terra"], "n_segments": union, "n_by_judge": by,
+            "n_assigned_by_judge": {"hydrogen": assigned, "neon-high": assigned, "terra": 80}}  # fmt: skip
+
+
 @pytest.mark.parametrize("who", ["hydrogen", "neon-high"])
-def test_split_verdict_where_one_judge_saw_120_of_200_is_incomplete(cal_ok, who):
-    j = pw(0.6) | cnt(200, **{who: 120})  # 200 segments sampled, but this judge scored only its share
+def test_split_verdict_where_one_judge_skipped_assigned_segments_is_incomplete(cal_ok, who):
+    j = pw(0.6) | spl(200, **{who: 100})  # 100 judged of 120 assigned
     g = run.gate_verdict(res(), JUDGE_CFG, None, j)
-    assert g["verdict"] == "incomplete" and any(who in m and "120" in m for m in _count_gap(g))
+    assert g["verdict"] == "incomplete" and any(who in m and "100" in m and "120" in m for m in _count_gap(g))
+
+
+def test_split_verdict_with_every_assigned_segment_judged_passes_the_count_check(cal_ok):
+    # each Gemini judge scored 120 (not 200): the families share the load, the union reaches 200
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | spl(200))["missing_inputs"] == []
+
+
+def test_split_verdict_with_a_union_of_150_is_incomplete_at_screen(cal_ok):
+    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | spl(150))
+    assert g["verdict"] == "incomplete" and any("150" in m and "200" in m for m in _count_gap(g))
+
+
+@pytest.mark.parametrize("drop", ["n_assigned_by_judge", "n_by_judge"])
+def test_split_verdict_without_the_assigned_or_judged_counts_is_incomplete(cal_ok, drop):
+    j = pw(0.6) | {k: v for k, v in spl(200).items() if k != drop}
+    assert run.gate_verdict(res(), JUDGE_CFG, None, j)["verdict"] == "incomplete"
+
+
+def test_split_judge_with_no_assigned_segment_is_incomplete(cal_ok):
+    j = pw(0.6) | spl(200, assigned=0)
+    assert run.gate_verdict(res(), JUDGE_CFG, None, j)["verdict"] == "incomplete"
 
 
 @pytest.mark.parametrize("fields", [{}, {"n_segments": 200}, {"ids": [f"s{i}" for i in range(200)]},
@@ -1090,15 +1118,40 @@ def test_run_judges_records_counts_per_judge(monkeypatch):
     assert slot["n_segments"] == 10 and slot["n_by_judge"] == {"hydrogen": 10, "neon-high": 10}
 
 
-def test_run_judges_split_counts_only_the_segments_each_judge_scored(monkeypatch):
+def test_run_judges_split_counts_assigned_and_union(monkeypatch):
     from evals import judge_pairwise
 
     segs, ps, pc = _ten(60)
     monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: [])
-    seen = {}
-    monkeypatch.setattr(judge_pairwise, "run_pairwise_split", lambda items, fams, **kw: seen.update(n=len(items)) or {"verdict": "pass"})
+    monkeypatch.setattr(judge_pairwise, "run_pairwise_split", lambda items, fams, **kw: {"verdict": "pass"})
     slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])
-    nb = slot["n_by_judge"]
-    assert slot["n_segments"] == 60 == seen["n"]
-    assert nb["hydrogen"] == nb["neon-high"] < 60  # one family: its share plus the overlap
-    assert nb["hydrogen"] + nb["terra"] >= 60 and set(nb) == {"hydrogen", "neon-high", "terra"}
+    na = slot["n_assigned_by_judge"]
+    assert slot["n_segments"] == 60 and slot["split"] == ["gemini", "terra"]
+    assert na["hydrogen"] == na["neon-high"] < 60  # one family: its share plus the overlap
+    assert na["hydrogen"] + na["terra"] >= 60 and set(na) == {"hydrogen", "neon-high", "terra"}
+    assert slot["n_by_judge"] == na  # a report without counts: the assigned counts stand in
+
+
+def test_run_judges_split_takes_judged_counts_from_the_report(monkeypatch):
+    from evals import judge_pairwise
+
+    segs, ps, pc = _ten(60)
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: [])
+    rep = {"verdict": "pass", "combined": {"n": 55},
+           "judges": {"gemini": {"hydrogen": {"n": 20}, "neon-high": {"n": 21}}, "terra": {"terra": {"n": 22}}}}  # fmt: skip
+    monkeypatch.setattr(judge_pairwise, "run_pairwise_split", lambda items, fams, **kw: rep)
+    slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])
+    assert slot["n_by_judge"] == {"hydrogen": 20, "neon-high": 21, "terra": 22} and slot["n_segments"] == 55
+    assert slot["n_by_judge"] != slot["n_assigned_by_judge"]  # the gate sees the shortfall
+
+
+def test_run_judges_split_mqm_takes_judged_counts_from_the_family_row(monkeypatch):
+    from evals import judge_mqm
+
+    segs, ps, pc = _ten(60)
+    monkeypatch.setattr(run.judge_calibration, "check_judges", lambda *a, **k: [])
+    rep = {"verdict": "pass", "family": {"gemini": {"n": 30}, "terra": {"n": 28}},
+           "judges": {"gemini": {"hydrogen": {"score": 1}, "neon-high": {"score": 1}}, "terra": {"terra": {"score": 1}}}}  # fmt: skip
+    monkeypatch.setattr(judge_mqm, "run_mqm_split", lambda s, c, fams, **kw: rep)
+    slot = run.run_judges({"judge_mode": "mqm", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])
+    assert slot["n_by_judge"] == {"hydrogen": 30, "neon-high": 30, "terra": 28}
