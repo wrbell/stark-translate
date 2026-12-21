@@ -184,3 +184,13 @@ def test_gen_knows_the_b10883_product_control(tmp_path):
     assert r.returncode == 0, r.stderr
     assert r.stdout.count(" --serve ") == 1 and "llama.cpp-b10883/build/bin/llama-server" in r.stdout
     assert "gemma-4-e4b-it-q4km.gguf" in r.stdout and "--label control_e4b_q4km_b10883" in r.stdout
+
+
+def test_gen_knows_the_v4a_arm_on_the_product_build(tmp_path):
+    r = gen(tmp_path, ARMS="control_e4b_q4km_b10883 e4b_sft_v4a", SCORE="0", CONTROL="control_e4b_q4km_b10883")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count(" --serve ") == 2 and "--label e4b_sft_v4a" in r.stdout
+    assert "20261222_e4b_sft_v4a/model-q4_k_m.gguf" in r.stdout
+    assert r.stdout.count("llama.cpp-b10883/build/bin/llama-server") == 2
+    r = gen(tmp_path, ARMS="e4b_sft_v4a", SCORE="0", CONTROL="e4b_sft_v4a", SFT_V4A_GGUF="/elsewhere/v4a.gguf")
+    assert "/elsewhere/v4a.gguf" in r.stdout

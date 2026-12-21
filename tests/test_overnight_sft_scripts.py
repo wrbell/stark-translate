@@ -17,7 +17,8 @@ from training import materialize_mix as mm
 ROOT = Path(__file__).resolve().parent.parent
 CHAIN = ROOT / "scripts" / "cuda" / "overnight_sft_chain.sh"
 QUEUE = ROOT / "scripts" / "cuda" / "gpu_queue.sh"
-ARMS = ["e4b_sft_v3", "e2b_sft_v3", "e4b_qat_sft_v3", "e2b_qat_sft_v3"]
+ARMS = ["e4b_sft_v3", "e2b_sft_v3", "e4b_qat_sft_v3", "e2b_qat_sft_v3", "e4b_sft_v4a"]
+CONFIGS = ROOT / "training" / "configs"
 
 
 def run_queue(tmp_path, lines, extra_env=None, timeout=30):
@@ -238,3 +239,62 @@ def test_term_items_can_leave_out_the_test_split(tmp_path):
     assert [i["id"] for i in terms.load_items(p, "full")] == ["a", "b", "c"]
     assert [i["id"] for i in terms.load_items(p, "full", exclude_splits=("test",))] == ["a", "c"]
     assert [i["id"] for i in terms.load_items(p, "smoke", exclude_splits=("test",))] == ["a"]
+
+
+# ---- SFT v4a: the v3 recipe without the verse rows
+
+
+def test_v4a_arm_is_the_v3_recipe_with_the_v4a_mix(tmp_path):
+    v3, v4 = chain("e4b_sft_v3", tmp_path), chain("e4b_sft_v4a", tmp_path)
+    assert v4.returncode == 0, v4.stderr
+    assert "sft_v4a_mix.json" in v4.stdout and "sft_v3_mix.json" in v3.stdout
+    assert "--qtype Q4_K_M" in v4.stdout and "e4b_q4km_v120" in v4.stdout
+    assert "gemma-4-E4B-it" in v4.stdout and "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c" in v4.stdout
+    assert "--verse-pairs" in v3.stdout and "--verse-pairs" not in v4.stdout
+    assert "--sermon-pairs" in v4.stdout and "--glossary-pairs" in v4.stdout
+
+
+def test_v4a_mix_has_no_verse_component_and_keeps_the_guard():
+    v3 = json.loads((CONFIGS / "sft_v3_mix.json").read_text())
+    v4 = json.loads((CONFIGS / "sft_v4a_mix.json").read_text())
+    assert v4["name"] == "sft_v4a_mix" and v4["note"]
+    assert v4["seed"] == v3["seed"]
+    assert not [c for c in v4["components"] if "verse" in c["name"]]
+    assert v4["components"] == [c for c in v3["components"] if "verse" not in c["name"]]
+    assert v4["guard"]["splits"] == v3["guard"]["splits"]
+    assert v4["guard"]["require_approved"] == v3["guard"]["require_approved"]
+
+
+def test_v4a_mix_materializes(tmp_path):
+    v4 = json.loads((CONFIGS / "sft_v4a_mix.json").read_text())
+    for comp in v4["components"]:
+        f = tmp_path / f"{comp['name']}.jsonl"
+        f.write_text(json.dumps(_row("a", "b")) + "\n")
+        comp.update(path=str(f), sha256=hashlib.sha256(f.read_bytes()).hexdigest())
+        comp.pop("records", None)
+    v4["guard"]["require_approved"] = []  # the approval check has its own tests
+    m = tmp_path / "mix.json"
+    m.write_text(json.dumps(v4))
+    res = mm.materialize(m, tmp_path / "out")
+    assert sorted(res["components"]) == ["glossary_pairs_v3", "sermon_pairs_train_v3"]
+
+
+def test_chain_disk_check_uses_the_run_root_filesystem(tmp_path):
+    r = chain("e4b_sft_v3", tmp_path, {"RUN_ROOT": str(tmp_path / "not" / "yet")})
+    assert f"free disk >= 45 GB on {tmp_path}" in r.stdout
+    assert "df -BG --output=avail /mnt/e" not in CHAIN.read_text()
+
+
+def test_chain_stop_after_ends_the_chain_at_the_named_step(tmp_path):
+    r = chain("e4b_sft_v4a", tmp_path, {"STOP_AFTER": "cleanup"})
+    assert r.returncode == 0, r.stderr
+    for name in ("preflight", "data", "train", "export", "cleanup"):
+        assert f"step {name}" in r.stdout
+    for name in ("gen", "screen", "summary"):
+        assert f"step {name}" not in r.stdout
+    assert "stopping after step cleanup" in r.stdout
+    assert "step gen" in chain("e4b_sft_v4a", tmp_path).stdout
+
+
+def test_chain_rejects_an_unknown_stop_after(tmp_path):
+    assert chain("e4b_sft_v4a", tmp_path, {"STOP_AFTER": "nope"}).returncode == 2

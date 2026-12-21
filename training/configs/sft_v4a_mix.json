@@ -1,0 +1,46 @@
+{
+ "schema": 1,
+ "name": "sft_v4a_mix",
+ "generated": "2026-12-21",
+ "note": "SFT v3 recipe with ONE change: the verse component (verse_pairs_train_v3, 3,997 RVR1909 rows) is removed. It is the suspect for the v3 scripture and 'other' term regressions (docs/evaluation/eval_v2/sft_v3_e2b_scripture_20261217.md, Q5). Sermon and glossary rows, seed, guard splits and approval checks are unchanged.",
+ "seed": 42,
+ "guard": {
+  "splits": [
+   "test",
+   "mt_test",
+   "mt_dev",
+   "dev"
+  ],
+  "verses": false,
+  "require_approved": [
+   "sermon_pairs_train_v3",
+   "glossary_pairs_v3"
+  ]
+ },
+ "components": [
+  {
+   "name": "sermon_pairs_train_v3",
+   "path": "/mnt/e/data/sft_v3_dev2b/sermon_pairs_train_v3.jsonl",
+   "rows": "all",
+   "available": 3932,
+   "sha256": "841a12f087a9dbe9fc23600db5ea39ae990e670248437451fd98a4ceafc6d044",
+   "label_source": "llm_judge_approved",
+   "records": "/mnt/e/data/sft_v3_dev2b/sermon_records.jsonl"
+  },
+  {
+   "name": "glossary_pairs_v3",
+   "path": "/mnt/e/data/sft_v3/glossary_pairs_v3.jsonl",
+   "rows": "all",
+   "available": 458,
+   "sha256": "ebb3f45e58b9e2ba2d8f2f34ee6466ee7efef5b93b2e98a8230a893db4aecf47",
+   "label_source": "llm_judge_approved",
+   "records": "/mnt/e/data/sft_v3/glossary_records.jsonl"
+  }
+ ],
+ "excluded": [
+  {
+   "name": "hymn_pairs_pd",
+   "reason": "Not used. The Spanish side is the historic singing text, not a translation of the English stanza, and it has no judge approval. Train only on hymns that pass the two-judge check."
+  }
+ ]
+}
