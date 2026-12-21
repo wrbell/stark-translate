@@ -487,19 +487,18 @@ def _term_gap(term_results, tier_cfg, task, items_sha=None, hyp_sha=None):
 
     if meta.get("lemmatizer") != terms.SPACY_LEMMATIZER:  # the stemmer fallback is not a gate input (#279)
         return f"the term report was scored with lemmatizer {meta.get('lemmatizer')!r}, not {terms.SPACY_LEMMATIZER!r}"
-    strict = bool(tier_cfg.get("require_input_hashes"))  # release fails closed, like the judge input hashes
+    # Term evidence counts at every tier only when bound to this run's items and hypothesis files.
     if not meta.get("items_sha256"):
         return "the term report has no items_sha256, so its scored items cannot be checked"
-    if items_sha and meta["items_sha256"] != items_sha:
+    if not items_sha:
+        return "the run could not compute the items hash (items file missing or unreadable), so the report is unbound"
+    if meta["items_sha256"] != items_sha:
         return "the term report's items_sha256 differs from the items this tier scores"
-    if strict and not items_sha:
-        return "the run could not compute the items hash (items file missing or unreadable)"
-    if hyp_sha:
-        bad = [k for k in HYP_KEYS if not meta.get(k) or meta[k] != hyp_sha.get(k)]
-        if bad:
-            return f"the term report's {', '.join(bad)} differ from the term output files of this run"
-    elif strict:
+    if not hyp_sha:
         return "the run knows no hypothesis file hashes (give --terms-system and --terms-control), so the report is unbound"
+    bad = [k for k in HYP_KEYS if not meta.get(k) or meta[k] != hyp_sha.get(k)]
+    if bad:
+        return f"the term report's {', '.join(bad)} differ from the term output files of this run"
     return None
 
 
@@ -510,6 +509,16 @@ def term_hyp_hashes(system, control):
     """sha256 of the system and control term output files, or None when either is not a file."""
     got = {"system_sha256": _sha256(system), "control_sha256": _sha256(control)}
     return got if all(got.values()) else None
+
+
+def term_items_hash(items_path, subset, exclude):
+    """sha256 of the term items a tier scores, or None when the items file is missing or unreadable."""
+    from evals import terms
+
+    try:
+        return terms.items_sha256(terms.load_items(Path(items_path) if items_path else None, subset, exclude))
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def term_exclude_splits(tier_cfg):
@@ -941,15 +950,7 @@ def main(argv=None):
             term_results = term_report["gate"]
     if (a.system_summary or a.control_summary) and a.task != "stt":
         ap.error("--system-summary and --control-summary are for --task stt")
-    items_sha = None  # the items this tier scores, when the file is there to read
-    try:
-        from evals import terms as _terms
-
-        items_sha = _terms.items_sha256(
-            _terms.load_items(Path(a.terms_items) if a.terms_items else None, cfg.get("term_subset", "full"), exclude)
-        )
-    except (OSError, ValueError, KeyError):
-        pass
+    items_sha = term_items_hash(a.terms_items, cfg.get("term_subset", "full"), exclude)
     report = run_eval(
         a.task,
         a.tier,
