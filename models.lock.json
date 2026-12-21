@@ -72,6 +72,22 @@
         "target.spm"
       ]
     },
+    "marian-tcbig-en-es": {
+      "type": "hf-snapshot",
+      "repo_id": "Helsinki-NLP/opus-mt-tc-big-en-es",
+      "revision": "8f4d4924189681076e9c642b2fd85278d793fd4d",
+      "subdir": "marian-tcbig-en-es",
+      "required_for": [],
+      "license": "CC-BY-4.0",
+      "comment": "Screen only (scripts/cuda/screen_opus_mt_tc_big.sh): opus-mt-tc-big EN\u2192ES against the base Marian CT2 preview. No es-en tc-big repo exists. Never installed by setup.",
+      "required_files": [
+        "config.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "source.spm",
+        "target.spm"
+      ]
+    },
     "marian-es-en": {
       "type": "hf-snapshot",
       "repo_id": "Helsinki-NLP/opus-mt-es-en",
