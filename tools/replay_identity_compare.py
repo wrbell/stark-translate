@@ -4,6 +4,10 @@ Reads ``<dir>/metrics/ab_metrics_<session>_<lang>.csv``. Per language: rows, ide
 (``english``), identical translations (``spanish_a``), e2e p95 (``e2e_latency_ms``; allowed growth is
 max(5 %, 100 ms)) and the mean ``marian_similarity`` (allowed drop 2 pp). Exit 1 when finals or translations
 differ or a check fails.
+
+Default: rows pair by position, and a missing measurement is not checked. ``--strict`` (identity screens): rows
+pair by ``(sample_start, sample_end)``; a range on one side only, a duplicate range, a row without a range, or a
+missing e2e value fails; p95 and mean similarity use the matched rows.
 """
 
 from __future__ import annotations
@@ -35,9 +39,37 @@ def mean(rows: list[dict[str, str]], key: str) -> float | None:
     return sum(vals) / len(vals) if vals else None
 
 
-def compare_lang(base: list[dict[str, str]], cand: list[dict[str, str]]) -> dict:
+def _by_range(rows: list[dict[str, str]]) -> dict[tuple[str, str], dict[str, str]] | None:
+    """Rows keyed by sample range; None when a row has no range or a range repeats."""
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    for r in rows:
+        key = (r.get("sample_start") or "", r.get("sample_end") or "")
+        if not all(key) or key in out:
+            return None
+        out[key] = r
+    return out
+
+
+def _measured(base: list[dict[str, str]], cand: list[dict[str, str]]) -> bool:
+    """Every matched row has an e2e value on both sides. Similarity may be absent: a final with no preview
+    has none, and whether a preview arrives in time varies between runs; the mean covers the rows that have it."""
+    has = lambda r: r.get("e2e_latency_ms") not in ("", None)
+    return all(has(x) and has(y) for x, y in zip(base, cand))
+
+
+def compare_lang(base: list[dict[str, str]], cand: list[dict[str, str]], strict: bool = False) -> dict:
     n = max(len(base), len(cand))
     pairs = list(zip(base, cand))
+    keyed_ok = True
+    if strict:
+        kb, kc = _by_range(base), _by_range(cand)
+        keyed_ok = kb is not None and kc is not None
+        if kb is not None and kc is not None:
+            shared = [k for k in kb if k in kc]
+            n = len(set(kb) | set(kc))
+            pairs = [(kb[k], kc[k]) for k in shared]
+            base, cand = [x for x, _ in pairs], [y for _, y in pairs]
+        keyed_ok = keyed_ok and _measured(base, cand) and bool(pairs)
     stt = sum(x.get("english") == y.get("english") for x, y in pairs)
     tr = sum(x.get("spanish_a") == y.get("spanish_a") for x, y in pairs)
     pa, pb = p95(base, "e2e_latency_ms"), p95(cand, "e2e_latency_ms")
@@ -51,7 +83,7 @@ def compare_lang(base: list[dict[str, str]], cand: list[dict[str, str]]) -> dict
         "n": n,
         "p95": (pa, pb),
         "sim": (ma, mb),
-        "ok": stt == tr == n and latency_ok and sim_ok and len(base) == len(cand),
+        "ok": stt == tr == n and latency_ok and sim_ok and len(base) == len(cand) and keyed_ok,
         "latency_ok": latency_ok,
         "sim_ok": sim_ok,
     }
@@ -66,11 +98,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("base_dir", type=Path)
     ap.add_argument("cand_dir", type=Path)
     ap.add_argument("--session", default="baseline_20261216")
+    ap.add_argument("--strict", action="store_true", help="pair rows by sample range; missing values fail")
     args = ap.parse_args(argv)
     ok = True
     print("lang | rows | STT finals same | translations same | e2e p95 ms | marian sim | verdict")
     for lang in LANGS:
-        r = compare_lang(load(args.base_dir, args.session, lang), load(args.cand_dir, args.session, lang))
+        r = compare_lang(
+            load(args.base_dir, args.session, lang), load(args.cand_dir, args.session, lang), strict=args.strict
+        )
         ok &= r["ok"]
         print(
             f"{lang} | {r['rows'][0]}/{r['rows'][1]} | {r['stt']}/{r['n']} | {r['tr']}/{r['n']} | "
