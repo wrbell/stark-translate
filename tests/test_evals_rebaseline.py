@@ -322,3 +322,28 @@ def test_regate_records_hw_tier_and_reads_meta(tmp_path, monkeypatch):
     rep, _ = _regate(tmp_path, monkeypatch, extra)
     assert rep["hw_tier"] == "standard"
     assert any(r["name"] == "peak_mem_mb" and r["pass"] for r in rep["gate"]["guardrails"])  # 9 GB <= 12 GB
+
+
+def test_judge_n_sets_the_run_not_the_gate_need(tmp_path, monkeypatch):
+    from evals import run
+
+    seen = {}
+    orig = run.run_eval
+
+    def fake_judges(cfg, segs, ps, pc, *a, **k):
+        seen["run_n"] = cfg["judge_n"]
+        return {"verdict": "pass", "judges": ["hydrogen"], "mode": "pairwise", "report": {}}
+
+    def spy(*a, **k):
+        seen["gate_cfg"] = k["tier_cfg"]
+        return orig(*a, **k)
+
+    monkeypatch.setattr(run, "run_judges", fake_judges)
+    monkeypatch.setattr(run, "run_eval", spy)
+    root, data = _setup(tmp_path, monkeypatch)
+    for arm, base in (("ctl", 0.5), ("sys", 0.6)):
+        _write_scores(root, arm, chrf=[base + i / 100 for i in range(8)])
+    argv = ["judge", "--root", str(root), "--control", "ctl", "--arm", "sys", "--out", str(tmp_path / "j.json")]
+    assert rebaseline.main([*argv, "--judge-n", "20", "--set-file", str(data / "mt_sermon_en_es" / "dev.jsonl")]) == 0
+    assert seen["run_n"] == 20  # the run judges 20 segments
+    assert seen["gate_cfg"]["judge_n"] == 200  # the gate still needs the screen tier's 200

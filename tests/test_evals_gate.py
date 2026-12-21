@@ -883,11 +883,12 @@ def test_run_eval_judge_inputs_come_from_the_hashes():
 TERMS_CFG = CFG | {"require_term_suite": True, "term_subset": "full"}
 
 
-def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None, excluded=("test",), sha="a" * 64):
+def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None, excluded=("test",), sha="a" * 64, hyp=("s" * 64, "c" * 64)):
     """A term report as `terms.run_terms` writes it: class rows plus `_meta` (what was scored)."""
     rows = {c: {"n": 30, "delta": 0.0, "lower_bound_1s": 0.0, "regression": False} for c in classes}
     meta = {"subset": subset, "n_items": n_items, "expected_classes": list(expected or classes),
-            "excluded_splits": sorted(excluded), "items_sha256": sha}  # fmt: skip
+            "excluded_splits": sorted(excluded), "items_sha256": sha,
+            "system_sha256": hyp[0], "control_sha256": hyp[1]}  # fmt: skip
     return rows | {"_meta": meta}
 
 
@@ -968,6 +969,10 @@ def test_run_terms_reports_subset_count_and_every_class(tmp_path):
     meta = rep["gate"]["_meta"]
     # expected classes come from the whole items file (same split filter), not from the subset that was scored
     assert meta["subset"] == "smoke" and meta["n_items"] == 1
+    import hashlib
+
+    assert meta["system_sha256"] == hashlib.sha256((tmp_path / "s.jsonl").read_bytes()).hexdigest()
+    assert meta["control_sha256"] == hashlib.sha256((tmp_path / "c.jsonl").read_bytes()).hexdigest()
     assert meta["expected_classes"] == ["ambiguity_set", "doctrine", "names"]
     assert meta["excluded_splits"] == ["test"] and meta["items_sha256"] == terms.items_sha256(
         [it for it in items if it["id"] == "a"]
@@ -1005,6 +1010,48 @@ def test_item_ids_hash_must_match_when_the_run_knows_it():
     assert _term_gap(term_report(), term_items_sha="a" * 64)[1] == []
     g, gap = _term_gap(term_report(), term_items_sha="b" * 64)
     assert g["verdict"] == "incomplete" and gap and "items_sha256" in gap[0]
+
+
+HYP = {"system_sha256": "s" * 64, "control_sha256": "c" * 64}
+REL_HASH = REL_TERMS | {"require_input_hashes": True}  # the release tier fails closed on unknown hashes
+
+
+def test_term_report_must_match_the_hypothesis_files_the_run_knows():
+    assert _term_gap(term_report(), term_hyp_sha=HYP)[1] == []
+    for bad in (HYP | {"system_sha256": "x" * 64}, HYP | {"control_sha256": "x" * 64}):
+        g, gap = _term_gap(term_report(), term_hyp_sha=bad)
+        assert g["verdict"] == "incomplete" and gap and "sha256" in gap[0]
+    old = term_report()
+    for k in ("system_sha256", "control_sha256"):
+        old["_meta"].pop(k)
+        assert _term_gap(old, term_hyp_sha=HYP)[1]  # a report without the hash cannot match
+
+
+def test_release_term_report_is_incomplete_when_the_run_knows_no_hypothesis_hashes():
+    ok = {"term_items_sha": "a" * 64, "term_hyp_sha": HYP}
+    assert _term_gap(term_report(excluded=()), cfg=REL_HASH, **ok)[1] == []
+    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_items_sha="a" * 64)
+    assert g["verdict"] == "incomplete" and gap and "hypothesis" in gap[0]
+    assert _term_gap(term_report())[1] == []  # other tiers check the hashes only when known
+
+
+def test_release_term_report_is_incomplete_when_the_items_hash_cannot_be_computed():
+    g, gap = _term_gap(term_report(excluded=()), cfg=REL_HASH, term_hyp_sha=HYP)
+    assert g["verdict"] == "incomplete" and gap and "items" in gap[0]
+    assert _term_gap(term_report())[1] == []  # a screen skips an unknown items hash
+
+
+def test_term_hyp_hashes_come_from_the_files(tmp_path):
+    import hashlib
+
+    s, c = tmp_path / "s.jsonl", tmp_path / "c.jsonl"
+    s.write_bytes(b"sys")
+    c.write_bytes(b"ctl")
+    assert run.term_hyp_hashes(s, c) == {
+        "system_sha256": hashlib.sha256(b"sys").hexdigest(),
+        "control_sha256": hashlib.sha256(b"ctl").hexdigest(),
+    }
+    assert run.term_hyp_hashes(s, tmp_path / "none.jsonl") is None and run.term_hyp_hashes(None, None) is None
 
 
 def test_items_sha256_covers_the_sorted_ids():
@@ -1129,7 +1176,11 @@ def test_run_judges_split_counts_assigned_and_union(monkeypatch):
     assert slot["n_segments"] == 60 and slot["split"] == ["gemini", "terra"]
     assert na["hydrogen"] == na["neon-high"] < 60  # one family: its share plus the overlap
     assert na["hydrogen"] + na["terra"] >= 60 and set(na) == {"hydrogen", "neon-high", "terra"}
-    assert slot["n_by_judge"] == na  # a report without counts: the assigned counts stand in
+    # a report without counts gives no judged count: the assigned count is not evidence of what was scored
+    assert slot["n_by_judge"] == {"hydrogen": None, "neon-high": None, "terra": None}
+    verdict_ = pw(0.6) | {k: slot[k] for k in ("split", "n_segments", "n_by_judge", "n_assigned_by_judge")}
+    g = run.gate_verdict(res(), JUDGE_CFG, None, verdict_)
+    assert g["verdict"] == "incomplete" and any("no judged count for hydrogen" in m for m in g["missing_inputs"])
 
 
 def test_run_judges_split_takes_judged_counts_from_the_report(monkeypatch):
@@ -1143,6 +1194,14 @@ def test_run_judges_split_takes_judged_counts_from_the_report(monkeypatch):
     slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])
     assert slot["n_by_judge"] == {"hydrogen": 20, "neon-high": 21, "terra": 22} and slot["n_segments"] == 55
     assert slot["n_by_judge"] != slot["n_assigned_by_judge"]  # the gate sees the shortfall
+
+
+def test_screen_need_stays_200_for_a_verdict_of_20_segments(cal_ok):
+    from evals import tiers
+
+    cfg = tiers.TIERS["screen"] | {"require_term_suite": False}
+    g = run.gate_verdict(res(), cfg, None, pw(0.6) | cnt(20), task="mt", n_set=400)
+    assert g["verdict"] == "incomplete" and any("20" in m and "200" in m for m in _count_gap(g))
 
 
 def test_run_judges_split_mqm_takes_judged_counts_from_the_family_row(monkeypatch):

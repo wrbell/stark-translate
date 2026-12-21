@@ -322,13 +322,15 @@ def test_check_judges_and_gate_refusal(tmp_path):
     ]
     terms_ok = {"doctrine": {"lower_bound_1s": 0.0, "n": 30},
                 "_meta": {"subset": "full", "n_items": 30, "expected_classes": ["doctrine"],
-                          "excluded_splits": [], "items_sha256": "a" * 64}}  # release needs a full report
-    g = run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path)
+                          "excluded_splits": [], "items_sha256": "a" * 64,
+                          "system_sha256": "s" * 64, "control_sha256": "c" * 64}}  # release needs a full report
+    known = {"term_items_sha": "a" * 64, "term_hyp_sha": {"system_sha256": "s" * 64, "control_sha256": "c" * 64}}
+    g = run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path, **known)
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)
     cal.write_calibration(cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major")), path)
     assert (
-        run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path)["verdict"] == "no-promotion"
+        run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path, **known)["verdict"] == "no-promotion"
     )  # guardrails hold, no claim
     failed = {"verdict": "fail", "judges": ["hydrogen"]}
     assert run.gate_verdict({}, cfg, {}, failed, calibration_path=path)["verdict"] == "fail"
