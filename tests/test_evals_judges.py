@@ -317,15 +317,17 @@ def test_check_judges_and_gate_refusal(tmp_path):
     pw_s = {"win_rate": 0.5, "ci_low": 0.47, "lower_1s": 0.47}  # holds the guardrail, no claim
     mqm_s = {"delta": {"delta": 0.0, "upper": 0.0}}
     ok = [  # release needs both modes; each report holds both judges' results
-        one | {"mode": "pairwise", "report": {"judges": {"hydrogen": pw_s, "neon": pw_s}}},
-        one | {"mode": "mqm", "report": {"judges": {"hydrogen": mqm_s, "neon": mqm_s}}},
+        one | {"mode": "pairwise", "n_segments": 200, "report": {"judges": {"hydrogen": pw_s, "neon": pw_s}}},
+        one | {"mode": "mqm", "n_segments": 300, "report": {"judges": {"hydrogen": mqm_s, "neon": mqm_s}}},
     ]
-    g = run.gate_verdict({}, cfg, {}, ok, calibration_path=path)
+    terms_ok = {"doctrine": {"lower_bound_1s": 0.0, "n": 30},
+                "_meta": {"subset": "full", "n_items": 30, "expected_classes": ["doctrine"]}}  # release needs a full report
+    g = run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path)
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)
     cal.write_calibration(cal.calibrate(cal_pairs(), ["neon"], 10, complete=fake_judge("major")), path)
     assert (
-        run.gate_verdict({}, cfg, {}, ok, calibration_path=path)["verdict"] == "no-promotion"
+        run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path)["verdict"] == "no-promotion"
     )  # guardrails hold, no claim
     failed = {"verdict": "fail", "judges": ["hydrogen"]}
     assert run.gate_verdict({}, cfg, {}, failed, calibration_path=path)["verdict"] == "fail"

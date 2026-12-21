@@ -204,13 +204,15 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         bad,
         scorers=scorers,
         tier_cfg=cfg,
-        term_results={"names": {"regression": False}},
+        term_results={"names": {"regression": False},
+                      "_meta": {"subset": "full", "n_items": 9, "expected_classes": ["names"]}},
         judge=[
             {
                 "verdict": "pass",
                 "judges": ["hydrogen", "neon-high"],
                 "mode": m,
                 "inputs": HASHES,
+                "n_segments": len(segs),
                 "report": {"judges": {k: s for k in ("hydrogen", "neon-high")}},
             }
             for m, s in (

@@ -758,7 +758,7 @@ def test_screen_tier_still_takes_one_pairwise_verdict(cal_ok):
     from evals import tiers
 
     assert "judge_modes" not in tiers.TIERS["screen"] and tiers.TIERS["release"]["judge_modes"] == ["pairwise", "mqm"]
-    g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR, task="mt")
+    g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR | {"n_segments": 200}, task="mt")
     assert not [m for m in g["missing_inputs"] if "judge" in m]
 
 
@@ -877,3 +877,156 @@ def test_run_eval_judge_inputs_come_from_the_hashes():
     ids = {"system": "s.json", "control": "c.json"} | H
     assert run.judge_inputs(ids) == H
     assert run.judge_inputs({"system": "s.json"}) is None
+
+
+# ---- term and judge evidence must be complete (Addendum 2026-12-20: term and judge evidence must be complete)
+TERMS_CFG = CFG | {"require_term_suite": True, "term_subset": "full"}
+
+
+def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None):
+    """A term report as `terms.run_terms` writes it: class rows plus `_meta` (subset, item count, expected classes)."""
+    rows = {c: {"n": 30, "delta": 0.0, "lower_bound_1s": 0.0, "regression": False} for c in classes}
+    return rows | {"_meta": {"subset": subset, "n_items": n_items, "expected_classes": list(expected or classes)}}
+
+
+def _term_gap(term_results, **kw):
+    g = run.gate_verdict(res(), kw.pop("cfg", TERMS_CFG), term_results, None, **kw)
+    return g, [m for m in g["missing_inputs"] if m.startswith("term_suite")]
+
+
+def test_complete_term_report_passes_the_presence_check():
+    g, gap = _term_gap(term_report())
+    assert gap == [] and g["verdict"] == "no-promotion"
+    assert not any("_meta" in r["name"] for r in g["guardrails"])  # the metadata is not a term class
+
+
+def test_empty_term_report_is_incomplete():
+    g, gap = _term_gap({})
+    assert g["verdict"] == "incomplete" and gap and "no class" in gap[0]
+
+
+def test_report_with_metadata_but_no_class_is_incomplete():
+    g, gap = _term_gap(term_report(classes=(), expected=("doctrine",)))
+    assert g["verdict"] == "incomplete" and gap
+
+
+def test_smoke_subset_report_is_incomplete_at_a_full_tier():
+    g, gap = _term_gap(term_report(subset="smoke"))
+    assert g["verdict"] == "incomplete" and gap and "smoke" in gap[0] and "full" in gap[0]
+
+
+def test_term_report_missing_a_class_is_incomplete():
+    g, gap = _term_gap(term_report(classes=("doctrine",), expected=("doctrine", "names")))
+    assert g["verdict"] == "incomplete" and gap and "names" in gap[0]
+
+
+def test_ambiguity_set_counts_as_an_expected_class():
+    g, gap = _term_gap(term_report(expected=("doctrine", "names", "ambiguity_set")))
+    assert g["verdict"] == "incomplete" and gap and "ambiguity_set" in gap[0]
+
+
+@pytest.mark.parametrize("meta", [None, {}, {"subset": "full"}, {"subset": "full", "n_items": 0, "expected_classes": ["a"]},
+                                  {"subset": "full", "n_items": 5, "expected_classes": []}])  # fmt: skip
+def test_term_report_without_usable_metadata_is_incomplete(meta):
+    rep = {k: v for k, v in term_report().items() if k != "_meta"}
+    if meta is not None:
+        rep["_meta"] = meta
+    g, gap = _term_gap(rep)
+    assert g["verdict"] == "incomplete" and gap
+
+
+def test_stt_term_input_needs_classes_but_no_item_metadata():
+    stt = {"all": {"n_clips": 20, "lower_bound_1s": 0.0, "regression": False}}
+    g, gap = _term_gap(stt, task="stt")
+    assert gap == [] and g["verdict"] == "no-promotion"
+    assert _term_gap({}, task="stt")[1]
+
+
+def test_term_check_follows_the_tier_subset():
+    g, gap = _term_gap(term_report(subset="smoke"), cfg=TERMS_CFG | {"term_subset": "smoke"})
+    assert gap == []
+
+
+def test_run_terms_reports_subset_count_and_every_class(tmp_path):
+    items = [
+        {"id": "a", "dir": "en-es", "src": "s", "term": "t", "cls": "doctrine", "accepted": ["x"], "forbidden": [],
+         "doc": "d1", "ambiguity": False, "smoke": True},
+        {"id": "b", "dir": "en-es", "src": "s", "term": "t", "cls": "names", "accepted": ["x"], "forbidden": [],
+         "doc": "d2", "ambiguity": True},
+        {"id": "c", "dir": "en-es", "src": "s", "term": "t", "cls": "book", "accepted": ["x"], "forbidden": [],
+         "doc": "d3", "ambiguity": False, "split": "test"},
+    ]  # fmt: skip
+    (tmp_path / "t.jsonl").write_text("".join(json.dumps(i) + "\n" for i in items))
+    hyps = "".join(json.dumps({"id": i["id"], "hyp": "x"}) + "\n" for i in items)
+    (tmp_path / "s.jsonl").write_text(hyps)
+    (tmp_path / "c.jsonl").write_text(hyps)
+    rep = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "s.jsonl", tmp_path / "c.jsonl", "smoke", None, ("test",))
+    meta = rep["gate"]["_meta"]
+    # expected classes come from the whole items file (same split filter), not from the subset that was scored
+    assert meta["subset"] == "smoke" and meta["n_items"] == 1
+    assert meta["expected_classes"] == ["ambiguity_set", "doctrine", "names"]
+    g = run.gate_verdict(res(), TERMS_CFG, rep["gate"], None)
+    assert g["verdict"] == "incomplete" and any("smoke" in m for m in g["missing_inputs"])
+
+
+# ---- judge sample coverage
+JUDGE_CFG = SCREEN | {"judge_n": 200}
+REL_N = REL | {"judge_n": 300, "judge_n_pairwise": 200}
+
+
+def _count_gap(g):
+    return [m for m in g["missing_inputs"] if "segments" in m]
+
+
+def test_pairwise_verdict_with_50_segments_is_incomplete_at_screen(cal_ok):
+    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"n_segments": 50})
+    assert g["verdict"] == "incomplete" and any("50" in m and "200" in m for m in _count_gap(g))
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"n_segments": 200})["missing_inputs"] == []
+
+
+def test_verdict_without_a_count_is_incomplete(cal_ok):
+    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6))
+    assert g["verdict"] == "incomplete" and any("how many" in m for m in g["missing_inputs"])
+
+
+def test_the_judged_ids_count_when_no_count_field_exists(cal_ok):
+    ids = [f"s{i}" for i in range(200)]
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"ids": ids})["missing_inputs"] == []
+    assert run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {"ids": ids[:50]})["verdict"] == "incomplete"
+
+
+def test_release_counts_each_mode_against_its_own_tier_number(cal_ok):
+    both = [PAIR | {"n_segments": 200}, mqm(0.0) | {"n_segments": 300}]
+    assert run.gate_verdict(res(), REL_N, None, both)["missing_inputs"] == []
+    g = run.gate_verdict(res(), REL_N, None, [PAIR | {"n_segments": 200}, mqm(0.0) | {"n_segments": 299}])
+    assert g["verdict"] == "incomplete" and any("mqm" in m and "299" in m for m in _count_gap(g))
+    g = run.gate_verdict(res(), REL_N, None, [PAIR | {"n_segments": 199}, mqm(0.0) | {"n_segments": 300}])
+    assert g["verdict"] == "incomplete" and any("pairwise" in m and "199" in m for m in _count_gap(g))
+
+
+def test_a_small_set_needs_all_its_segments_only(cal_ok):
+    ok = pw(0.6) | {"n_segments": 40}
+    assert run.gate_verdict(res(), JUDGE_CFG, None, ok, n_set=40)["missing_inputs"] == []
+    short = pw(0.6) | {"n_segments": 30}
+    assert run.gate_verdict(res(), JUDGE_CFG, None, short, n_set=40)["verdict"] == "incomplete"
+    # a verdict that claims a small set does not lower the bar when the run knows the real set size
+    lie = pw(0.6) | {"n_segments": 30, "n_set": 30}
+    assert run.gate_verdict(res(), JUDGE_CFG, None, lie, n_set=400)["verdict"] == "incomplete"
+    assert run.gate_verdict(res(), JUDGE_CFG, None, lie)["missing_inputs"] == []  # no run size: the verdict's own
+
+
+def test_tier_without_a_judge_count_asks_for_none(cal_ok):
+    assert run.gate_verdict(res(), SCREEN, None, pw(0.6))["missing_inputs"] == []
+
+
+def test_run_judges_records_the_count_and_the_set_size(monkeypatch):
+    from evals import judge_pairwise, schema
+
+    segs = [schema.Segment(f"s{i}", "plain", "a", ("b",), "en-es", None, f"g{i}") for i in range(10)]
+    ps = schema.Pairing(segs, [f"h{i}" for i in range(10)])
+    pc = schema.Pairing(segs, [f"c{i}" for i in range(10)])
+    monkeypatch.setattr(judge_pairwise, "run_pairwise", lambda items, judges, complete=None: {"verdict": "pass"})
+    slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 4}, segs, ps, pc)
+    assert slot["n_segments"] == 4 == len(slot["ids"]) and slot["n_set"] == 10
+    slot = run.run_judges({"judge_mode": "pairwise", "judge_n": 50}, segs, ps, pc)
+    assert slot["n_segments"] == 10 and slot["n_set"] == 10  # fewer segments than asked: all of them

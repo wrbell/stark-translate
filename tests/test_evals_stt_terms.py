@@ -186,7 +186,7 @@ def test_gate_decides_with_the_stt_term_input():
     cfg = {"require_term_suite": True, "require_judge": False}
     ps = schema.pair(segs, ctl, "system")
     ok = run.stt_term_results(segs, ps, ps, resamples=100, table=TABLE)
-    assert run.gate_verdict({}, cfg, ok)["verdict"] == "no-promotion"  # equal systems: held, nothing gained
+    assert run.gate_verdict({}, cfg, ok, task="stt")["verdict"] == "no-promotion"  # equal systems: held, nothing gained
     bad = run.stt_term_results(
         segs, schema.pair(segs, {s.id: "x" for s in segs}, "system"), ps, resamples=100, table=TABLE
     )

@@ -168,7 +168,8 @@ def test_regate_without_xcomet_is_incomplete(tmp_path, monkeypatch):
 
 def test_regate_takes_terms_report(tmp_path, monkeypatch):
     tr = tmp_path / "terms.json"
-    tr.write_text(json.dumps({"terms": {"gate": {"doctrine": {"lower_bound_1s": 0.01, "n": 50, "improvement": True}}}}))
+    tr.write_text(json.dumps({"terms": {"gate": {"doctrine": {"lower_bound_1s": 0.01, "n": 50, "improvement": True},
+                                  "_meta": {"subset": "full", "n_items": 50, "expected_classes": ["doctrine"]}}}}))
     rep, _ = _regate(
         tmp_path,
         monkeypatch,
