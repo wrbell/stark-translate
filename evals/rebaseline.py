@@ -16,6 +16,7 @@ gated model (XCOMET-XL, CometKiwi) are left out and the report says so.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -52,6 +53,27 @@ def list_arms(root):
     return sorted(p.name for p in Path(root).iterdir() if (p / "meta.json").exists() and ".void" not in p.name)
 
 
+def _sha(obj):
+    return hashlib.sha256(
+        json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def score_binding(segs, hyps):
+    """Hashes of what a score list was computed on: hypotheses and ids in segment order, and source plus references."""
+    return {
+        "hyps_sha256": _sha(list(hyps)),
+        "ids_sha256": _sha([x.id for x in segs]),
+        "inputs_sha256": _sha([[x.src, list(x.refs)] for x in segs]),
+    }
+
+
+def score_state(root, arm, s, metric, binding):
+    """bound, mismatch, or unbound (a legacy file with no binding) for one cached metric against `binding`."""
+    saved = json.loads((Path(root) / "scores" / f"{arm}__{s}.json").read_text())[metric].get("binding")
+    return "unbound" if not saved else "bound" if saved == binding else "mismatch"
+
+
 def score_arms(root, control, device="cuda", build=None, eval_root=None, metrics=METRICS):
     """Score every arm on every set it has. The metric loop is outermost: one model in memory at a time."""
     from evals import metrics_mt
@@ -79,7 +101,11 @@ def score_arms(root, control, device="cuda", build=None, eval_root=None, metrics
             p = schema.pair(segs, outs, arm)
             scorer = scorer or build(m, device)
             vals = scorer.score([x.src for x in p.segments], p.hyps, [list(x.refs) for x in p.segments])
-            entry = {"values": [float(v) for v in vals], "higher_is_better": bool(scorer.higher_is_better)}
+            entry = {
+                "values": [float(v) for v in vals],
+                "higher_is_better": bool(scorer.higher_is_better),
+                "binding": score_binding(p.segments, p.hyps),
+            }
             per_ref = getattr(scorer, "last_ref_scores", None)
             if per_ref is not None:  # lets a later re-gate recompute mean or best without a GPU
                 entry["ref_scores"] = [[float(x) for x in r] for r in per_ref]
@@ -407,10 +433,26 @@ def main(argv=None):
         roots = [Path(r) for r in (getattr(a, "scores_root", None) or [])] or [root]
         merged = {arm: load_merged(roots, arm, a.set) for arm in (a.arm, a.control)}
         cached = {arm: m[0] for arm, m in merged.items()}
-        present = [m for m in cached[a.arm] if m in cached[a.control]]  # gate on what both arms have
+        present, state, extra_missing = [], {a.arm: {}, a.control: {}}, []
+        for m in cached[a.arm]:
+            if m not in cached[a.control]:
+                continue  # gate on what both arms have
+            for arm, o in ((a.arm, so), (a.control, co)):
+                bind = score_binding(segs, [o[x.id] for x in segs])
+                state[arm][m] = score_state(merged[arm][1][m], arm, a.set, m, bind)
+            if "mismatch" in (state[a.arm][m], state[a.control][m]):
+                extra_missing.append(f"metric {m} (cached scores do not match the current outputs)")
+            else:
+                present.append(m)
         base = TIERS["screen"]
         # --judge-n sets how many segments the run judges; the gate keeps the screen tier's need
-        cfg = dict(base, judge_n_run=a.judge_n, mt_metrics=present, require_mt_metrics=base["mt_metrics"])
+        cfg = dict(
+            base,
+            judge_n_run=a.judge_n,
+            mt_metrics=present,
+            require_mt_metrics=base["mt_metrics"],
+            extra_missing=extra_missing,
+        )
         # A saved term report counts only when bound to the item and hypothesis files it was scored on, so
         # --terms-items/--terms-system/--terms-control give the hashes. Without them the term suite is incomplete.
         scorers = {
@@ -438,6 +480,7 @@ def main(argv=None):
             hw_tier=a.hw_tier,
         )
         rep["score_sources"] = {arm: m[1] for arm, m in merged.items()}
+        rep["score_binding"] = state  # unbound = a legacy file: counted, but not proven to match the outputs
         if a.cmd == "judge":
             rep["judge_binding"] = binding
         Path(a.out).write_text(json.dumps(rep, indent=1))
