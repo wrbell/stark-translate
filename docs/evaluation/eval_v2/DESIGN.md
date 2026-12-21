@@ -485,8 +485,9 @@ and still pass the presence check.
 - `--judge-n` now sets only how many segments the run judges (`judge_n_run`). The gate still needs the
   tier's number. A `--judge-n` below the tier value gives an `incomplete` verdict. A `--tier-config`
   file can still change the tier's own number on purpose.
-- Open item: `rebaseline` sets `judge_n` from its own `--judge-n` (default 200), so its re-gate
-  needs that number, not the tier's. Earlier reports are not rewritten.
+- `rebaseline --judge-n` now sets only `judge_n_run`, like `evals.run`. Its re-gate needs the screen
+  tier's `judge_n`. A re-gate knows no item or hypothesis hashes, and the screen tier does not need them.
+  Earlier reports are not rewritten.
 - **Term split and items (follow-up).** `_meta` also holds `excluded_splits` and `items_sha256` (sha256
   over the sorted ids of the scored items). The tier names its splits in `term_exclude_splits`
   (`tiers.py`: release `[]`, other tiers `["test"]`). `main` and the gate both read it through
@@ -504,5 +505,19 @@ and still pass the presence check.
     the declared neon must each have `n_by_judge` equal to `n_assigned_by_judge`, and above 0.
   - `n_by_judge` comes from the split report when it has the count: the pairwise `judges[family][judge]["n"]`
     and `combined["n"]`, or the MQM `family[family]["n"]`. MQM keeps no per-judge count. If the report has no
-    count for a judge, the assigned count stands in, which proves nothing about what the judge scored.
+    count for a judge, it gets `None` and the verdict is incomplete (see the follow-up below).
   - A verdict without these counts is incomplete. The `ids` fallback is removed.
+- **Term evidence bound to the model pair (follow-up).** `_meta` also holds `system_sha256` and
+  `control_sha256`, the sha256 of the term output files that `run_terms` scored. `main` takes the
+  expected hashes from `--terms-system` and `--terms-control`. With `--term-results` and those paths,
+  `main` does not re-score: it compares the saved report with the files. A mismatch, or a report
+  without the hashes, is incomplete when the run knows the hashes. The release tier
+  (`require_input_hashes`) fails closed: it is incomplete when the run knows no hypothesis hashes, or
+  cannot compute the expected items hash (items file missing or unreadable). Other tiers check these
+  hashes only when known.
+- **No count fallback (follow-up).** In a split run, a judge for which the report has no judged count
+  gets `None`, and the gate marks the verdict incomplete (the report has no judged count for that
+  judge). The assigned count is no longer used in its place. The MQM report keeps a count per family,
+  not per judge. This is sound because each judge of a family must score the whole family set: a judge
+  that misses an id raises `MissingIdsError` (`evals/judge_common.py:84`), and `judge_mqm.judge_items`
+  builds a result for every item (`evals/judge_mqm.py:144-145`).

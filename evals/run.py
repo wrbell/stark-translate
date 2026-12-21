@@ -421,7 +421,7 @@ def _count_gap(j, scored, need):
     if not j.get("split"):
         for name in names:
             if (n := count(by, name)) is None:
-                return f"no segment count for {name}"
+                return f"the report has no judged count for {name}"
             if n < need:
                 return f"{name} scored {n} segments; the tier needs {need}"
         return None
@@ -433,14 +433,16 @@ def _count_gap(j, scored, need):
     assigned = j.get("n_assigned_by_judge")
     for name in names:
         n, want = count(by, name), count(assigned, name)
-        if n is None or want is None:
-            return f"no judged and assigned segment counts for {name}"
+        if n is None:
+            return f"the report has no judged count for {name}"
+        if want is None:
+            return f"no assigned segment count for {name}"
         if want <= 0 or n != want:
             return f"{name} scored {n} of {want} segments assigned to its family; it must score all, and at least one"
     return None
 
 
-def _term_gap(term_results, tier_cfg, task, items_sha=None):
+def _term_gap(term_results, tier_cfg, task, items_sha=None, hyp_sha=None):
     """Why the term report cannot back the gate, or None. `_meta` comes from `terms.run_terms`."""
     rows = {k: v for k, v in term_results.items() if k != "_meta"}
     if not rows:
@@ -464,11 +466,29 @@ def _term_gap(term_results, tier_cfg, task, items_sha=None):
     want = term_exclude_splits(tier_cfg)
     if meta.get("excluded_splits") != sorted(want):
         return f"term report leaves out splits {meta.get('excluded_splits')}; the tier leaves out {sorted(want)}"
+    strict = bool(tier_cfg.get("require_input_hashes"))  # release fails closed, like the judge input hashes
     if not meta.get("items_sha256"):
         return "the term report has no items_sha256, so its scored items cannot be checked"
     if items_sha and meta["items_sha256"] != items_sha:
         return "the term report's items_sha256 differs from the items this tier scores"
+    if strict and not items_sha:
+        return "the run could not compute the items hash (items file missing or unreadable)"
+    if hyp_sha:
+        bad = [k for k in HYP_KEYS if not meta.get(k) or meta[k] != hyp_sha.get(k)]
+        if bad:
+            return f"the term report's {', '.join(bad)} differ from the term output files of this run"
+    elif strict:
+        return "the run knows no hypothesis file hashes (give --terms-system and --terms-control), so the report is unbound"
     return None
+
+
+HYP_KEYS = ("system_sha256", "control_sha256")
+
+
+def term_hyp_hashes(system, control):
+    """sha256 of the system and control term output files, or None when either is not a file."""
+    got = {"system_sha256": _sha256(system), "control_sha256": _sha256(control)}
+    return got if all(got.values()) else None
 
 
 def term_exclude_splits(tier_cfg):
@@ -495,6 +515,7 @@ def gate_verdict(
     ids=None,
     n_set=None,
     term_items_sha=None,
+    term_hyp_sha=None,
 ):
     """DESIGN "Automatic default gate": guardrails (`evals.gate`), then a promotion claim.
 
@@ -505,7 +526,7 @@ def gate_verdict(
     if tier_cfg["require_term_suite"]:
         if term_results is None:
             missing.append("term_suite")
-        elif gap := _term_gap(term_results, tier_cfg, task, term_items_sha):
+        elif gap := _term_gap(term_results, tier_cfg, task, term_items_sha, term_hyp_sha):
             missing.append(f"term_suite ({gap})")
     if term_results:  # `_meta` is not a class
         term_results = {k: v for k, v in term_results.items() if k != "_meta"}
@@ -589,20 +610,21 @@ def _judge_counts(ids, fams, overlap):
     return {j: len(judge_common.family_ids(primary, shared, f)) for f, js in fams.items() for j in js}
 
 
-def _scored_counts(rep, fams, assigned):
+def _scored_counts(rep, fams):
     """(segments each judge scored, segments judged in all), read from the split report where it has them.
 
     Pairwise: `report["judges"][family][judge]["n"]`; the union is `report["combined"]["n"]`. MQM keeps no
-    per-judge count; each judge of a family scores the whole family set, so `report["family"][f]["n"]`
-    stands for its judges, and the union is the sample size. Limitation: a judge the report has no count
-    for falls back to the recomputed assigned count, which proves nothing about what it scored.
+    per-judge count; each judge of a family scores the whole family set (a judge that misses an id raises
+    `MissingIdsError`, evals/judge_common.py:84, and `judge_mqm.judge_items` builds a result for every item,
+    evals/judge_mqm.py:144-145), so `report["family"][f]["n"]` stands for its judges. The union is the
+    sample size. A judge the report gives no count for gets None: the gate marks the verdict incomplete.
     """
     by = {}
     for f, js in fams.items():
         for j in js:
             row = ((rep.get("judges") or {}).get(f) or {}).get(j) or {}
             n = row.get("n", ((rep.get("family") or {}).get(f) or {}).get("n"))
-            by[j] = n if type(n) is int else assigned[j]
+            by[j] = n if type(n) is int else None
     union = (rep.get("combined") or {}).get("n")
     return by, union if type(union) is int else None
 
@@ -644,7 +666,7 @@ def run_judges(
         else:
             raise ValueError(f"unknown judge_mode {mode!r}")
         assigned = _judge_counts([r[0].id for r in rows], fams, overlap)
-        by, union = _scored_counts(rep, fams, assigned)
+        by, union = _scored_counts(rep, fams)
         return {
             "verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep,
             "ids": [r[0].id for r in rows], "n_segments": union if union is not None else len(rows), "n_set": len(segs),
@@ -747,6 +769,7 @@ def run_eval(
     hw_tier=None,
     ids=None,
     term_items_sha=None,
+    term_hyp_sha=None,
 ):
     cfg = tier_cfg or TIERS[tier]
     if hw_tier:
@@ -785,7 +808,7 @@ def run_eval(
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids, len(segs), term_items_sha),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids, len(segs), term_items_sha, term_hyp_sha),
         "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),
@@ -843,8 +866,11 @@ def main(argv=None):
     load = lambda p: json.loads(Path(p).read_text()) if p else None
     verdicts = [load(p) for p in a.judge_verdict or []]
     term_results, term_report = load(a.term_results), None
+    if isinstance(term_results, dict) and isinstance(term_results.get("gate"), dict):  # a whole terms report
+        term_results = term_results["gate"]
     exclude = term_exclude_splits(cfg)
     subset = a.term_subset or cfg.get("term_subset", "full")
+    hyp_sha = term_hyp_hashes(a.terms_system, a.terms_control)  # the files this run's term evidence must bind to
     if a.terms_system or a.terms_control:
         if not (a.terms_system and a.terms_control):
             ap.error("--terms-system and --terms-control go together")
@@ -858,17 +884,18 @@ def main(argv=None):
             system=a.system,
             flag="--tier release",
         )
-        if not terms.spacy_available():  # the stemmer fallback is not a gate input (#279)
-            ap.error("spaCy es_core_news_md is not installed in this interpreter; use the stark-eval venv")
-        term_report = terms.run_terms(
-            a.terms_items,
-            a.terms_system,
-            a.terms_control,
-            subset,
-            terms.hydrogen_judge() if a.terms_judge else None,
-            exclude_splits=exclude,  # screens never score test items
-        )
-        term_results = term_report["gate"]
+        if not a.term_results:  # with --term-results the report is precomputed: the gate binds it to these files
+            if not terms.spacy_available():  # the stemmer fallback is not a gate input (#279)
+                ap.error("spaCy es_core_news_md is not installed in this interpreter; use the stark-eval venv")
+            term_report = terms.run_terms(
+                a.terms_items,
+                a.terms_system,
+                a.terms_control,
+                subset,
+                terms.hydrogen_judge() if a.terms_judge else None,
+                exclude_splits=exclude,  # screens never score test items
+            )
+            term_results = term_report["gate"]
     if (a.system_summary or a.control_summary) and a.task != "stt":
         ap.error("--system-summary and --control-summary are for --task stt")
     items_sha = None  # the items this tier scores, when the file is there to read
@@ -905,6 +932,7 @@ def main(argv=None):
         ),
         hw_tier=a.hw_tier,
         term_items_sha=items_sha,
+        term_hyp_sha=hyp_sha,
     )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

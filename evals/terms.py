@@ -604,6 +604,8 @@ def run_terms(
         "expected_classes": expected,
         "excluded_splits": sorted(exclude_splits),
         "items_sha256": items_sha256(items),
+        "system_sha256": sha256_file(Path(system_path)),  # binds the report to the model pair it scored
+        "control_sha256": sha256_file(Path(control_path)),
     }
     return {
         "terms_judge": judge is not None,
