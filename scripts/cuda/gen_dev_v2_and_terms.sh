@@ -19,6 +19,8 @@
 #   riva4b_q4km_us          Riva-Translate-4B Q4_K_M, Latin American tag, llama.cpp v1.2.0
 #   riva4b_q8_0_es          Riva-Translate-4B Q8_0, card Spanish tag, llama.cpp v1.2.0
 #   e4b_sft_v3, e2b_sft_v3  merged SFT v3 GGUFs in /mnt/e/data/sft_runs/20261217_*  (trained on sft_v3_dev2b)
+#   e4b_sft_v4a  SFT v4a (v3 recipe without the verse rows) GGUF, on llama.cpp b10883 (the product build); SFT_V4A_GGUF
+#     overrides the path [/mnt/d/Data/sft_runs/20261222_e4b_sft_v4a/model-q4_k_m.gguf]; control = control_e4b_q4km_b10883
 #   e4b_q4km_v120, e2b_q4km_v120  stock Q4_K_M on v1.2.0: the controls of overnight_sft_chain.sh (not in the default)
 #   e4b_qat_v120, e2b_qat_v120  Google QAT q4_0 GGUFs (HF cache snapshots), v1.2.0
 #   riva4b_q4km_us_gloss, e4b_q4km_v120_gloss, e4b_qat_v120_gloss  the same configs with --prompt-variant glossary
@@ -89,6 +91,7 @@ arm_cfg() {
         riva4b_q8_0_es) KIND=riva; VARIANT=es; MODEL=$R/riva-translate-4b-v2-Q8_0.gguf ;;
         e4b_sft_v3) MODEL=$S/20261217_e4b_sft_v3/model-q4_k_m.gguf ;;
         e2b_sft_v3) MODEL=$S/20261217_e2b_sft_v3/model-q4_k_m.gguf ;;
+        e4b_sft_v4a) MODEL="${SFT_V4A_GGUF:-/mnt/d/Data/sft_runs/20261222_e4b_sft_v4a/model-q4_k_m.gguf}"; SERVER="$LLAMA_B10883" ;;
         *) return 1 ;;
     esac
 }

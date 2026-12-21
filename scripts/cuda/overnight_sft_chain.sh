@@ -8,6 +8,7 @@
 #   e2b_sft_v3      google/gemma-4-E2B-it, SFT v3 mix, Q4_K_M, control = e2b_q4km_v120
 #   e4b_qat_sft_v3  google/gemma-4-E4B-it-qat-q4_0-unquantized, Q4_0, control = e4b_qat_v120
 #   e2b_qat_sft_v3  google/gemma-4-E2B-it-qat-q4_0-unquantized, Q4_0, control = e2b_qat_v120
+#   e4b_sft_v4a     the e4b_sft_v3 recipe without the verse rows (sft_v4a_mix.json), Q4_K_M, control = e4b_q4km_v120
 #
 # Steps (each one writes a marker in $RUN/.done, so a rerun skips finished steps):
 #   preflight  venvs, tools, weights, free disk, GPU free
@@ -29,7 +30,10 @@
 #   EVAL_PY      scoring python (evals.run)              [/mnt/e/venvs/stark-eval/bin/python]
 #   GEN_PY       python for evals.gen_mt                 [$STARK_DEV_VENV/bin/python]
 #   LLAMA_DIR    llama.cpp v1.2.0 tree                   [/mnt/e/build/llama.cpp-v1.2.0]
-#   MIN_FREE_GB  least free disk on E:                   [45]
+#   MIN_FREE_GB  least free disk on the RUN_ROOT filesystem [45]
+#   STOP_AFTER   stop with exit 0 after this step (preflight|data|train|export|cleanup|gen|screen);
+#                for example cleanup stops once the GGUF exists, before gen and screen   [run all steps]
+#   MIX          mix manifest                            [training/configs/sft_v3_mix.json; v4a: sft_v4a_mix.json]
 #   SKIP_GPU_CHECK=1  skip the "no other GPU process" check (the queue runner already did it)
 #   EPOCHS, LR, LORA_R, LORA_ALPHA, PDBS, GRAD_ACCUM, MAX_SEQ   training settings (defaults below)
 #
@@ -43,7 +47,7 @@ ARM="${1:-}"
 DRY=0
 [ "${2:-}" = "--dry-run" ] && DRY=1
 
-usage() { echo "usage: $0 <e4b_sft_v3|e2b_sft_v3|e4b_qat_sft_v3|e2b_qat_sft_v3> [--dry-run]" >&2; }
+usage() { echo "usage: $0 <e4b_sft_v3|e2b_sft_v3|e4b_qat_sft_v3|e2b_qat_sft_v3|e4b_sft_v4a> [--dry-run]" >&2; }
 
 HUB="${HF_HUB_CACHE:-/mnt/e/cache/hf/hub}"
 EVAL_DATA="${STARK_EVAL_DATA:-/mnt/e/data/eval_v2}"
@@ -64,16 +68,25 @@ case "$ARM" in
     e2b_sft_v3)     REPO_ID=google/gemma-4-E2B-it; REV=$REV_E2B; QTYPE=Q4_K_M; CONTROL=e2b_q4km_v120 ;;
     e4b_qat_sft_v3) REPO_ID=google/gemma-4-E4B-it-qat-q4_0-unquantized; REV=$REV_E4B_QAT; QTYPE=Q4_0; CONTROL=e4b_qat_v120 ;;
     e2b_qat_sft_v3) REPO_ID=google/gemma-4-E2B-it-qat-q4_0-unquantized; REV=$REV_E2B_QAT; QTYPE=Q4_0; CONTROL=e2b_qat_v120 ;;
+    e4b_sft_v4a)    REPO_ID=google/gemma-4-E4B-it; REV=$REV_E4B; QTYPE=Q4_K_M; CONTROL=e4b_q4km_v120; MIX_DEFAULT=sft_v4a_mix.json ;;
     *) usage; exit 2 ;;
+esac
+STOP_AFTER="${STOP_AFTER:-}"
+case "$STOP_AFTER" in
+    ""|preflight|data|train|export|cleanup|gen|screen) ;;
+    *) echo "ERROR: STOP_AFTER=$STOP_AFTER is not a step (preflight data train export cleanup gen screen)" >&2; exit 2 ;;
 esac
 # The E4B Q4_K_M arm is also screened (without judges) against the old pin control.
 EXTRA_CONTROL=""
-[ "$ARM" = e4b_sft_v3 ] && EXTRA_CONTROL=control_e4b_q4km_b9022
+case "$ARM" in e4b_sft_v3|e4b_sft_v4a) EXTRA_CONTROL=control_e4b_q4km_b9022 ;; esac
 
 BASE_DIR="$HUB/models--${REPO_ID//\//--}/snapshots/$REV"
 RUN_DATE="${RUN_DATE:-$(date +%Y%m%d)}"
 RUN_ROOT="${RUN_ROOT:-/mnt/e/data/sft_runs}"
 RUN="$RUN_ROOT/${RUN_DATE}_${ARM}"
+# The disk check measures the filesystem of RUN_ROOT: its nearest existing parent while it is not made yet.
+DISK_PATH="$RUN_ROOT"
+while [ ! -d "$DISK_PATH" ] && [ "$DISK_PATH" != / ]; do DISK_PATH="$(dirname "$DISK_PATH")"; done
 TRAIN_PY="${TRAIN_PY:-/mnt/e/venvs/stark-train312/bin/python}"
 EVAL_PY="${EVAL_PY:-/mnt/e/venvs/stark-eval/bin/python}"
 GEN_PY="${GEN_PY:-${STARK_DEV_VENV:-/mnt/e/venvs/stark-dev312}/bin/python}"
@@ -84,7 +97,7 @@ JUDGE_ARGS="${JUDGE_ARGS:-}"
 EPOCHS="${EPOCHS:-2}"; LR="${LR:-2e-4}"; LORA_R="${LORA_R:-8}"; LORA_ALPHA="${LORA_ALPHA:-8}"
 PDBS="${PDBS:-2}"; GRAD_ACCUM="${GRAD_ACCUM:-8}"; MAX_SEQ="${MAX_SEQ:-1024}"
 GGUF="$RUN/model-${QTYPE,,}.gguf"
-MIX="${MIX:-$REPO/training/configs/sft_v3_mix.json}"
+MIX="${MIX:-$REPO/training/configs/${MIX_DEFAULT:-sft_v3_mix.json}}"
 PORT="${PORT:-8093}"
 
 DONE="$RUN/.done"
@@ -172,8 +185,8 @@ trap 'exit 130' INT TERM
 # step <name> <function>: log to $LOGS/<name>.log, skip when the marker exists, stop on error.
 step() {
     local name="$1" fn="$2" t0 rc
-    if [ "$DRY" = 1 ]; then say "step $name"; "$fn"; return 0; fi
-    if [ -e "$DONE/$name" ]; then say "step $name: done earlier, skipped"; return 0; fi
+    if [ "$DRY" = 1 ]; then say "step $name"; "$fn"; stop_check "$name"; return 0; fi
+    if [ -e "$DONE/$name" ]; then say "step $name: done earlier, skipped"; stop_check "$name"; return 0; fi
     say "step $name: start (log $LOGS/$name.log)"
     FAILED_STEP="$name"
     t0=$SECONDS
@@ -187,6 +200,15 @@ step() {
     touch "$DONE/$name"
     FAILED_STEP=""
     say "step $name: ok in $((SECONDS - t0)) s"
+    stop_check "$name"
+}
+
+# stop_check <name>: STOP_AFTER=<name> ends the chain here with exit 0.
+stop_check() {
+    [ "$STOP_AFTER" = "$1" ] || return 0
+    say "stopping after step $1 (STOP_AFTER=$STOP_AFTER)"
+    [ "$DRY" = 1 ] || write_summary "stopped_after_$1"
+    exit 0
 }
 
 die() { echo "ERROR: $*" >&2; exit 3; }
@@ -194,7 +216,7 @@ die() { echo "ERROR: $*" >&2; exit 3; }
 # ---------------------------------------------------------------- steps
 
 s_preflight() {
-    [ "$DRY" = 1 ] && { echo "    check: $TRAIN_PY $EVAL_PY $GEN_PY, $LLAMA_DIR/build/bin/{llama-server,llama-quantize}, $BASE_DIR, evals/gen_mt.py, controls $CONTROL ${EXTRA_CONTROL}, free disk >= $MIN_FREE_GB GB, no other GPU process"; return 0; }
+    [ "$DRY" = 1 ] && { echo "    check: $TRAIN_PY $EVAL_PY $GEN_PY, $LLAMA_DIR/build/bin/{llama-server,llama-quantize}, $BASE_DIR, evals/gen_mt.py, controls $CONTROL ${EXTRA_CONTROL}, free disk >= $MIN_FREE_GB GB on $DISK_PATH, no other GPU process"; return 0; }
     local f
     for f in "$TRAIN_PY" "$EVAL_PY" "$GEN_PY" "$LLAMA_DIR/build/bin/llama-server" "$LLAMA_DIR/build/bin/llama-quantize" \
              "$LLAMA_DIR/convert_hf_to_gguf.py" "$MIX" "$REPO/evals/gen_mt.py" "$REPO/evals/run.py"; do
@@ -208,8 +230,8 @@ s_preflight() {
             || die "control has no dev v2 or full-term outputs: $RUNS_V2/$c (run scripts/cuda/gen_dev_v2_and_terms.sh)"
     done
     local free
-    free="$(df -BG --output=avail /mnt/e | tail -1 | tr -dc 0-9)"
-    [ "$free" -ge "$MIN_FREE_GB" ] || die "only $free GB free on E:, need $MIN_FREE_GB"
+    free="$(df -BG --output=avail "$DISK_PATH" | tail -1 | tr -dc 0-9)"
+    [ "$free" -ge "$MIN_FREE_GB" ] || die "only $free GB free on $DISK_PATH, need $MIN_FREE_GB"
     if [ "${SKIP_GPU_CHECK:-0}" != 1 ]; then
         [ -z "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null)" ] || die "another GPU process is running"
         pgrep -f llama-server >/dev/null && die "a llama-server is running"
@@ -229,14 +251,19 @@ data_json() { # data_json <component>
 }
 
 s_train() {
-    local sermon verse gloss
+    local sermon verse gloss verse_args=()
     if [ "$DRY" = 1 ]; then sermon=SERMON.jsonl; verse=VERSE.jsonl; gloss=GLOSS.jsonl
-    else sermon="$(data_json sermon_pairs_train_v3)"; verse="$(data_json verse_pairs_train_v3)"; gloss="$(data_json glossary_pairs_v3)"; fi
+    else sermon="$(data_json sermon_pairs_train_v3)"; gloss="$(data_json glossary_pairs_v3)"; fi
+    # A mix without a verse component (v4a) trains without --verse-pairs.
+    if python3 -I -c 'import json,sys; sys.exit(0 if any(c["name"] == "verse_pairs_train_v3" for c in json.load(open(sys.argv[1]))["components"]) else 1)' "$MIX"; then
+        [ "$DRY" = 1 ] || verse="$(data_json verse_pairs_train_v3)"
+        verse_args=(--verse-pairs "$verse")
+    fi
     local records  # approval records come from the mix, so they always match the pairs
     records="$(python3 -I -c 'import json,sys; print(next(c["records"] for c in json.load(open(sys.argv[1]))["components"] if c["name"] == "sermon_pairs_train_v3"))' "$MIX")" || return 1
     run env -C "$REPO" "$TRAIN_PY" training/train_gemma4.py --base "$BASE_DIR" --output "$RUN/adapter" \
         --sermon-pairs "$sermon" --require-approved --approval-records "$records" \
-        --verse-pairs "$verse" --glossary-pairs "$gloss" \
+        "${verse_args[@]}" --glossary-pairs "$gloss" \
         --epochs "$EPOCHS" --lr "$LR" --lora-r "$LORA_R" --lora-alpha "$LORA_ALPHA" \
         --per-device-batch-size "$PDBS" --grad-accum "$GRAD_ACCUM" --max-seq-length "$MAX_SEQ" --packing
 }
