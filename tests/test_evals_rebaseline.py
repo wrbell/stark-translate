@@ -500,7 +500,7 @@ def test_legacy_scores_count_but_are_marked_unbound(tmp_path, monkeypatch):
     rep, out = _regate_root(root, data, tmp_path)
     assert "chrf" in rep["metrics"]
     assert rep["score_binding"]["sys"]["chrf"] == "unbound"
-    assert "unbound" in out.with_suffix(".md").read_text()
+    assert "Unbound cached scores" in out.with_suffix(".md").read_text()
 
 
 def test_binding_is_checked_per_metric_root(tmp_path, monkeypatch):

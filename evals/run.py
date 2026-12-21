@@ -590,6 +590,7 @@ def gate_verdict(
     missing += [
         f"metric {m} (a guardrail the tier scores)" for m in gate.required_metrics(tier_cfg, task) if m not in results
     ]
+    missing += tier_cfg.get("extra_missing", [])  # inputs a caller found unusable before scoring
     budgets = tier_cfg.get("budgets")
     for k, limit in (budgets or {}).items():  # a budget of None is report-only: nothing is missing
         if limit is not None and ((latency or {}).get("system") or {}).get(k) is None:
@@ -764,6 +765,11 @@ def render_md(report):
     g = report["gate"]
     lines += ["", f"## Default gate: {g['verdict']}", ""]
     lines += [f"- {x}" for x in g["reasons"]] + [f"- missing input: {x}" for x in g["missing_inputs"]]
+    unbound = [
+        f"{a}/{m}" for a, ms in (report.get("score_binding") or {}).items() for m, v in ms.items() if v == "unbound"
+    ]
+    if unbound:
+        lines += ["", "Unbound cached scores (legacy file, not proven to match the outputs): " + ", ".join(unbound)]
     lines += [
         "",
         "### Guardrails (one-sided 95 %, no Holm)",
