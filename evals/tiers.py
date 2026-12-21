@@ -11,6 +11,7 @@ TIERS: dict[str, dict] = {
         "resamples": 1000,
         "require_term_suite": False,
         "term_subset": "smoke",  # the 150-item smoke subset of the term set
+        "term_exclude_splits": ["test"],  # term splits left out of the score; only release scores test
         "require_judge": False,
         "judge_mode": None,
         "judge_n": 0,
@@ -23,6 +24,7 @@ TIERS: dict[str, dict] = {
         "resamples": 2000,
         "require_term_suite": True,
         "term_subset": "full",
+        "term_exclude_splits": ["test"],
         "require_judge": True,
         "judge_tasks": ["mt"],  # STT screens have no judge
         "judge_mode": "pairwise",  # blinded A/B, both orders; Gemini and terra families split the segments
@@ -36,6 +38,7 @@ TIERS: dict[str, dict] = {
         "resamples": 10000,
         "require_term_suite": True,
         "term_subset": "full",
+        "term_exclude_splits": [],  # release scores the test split too
         "require_judge": True,
         "judge_mode": "mqm",  # error spans; Gemini and terra families split the segments
         "judge_modes": ["pairwise", "mqm"],  # DESIGN: the screen's pairwise verdict AND the MQM verdict

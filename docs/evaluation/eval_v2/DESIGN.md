@@ -487,3 +487,15 @@ and still pass the presence check.
   file can still change the tier's own number on purpose.
 - Open item: `rebaseline` sets `judge_n` from its own `--judge-n` (default 200), so its re-gate
   needs that number, not the tier's. Earlier reports are not rewritten.
+- **Term split and items (follow-up).** `_meta` also holds `excluded_splits` and `items_sha256` (sha256
+  over the sorted ids of the scored items). The tier names its splits in `term_exclude_splits`
+  (`tiers.py`: release `[]`, other tiers `["test"]`). `main` and the gate both read it through
+  `term_exclude_splits`, so they cannot drift. A screen report is incomplete at release, and the reverse.
+  When the run can read the items file, the gate also compares `items_sha256` with the ids that the
+  tier's subset and split filter select. A report without these fields is incomplete.
+- **Per-judge count (follow-up).** This rule replaces the single `n_segments` count above. Each family
+  judges only its hash share plus the overlap, so `n_segments` is not enough. `run_judges` now records
+  `n_by_judge`, the distinct segments that each judge scored. In a split run, `run_judges` computes it
+  from the same family assignment that the split judges use. The gate needs hydrogen and the declared
+  neon variant each to reach the tier count (capped at the set size). A verdict without `n_by_judge`
+  is incomplete. The `ids` fallback is removed.

@@ -569,6 +569,13 @@ def load_hyps(path: str | Path) -> dict[str, str]:
     return out
 
 
+def items_sha256(items: Iterable[dict]) -> str:
+    """sha256 over the sorted item ids: what the gate compares to know which items were scored."""
+    import hashlib
+
+    return hashlib.sha256("\n".join(sorted(str(it["id"]) for it in items)).encode()).hexdigest()
+
+
 def run_terms(
     items_path: str | Path | None,
     system_path: str | Path,
@@ -591,7 +598,13 @@ def run_terms(
     whole = load_items(Path(items_path) if items_path else None, "full", exclude_splits)
     classes = {it["cls"] for it in whole} | {"ambiguity_set" for it in whole if it.get("ambiguity")}
     expected = sorted(classes)
-    meta = {"subset": subset, "n_items": len(items), "expected_classes": expected}
+    meta = {
+        "subset": subset,
+        "n_items": len(items),
+        "expected_classes": expected,
+        "excluded_splits": sorted(exclude_splits),
+        "items_sha256": items_sha256(items),
+    }
     return {
         "terms_judge": judge is not None,
         "gate": {**gate_results(cmp), "_meta": meta},
