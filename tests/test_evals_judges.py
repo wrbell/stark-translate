@@ -317,14 +317,16 @@ def test_check_judges_and_gate_refusal(tmp_path):
     pw_s = {"win_rate": 0.5, "ci_low": 0.47, "lower_1s": 0.47}  # holds the guardrail, no claim
     mqm_s = {"delta": {"delta": 0.0, "upper": 0.0}}
     ok = [  # release needs both modes; each report holds both judges' results
-        one | {"mode": "pairwise", "n_segments": 200, "n_by_judge": {"hydrogen": 200, "neon": 200}, "report": {"judges": {"hydrogen": pw_s, "neon": pw_s}}},
-        one | {"mode": "mqm", "n_segments": 300, "n_by_judge": {"hydrogen": 300, "neon": 300}, "report": {"judges": {"hydrogen": mqm_s, "neon": mqm_s}}},
+        one | {"mode": "pairwise", "n_segments": 200, "n_by_judge": {"hydrogen": 200, "neon": 200}, "report": {"n": 200, "judges": {"hydrogen": pw_s, "neon": pw_s}}},
+        one | {"mode": "mqm", "n_segments": 300, "n_by_judge": {"hydrogen": 300, "neon": 300}, "report": {"n": 300, "judges": {"hydrogen": mqm_s, "neon": mqm_s}}},
     ]
     terms_ok = {"doctrine": {"lower_bound_1s": 0.0, "n": 30},
                 "_meta": {"subset": "full", "n_items": 30, "expected_classes": ["doctrine"],
                           "excluded_splits": [], "items_sha256": "a" * 64,
-                          "system_sha256": "s" * 64, "control_sha256": "c" * 64}}  # release needs a full report
-    known = {"term_items_sha": "a" * 64, "term_hyp_sha": {"system_sha256": "s" * 64, "control_sha256": "c" * 64}}
+                          "system_sha256": "s" * 64, "control_sha256": "c" * 64,
+                          "lemmatizer": "spacy:es_core_news_md"}}  # release needs a full report
+    known = {"term_items_sha": "a" * 64, "term_hyp_sha": {"system_sha256": "s" * 64, "control_sha256": "c" * 64,
+                          "lemmatizer": "spacy:es_core_news_md"}}
     g = run.gate_verdict({}, cfg, terms_ok, ok, calibration_path=path, **known)
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)
