@@ -490,7 +490,7 @@ def test_changed_references_do_not_match(tmp_path, monkeypatch):
     assert rep["score_binding"]["sys"]["chrf"] == "mismatch" and "chrf" not in rep["metrics"]
 
 
-def test_legacy_scores_count_but_are_marked_unbound(tmp_path, monkeypatch):
+def test_legacy_scores_are_dropped_and_listed_as_missing(tmp_path, monkeypatch):
     root, data = _scored_root(tmp_path, monkeypatch)
     for arm in ("ctl", "sys"):
         f = root / "scores" / f"{arm}__sermon_en_es.json"
@@ -498,8 +498,13 @@ def test_legacy_scores_count_but_are_marked_unbound(tmp_path, monkeypatch):
         d["chrf"].pop("binding")
         f.write_text(json.dumps(d))
     rep, out = _regate_root(root, data, tmp_path)
-    assert "chrf" in rep["metrics"]
+    assert "chrf" not in rep["metrics"]
     assert rep["score_binding"]["sys"]["chrf"] == "unbound"
+    assert rep["gate"]["verdict"] == "incomplete"
+    assert any(
+        "metric chrf (cached scores carry no binding; re-score to bind them)" in m
+        for m in rep["gate"]["missing_inputs"]
+    )
     assert "Unbound cached scores" in out.with_suffix(".md").read_text()
 
 

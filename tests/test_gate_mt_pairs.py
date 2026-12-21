@@ -36,10 +36,15 @@ if out:
 def setup(tmp_path):
     run = tmp_path / "run"
     for arm in ("arm", "ctl"):
-        (run / arm).mkdir(parents=True)
-        (run / arm / "terms_full.jsonl").write_text("{}\n")
+        (run / arm).mkdir(parents=True, exist_ok=True)
+        (run / arm / "sermon_en_es.jsonl").write_text("{}\n")
+        if not (run / arm / "terms_full.jsonl").exists():
+            (run / arm / "terms_full.jsonl").write_text("{}\n")
         (run / "scores").mkdir(exist_ok=True)
-        (run / "scores" / f"{arm}__sermon_en_es.json").write_text("{}")
+        if not (run / "scores" / f"{arm}__sermon_en_es.json").exists():
+            (run / "scores" / f"{arm}__sermon_en_es.json").write_text("{}")
+    (tmp_path / "dev.jsonl").write_text("{}\n")
+    (tmp_path / "items.jsonl").write_text("{}\n")
     stub = tmp_path / "py"
     stub.write_text(textwrap.dedent(STUB))
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
@@ -51,8 +56,8 @@ def gate(tmp_path, guardrails, **env):
     e = {
         **os.environ,
         "R": str(run),
-        "DEV": "dev.jsonl",
-        "ITEMS": "items.jsonl",
+        "DEV": str(tmp_path / "dev.jsonl"),
+        "ITEMS": str(tmp_path / "items.jsonl"),
         "GATES": str(tmp_path / "g"),
         "PAIRS": "arm:ctl",
         "PY": str(stub),
@@ -102,7 +107,7 @@ def test_every_regate_binds_the_term_report_to_its_inputs(tmp_path):
     assert len(regates) == 2
     run = tmp_path / "run"
     for c in regates:
-        assert c[c.index("--terms-items") + 1] == "items.jsonl"
+        assert c[c.index("--terms-items") + 1] == str(tmp_path / "items.jsonl")
         assert c[c.index("--terms-system") + 1] == str(run / "arm" / "terms_full.jsonl")
         assert c[c.index("--terms-control") + 1] == str(run / "ctl" / "terms_full.jsonl")
 
@@ -118,3 +123,44 @@ def test_judges_run_when_only_the_judge_is_missing(tmp_path):
     r, log = gate(tmp_path, [True], STUB_MISSING=json.dumps(["judge"]))
     assert r.returncode == 0, r.stderr
     assert "rebaseline:judge" in log
+
+
+def _pair_files(tmp_path):
+    g = tmp_path / "g"
+    return g, {e: g / f"arm__vs__ctl.{e}.json" for e in ("terms", "nojudge", "judge", "gate")}
+
+
+def test_unchanged_inputs_reuse_outputs_without_rerunning(tmp_path):
+    r, _ = gate(tmp_path, [True])
+    assert r.returncode == 0, r.stderr
+    g, files = _pair_files(tmp_path)
+    assert (g / "arm__vs__ctl.inputs.sha256").exists()
+    files["terms"].write_text("KEEP")
+    (tmp_path / "log").unlink()
+    r, log = gate(tmp_path, [True])
+    assert "STALE" not in r.stdout and "rebaseline:judge" not in log
+    assert files["terms"].read_text() == "KEEP"
+
+
+def test_changed_input_refuses_the_pair_and_keeps_outputs(tmp_path):
+    r, _ = gate(tmp_path, [True])
+    assert r.returncode == 0, r.stderr
+    _, files = _pair_files(tmp_path)
+    files["judge"].write_text("PAID")
+    (tmp_path / "run" / "arm" / "terms_full.jsonl").write_text('{"changed": 1}\n')
+    (tmp_path / "log").unlink()
+    r, log = gate(tmp_path, [True])
+    assert "STALE arm:ctl" in r.stdout
+    assert [x for x in log if x != "spacy"] == []
+    assert files["judge"].read_text() == "PAID"
+
+
+def test_outputs_without_a_manifest_are_refused(tmp_path):
+    g = tmp_path / "g"
+    g.mkdir()
+    (g / "arm__vs__ctl.terms.json").write_text("OLD")
+    r, log = gate(tmp_path, [True])
+    assert "STALE arm:ctl" in r.stdout
+    assert [x for x in log if x != "spacy"] == []
+    assert (g / "arm__vs__ctl.terms.json").read_text() == "OLD"
+    assert not (g / "arm__vs__ctl.inputs.sha256").exists()
