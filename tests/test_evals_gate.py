@@ -75,7 +75,7 @@ def cal_ok(monkeypatch):
 
 def mqm(upper):
     return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "mqm",
-            "report": {"judges": {"hydrogen": {"delta": {"delta": 0.1, "upper": upper}}}}}  # fmt: skip
+            "report": {"judges": {k: {"delta": {"delta": 0.1, "upper": upper}} for k in ("hydrogen", "neon-high")}}}  # fmt: skip
 
 
 def test_mqm_edge_only_when_present(cal_ok):
@@ -210,7 +210,7 @@ def test_latency_claim_is_outside_the_family():
 
 def test_claim_from_terms_judge_and_latency(cal_ok):
     assert verdict(terms_={"doctrine": TERM_WIN | {"lower_bound_1s": 0.01, "n": 50}})["verdict"] == "pass"
-    assert verdict(judge=pw(0.45) | {"report": {"judges": {"hydrogen": {"win_rate": 0.7, "ci_low": 0.55}}}})["verdict"] == "pass"  # fmt: skip
+    assert verdict(judge=pw(0.45) | {"report": {"judges": {k: {"win_rate": 0.7, "ci_low": 0.55} for k in ("hydrogen", "neon-high")}}})["verdict"] == "pass"  # fmt: skip
     cfg = CFG | {"budgets": {"latency_p95_ms": 900, "peak_mem_mb": 9000}}
     lat = lambda s: {"system": s, "control": {"latency_p95_ms": 800, "peak_mem_mb": 8000}}
     ok = run.gate_verdict(res(), cfg, None, None, latency=lat({"latency_p95_ms": 680, "peak_mem_mb": 8000}))
@@ -325,7 +325,9 @@ def test_required_metrics_name_xcomet_for_mt():
 
 def split_judge(neon_low, combined_low=None):
     s = lambda low: {"win_rate": 0.6, "ci_low": low, "ci_high": 0.8}
-    rep = {"judges": {"hydrogen": {"a": s(0.46)}, "neon-high": {"b": s(neon_low)}}}
+    rep = {
+        "judges": {"gemini": {"hydrogen": s(0.46), "neon-high": s(neon_low)}}
+    }  # family -> judge, as judge_pairwise writes it
     if combined_low is not None:
         rep["combined"] = s(combined_low)
     return {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise", "report": rep}
@@ -712,7 +714,7 @@ def test_missing_clip_hash_is_unpaired_with_a_note(tmp_path):
 # ---- release needs both a pairwise and an MQM judge verdict (DESIGN addendum 2026-12-20 (3))
 REL = CFG | {"require_judge": True, "judge_modes": ["pairwise", "mqm"], "judge_tasks": ["mt"]}
 PAIR = {"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": "pairwise",
-        "report": {"judges": {"hydrogen": {"win_rate": 0.6, "ci_low": 0.55, "lower_1s": 0.55}}}}  # fmt: skip
+        "report": {"judges": {k: {"win_rate": 0.6, "ci_low": 0.55, "lower_1s": 0.55} for k in ("hydrogen", "neon-high")}}}  # fmt: skip
 
 
 def test_release_pairwise_only_is_incomplete(cal_ok):
@@ -756,3 +758,56 @@ def test_screen_tier_still_takes_one_pairwise_verdict(cal_ok):
     assert "judge_modes" not in tiers.TIERS["screen"] and tiers.TIERS["release"]["judge_modes"] == ["pairwise", "mqm"]
     g = run.gate_verdict(res(), tiers.TIERS["screen"] | {"require_term_suite": False}, None, PAIR, task="mt")
     assert not [m for m in g["missing_inputs"] if "judge" in m]
+
+
+# ---- a judge counts by its results, not its name (DESIGN addendum 2026-12-20 (4))
+def _only_hydrogen(j):
+    rep = {"judges": {"hydrogen": next(iter(j["report"]["judges"].values()))}}
+    return j | {"report": rep}  # the name list still names both judges
+
+
+@pytest.mark.parametrize("judge", [pw(0.6), PAIR], ids=["screen", "release-pairwise"])
+def test_names_without_neon_results_are_incomplete_pairwise(cal_ok, judge):
+    g = run.gate_verdict(res(), REL, None, [_only_hydrogen(judge), mqm(0.0)])
+    assert g["verdict"] == "incomplete"
+    assert any("neon" in m and "pairwise" in m and "no result" in m for m in g["missing_inputs"])
+    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, _only_hydrogen(judge))
+    assert g["verdict"] == "incomplete" and any("neon" in m for m in g["missing_inputs"])
+
+
+def test_names_without_neon_results_are_incomplete_mqm(cal_ok):
+    g = run.gate_verdict(res(), REL, None, [PAIR, _only_hydrogen(mqm(0.0))])
+    assert g["verdict"] == "incomplete"
+    assert any("neon" in m and "mqm" in m for m in g["missing_inputs"])
+
+
+def test_names_without_hydrogen_results_are_incomplete(cal_ok):
+    j = pw(0.6)
+    j["report"]["judges"].pop("hydrogen")
+    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, j)
+    assert g["verdict"] == "incomplete" and any("hydrogen" in m for m in g["missing_inputs"])
+
+
+def test_both_judges_in_report_can_pass(cal_ok):
+    assert run.gate_verdict(res(), REL, None, [PAIR, mqm(0.0)])["verdict"] == "pass"
+    assert run.judge_result_gap(split_judge(0.6, 0.6), "pairwise") is None  # family -> judge nesting
+
+
+def test_summary_without_its_bound_is_not_a_result(cal_ok):
+    j = pw(0.6)
+    j["report"]["judges"]["neon-high"] = {"win_rate": 0.6}
+    assert "neon" in run.judge_result_gap(j, "pairwise")
+    m = mqm(0.0)
+    m["report"]["judges"]["neon-high"] = {"delta": {"delta": 0.1}}
+    assert "neon" in run.judge_result_gap(m, "mqm")
+
+
+@pytest.mark.parametrize("value", [None, "", "no-promotion", "ok"])
+def test_verdict_without_pass_value_is_incomplete(cal_ok, value):
+    j = pw(0.6)
+    if value is None:
+        j.pop("verdict")
+    else:
+        j["verdict"] = value
+    g = run.gate_verdict(res(), CFG | {"require_judge": True}, None, j)
+    assert g["verdict"] == "incomplete" and any("verdict" in m and "pass" in m for m in g["missing_inputs"])
