@@ -18,6 +18,9 @@ with open(os.environ["STUB_LOG"], "a") as fh:
     tag = ("spacy" if "spacy" in a[1] else "guard" if "guardrails" in a[1] else "verdict") if a[0] == "-c" else (
         a[1].split(".")[-1] + (":" + a[2] if a[1] == "evals.rebaseline" else ""))
     fh.write(tag + "\\n")
+if a[0] != "-c" and a[1] == "evals.rebaseline":
+    with open(os.environ["STUB_LOG"] + ".args", "a") as fh:
+        fh.write(json.dumps(a) + "\\n")
 out = a[a.index("--out") + 1] if "--out" in a else None
 if a[0] == "-c":
     if "spacy" in a[1]:
@@ -25,7 +28,8 @@ if a[0] == "-c":
     sys.exit(subprocess.call([{sys.executable!r}, *a]))
 if out:
     guard = [{{"pass": ok}} for ok in json.loads(os.environ["STUB_GUARDRAILS"])]
-    json.dump({{"gate": {{"guardrails": guard, "claims": [], "verdict": "stub"}}}}, open(out, "w"))
+    miss = json.loads(os.environ.get("STUB_MISSING", "[]"))
+    json.dump({{"gate": {{"guardrails": guard, "claims": [], "verdict": "stub", "missing_inputs": miss}}}}, open(out, "w"))
 """
 
 
@@ -88,3 +92,29 @@ def test_existing_outputs_are_never_overwritten(tmp_path):
     r, _ = gate(tmp_path, [True])
     assert r.returncode == 0, r.stderr
     assert (g / "arm__vs__ctl.terms.json").read_text() == "KEEP"
+
+
+def test_every_regate_binds_the_term_report_to_its_inputs(tmp_path):
+    r, _ = gate(tmp_path, [True])
+    assert r.returncode == 0, r.stderr
+    calls = [json.loads(x) for x in (tmp_path / "log.args").read_text().splitlines()]
+    regates = [c for c in calls if c[2] == "regate"]
+    assert len(regates) == 2
+    run = tmp_path / "run"
+    for c in regates:
+        assert c[c.index("--terms-items") + 1] == "items.jsonl"
+        assert c[c.index("--terms-system") + 1] == str(run / "arm" / "terms_full.jsonl")
+        assert c[c.index("--terms-control") + 1] == str(run / "ctl" / "terms_full.jsonl")
+
+
+def test_judges_are_skipped_when_a_non_judge_input_is_missing(tmp_path):
+    r, log = gate(tmp_path, [True, True], STUB_MISSING=json.dumps(["judge", "term_suite (unbound)"]))
+    assert r.returncode == 0, r.stderr
+    assert "rebaseline:judge" not in log
+    assert not (tmp_path / "g" / "arm__vs__ctl.judge.json").exists()
+
+
+def test_judges_run_when_only_the_judge_is_missing(tmp_path):
+    r, log = gate(tmp_path, [True], STUB_MISSING=json.dumps(["judge"]))
+    assert r.returncode == 0, r.stderr
+    assert "rebaseline:judge" in log
