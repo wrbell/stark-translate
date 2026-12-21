@@ -29,6 +29,14 @@ SMALL_N = 30
 _EPS = 1e-12
 
 
+def pairwise_bound(s):
+    """The one-sided bound `lower_1s` when present, else the older two-sided `ci_low`, else None."""
+    for k in ("lower_1s", "ci_low"):
+        if isinstance(s.get(k), (int, float)):
+            return s[k]
+    return None
+
+
 def row(name, bound, margin, kind, n=None, note=None):
     """One guardrail: `kind` is "upper" (bound <= margin passes) or "lower" (bound >= margin passes)."""
     ok = bound <= margin + _EPS if kind == "upper" else bound >= margin - _EPS
@@ -136,7 +144,8 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
     for name, s in _leaves(judge):
         if "win_rate" in s:
             # one-sided 5 % bound (DESIGN); reports written before it have only the stricter two-sided ci_low
-            rows.append(row(f"judge pairwise: {name}", s.get("lower_1s", s["ci_low"]), PAIRWISE_MARGIN, "lower"))
+            if (lb := pairwise_bound(s)) is not None:  # no bound: the verdict check marks it incomplete
+                rows.append(row(f"judge pairwise: {name}", lb, PAIRWISE_MARGIN, "lower"))
         elif "upper" in (s.get("delta") or {}):
             rows.append(row(f"judge mqm: {name}", s["delta"]["upper"], MQM_MARGIN, "upper"))
     if monitors:
@@ -193,7 +202,7 @@ def evaluate(results, term_results=None, judge=None, monitors=None, latency=None
     wins = [(n, s) for n, s in _leaves(judge) if "win_rate" in s]
     comb = [(n, s) for n, s in wins if n == "combined"]
     use = comb or wins  # one judge's slice of a split run cannot promote alone
-    j_won = [n for n, _ in use] if use and all(s["ci_low"] > 0.5 for _, s in use) else []
+    j_won = [n for n, _ in use] if use and all((pairwise_bound(s) or 0) > 0.5 for _, s in use) else []
     claims.append({"name": "judge pairwise win rate > 0.5 (lower bound)", "holds": bool(j_won), "detail": j_won})
     if latency:
         g_won = [f"{k} {g:.0%}" for k, g in gain if g >= GAIN_MIN]

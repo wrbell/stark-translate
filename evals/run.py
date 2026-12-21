@@ -28,6 +28,7 @@ overlap.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -303,28 +304,73 @@ def _has_result(s, mode):
     """True when a judge summary holds the number the gate reads: pairwise win rate and bound, or MQM delta.upper."""
     if not isinstance(s, dict):
         return False
-    pair = isinstance(s.get("win_rate"), (int, float)) and any(
-        isinstance(s.get(b), (int, float)) for b in ("lower_1s", "ci_low")
-    )
+    pair = isinstance(s.get("win_rate"), (int, float)) and gate.pairwise_bound(s) is not None
     mqm = isinstance((s.get("delta") or {}).get("upper") if isinstance(s.get("delta"), dict) else None, (int, float))
     return pair if mode == "pairwise" else mqm if mode == "mqm" else pair or mqm
 
 
-def judge_result_gap(j, mode):
-    """Why a verdict's report has no usable hydrogen and neon results, or None. Names alone do not count."""
-    have = {}  # judge name -> has a usable summary (flat report, or family -> judge when split)
+def _result_names(j, mode):
+    """Judge name -> has a usable summary (flat report, or family -> judge when split)."""
+    have = {}
     for k, v in ((j.get("report") or {}).get("judges") or {}).items():
         if isinstance(v, dict) and not _has_result(v, None) and any(isinstance(x, dict) for x in v.values()):
             have |= {n: _has_result(s, mode) for n, s in v.items()}
         else:
             have[k] = _has_result(v, mode)
+    return have
+
+
+def _counted(names):
+    """The judges the gate counts: hydrogen and the neon variants."""
+    return {n for n in names if n == "hydrogen" or n.startswith("neon")}
+
+
+def judge_result_gap(j, mode):
+    """Why a verdict's report has no usable hydrogen and neon results, or None. Names alone do not count."""
+    have = _result_names(j, mode)
     lack = [w for w, ok in (("hydrogen", lambda n: n == "hydrogen"), ("neon", lambda n: n.startswith("neon")))
             if not any(h and ok(n) for n, h in have.items())]  # fmt: skip
     label = mode or "judge"
     return "; ".join(f"no result for {w} ({label}) in the verdict report" for w in lack) or None
 
 
-def _judge_check(j, calibration_path, ids, modes):
+HASH_KEYS = ("candidate_sha256", "control_sha256", "set_sha256")
+
+
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path and Path(path).is_file() else None
+
+
+def _input_ids(a):
+    """sha256 of the candidate output, control output and segment set files, for the verdict `inputs`."""
+    return {"candidate_sha256": _sha256(a.system), "control_sha256": _sha256(a.control), "set_sha256": _sha256(a.data)}
+
+
+def judge_inputs(ids):
+    """The input hashes of a run (from `ids`), or None when it knows none."""
+    got = {k: (ids or {}).get(k) for k in HASH_KEYS}
+    return got if any(got.values()) else None
+
+
+def _hash_gap(j, ids, required):
+    """Why the verdict's `inputs` do not match the hashes of this run, or None."""
+    known = judge_inputs(ids)
+    if known is None and not required:
+        return None
+    have = j.get("inputs") if isinstance(j.get("inputs"), dict) else {}
+    miss = [k for k in HASH_KEYS if (known is None or known.get(k)) and not have.get(k)]
+    if miss:
+        return f"verdict inputs lack {', '.join(miss)} (an old verdict, or one made without hashes)"
+    bad = [k for k in HASH_KEYS if known and known.get(k) and have.get(k) != known[k]]
+    return f"verdict inputs differ from this run: {', '.join(bad)}" if bad else None
+
+
+def _tier_modes(tier_cfg):
+    """The verdict modes the tier needs: `judge_modes`, else the single `judge_mode`."""
+    return list(tier_cfg.get("judge_modes") or ([tier_cfg["judge_mode"]] if tier_cfg.get("judge_mode") else []))
+
+
+def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required=True):
     """("fail"|"incomplete"|"ok", message) for one judge verdict."""
     v = str(j.get("verdict", "")).lower()
     if v == "fail":
@@ -336,17 +382,23 @@ def _judge_check(j, calibration_path, ids, modes):
     if gap := judge_pair_gap(j.get("judges", [])):
         # No human gate exists: AGENTS.md needs the Gemini hydrogen and neon judges. Terra may add to them.
         return "incomplete", "judge (" + gap + ")"
-    if gap := judge_result_gap(j, j.get("mode")):
-        return "incomplete", "judge (" + gap + ")"
-    if problems := judge_calibration.check_judges(
-        j.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
-    ):
-        return "incomplete", "judge (not calibrated: " + "; ".join(problems) + ")"
+    if not modes and required:
+        return "incomplete", "judge (the tier declares no judge mode, so no verdict can match it)"
     if modes and j.get("mode") not in modes:
         return "incomplete", f"judge (mode {j.get('mode')!r} is not one of {modes})"
+    if gap := judge_result_gap(j, j.get("mode")):
+        return "incomplete", "judge (" + gap + ")"
+    scored = [n for n, ok in _result_names(j, j.get("mode")).items() if ok]
+    declared, got = _counted(map(str, j.get("judges", []))), _counted(scored)
+    if declared != got:
+        return "incomplete", f"judge (declared {sorted(declared)} but results are for {sorted(got)})"
+    if problems := judge_calibration.check_judges(sorted(scored), calibration_path or judge_calibration.DEFAULT_PATH):
+        return "incomplete", "judge (not calibrated: " + "; ".join(problems) + ")"
     for k in ("system", "control"):  # verdicts from run_judges name them; a bare file may not
         if j.get(k) and ids and ids.get(k) and Path(str(j[k])).stem != Path(str(ids[k])).stem:
             return "incomplete", f"judge ({j.get('mode')} verdict was made for {k} {j[k]}, not {ids[k]})"
+    if gap := _hash_gap(j, ids, require_hashes):
+        return "incomplete", "judge (" + gap + ")"
     return "ok", ""
 
 
@@ -375,9 +427,11 @@ def gate_verdict(
         missing.append("judge (incomplete: release needs judge evidence; no STT judge path exists yet)")
     elif not judges and needs:
         missing.append("judge")
-    modes = tier_cfg.get("judge_modes") or []
+    modes = _tier_modes(tier_cfg)
     for j in judges:
-        state, msg = _judge_check(j, calibration_path, ids, modes)
+        state, msg = _judge_check(
+            j, calibration_path, ids, modes, bool(tier_cfg.get("require_input_hashes")), bool(tier_cfg["require_judge"])
+        )
         if state == "fail":
             reasons.append(msg)
         elif state == "incomplete":
@@ -591,7 +645,8 @@ def run_eval(
         for m in cfg.get("judge_modes") or [cfg.get("judge_mode")]:
             mc = {**cfg, "judge_mode": m, "judge_n": cfg.get(f"judge_n_{m}", cfg.get("judge_n"))}
             j = run_judges(mc, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
-            judge += [{**j, **(ids or {})}] if j else []
+            named = {k: v for k, v in (ids or {}).items() if k in ("system", "control")}
+            judge += [{**j, **named, **({"inputs": judge_inputs(ids)} if judge_inputs(ids) else {})}] if j else []
         judge = judge[0] if len(judge) == 1 else judge or None  # one verdict stays a dict
     monitors = (
         gate.failure_rates([x.src for x in ps.segments], ps.hyps, pc.hyps, [x.lang_pair for x in ps.segments])
@@ -697,7 +752,7 @@ def main(argv=None):
         a.device,
         term_results=term_results,
         judge=(verdicts if len(verdicts) > 1 else verdicts[0]) if verdicts else None,
-        ids={"system": a.system, "control": a.control},
+        ids={"system": a.system, "control": a.control} | _input_ids(a),
         tier_cfg=cfg,
         do_judges=a.run_judges,
         judges=tuple(a.judges),

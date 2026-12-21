@@ -446,3 +446,20 @@ or an MQM `delta.upper`, for hydrogen and for a neon variant, in each mode the t
 `incomplete` and names the judge and the mode. Only a verdict value `pass` supports promotion; a missing or other
 value (not `fail` or `incomplete`) is `incomplete`. Open item: the verdict does not carry hashes of the candidate,
 control or set, so the gate still checks only the `system` and `control` file names. Earlier reports are not rewritten.
+
+## Addendum 2026-12-20 (judge verdicts match the tier exactly)
+
+Four gaps in the judge gate are closed. Each one let a verdict pass that did not match the run.
+
+- The gate reads the required verdict modes from `judge_modes`, or else from `judge_mode`. A screen
+  needs a pairwise verdict, so an MQM verdict is incomplete. A tier that needs a judge and declares no
+  mode is incomplete.
+- The judges that have usable results in the report must be the same set as the declared hydrogen and
+  neon judges. A verdict that declares `neon-a` but reports `neon-b` is incomplete. Calibration is
+  checked on the names that carry results.
+- A pairwise summary with only `lower_1s` is valid. The guardrail and the win claim use `lower_1s`
+  when present, else `ci_low`.
+- A verdict carries `inputs` with `candidate_sha256`, `control_sha256` and `set_sha256`. When the run
+  knows these hashes, a verdict without them, or with other values, is incomplete. The release tier
+  (`require_input_hashes`) needs them even when the run gives none. Old verdicts without `inputs` stay
+  readable, and are incomplete.
