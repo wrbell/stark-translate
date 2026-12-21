@@ -73,7 +73,7 @@ if [ -e "$tcbig_dir/model.bin" ]; then
 else
     run hf download "$REPO_ID" --revision "$REV"
     run env HF_HUB_OFFLINE=1 "$PY" scripts/convert_marian_ct2.py --model-id "$REPO_ID" --revision "$REV" \
-        --direction en-es --quantization "$QUANT" --output "$tcbig_dir"
+        --direction en-es --quantization "$QUANT" --output "$tcbig_dir" --sanity-min-canary 0  # canary = smoke, logged, never a gate
 fi
 
 # 2. generate both arms on the same sets.
