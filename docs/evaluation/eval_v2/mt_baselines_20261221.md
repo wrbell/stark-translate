@@ -22,7 +22,10 @@ Times: `/mnt/e/logs/gpu_queue/runner.log`. Logs:
 
 MT set: `mt_sermon_en_es/dev_v2.jsonl` (866 segments, 25 sermons). Term set:
 `terms/terms_v1.1.jsonl`, the 2,194 non-test items, lemmatizer spaCy
-`es_core_news_md`, no term judge. Paired statistics: bootstrap clustered by
+`es_core_news_md`. No term judge ran (agy unavailable): items that the matcher
+cannot decide count as not correct (`unsure_no_judge`). The dev_v2 gates of
+[dev_v2_gates_20261218.md](dev_v2_gates_20261218.md) used the judged scorer,
+so the term numbers in this board are not on the same scale as theirs. Paired statistics: bootstrap clustered by
 sermon, 2,000 resamples, Holm over the 6 metrics of one comparison. In this
 board a positive Δ means the arm is better, on every metric (MetricX is sign
 flipped).
@@ -40,9 +43,11 @@ measurement only.
 - Control: `control_e4b_q4km_b9022` of the cascade run, copied from
   `cascade_v3_20261219` (`CONTROL_COPY.txt`, sha256 `541b3bd5a84fafbe`).
 - Ids: the 848 ids of `dev_v2_cascade2.jsonl`, 25 sermons.
-- Caveat: the control's STT (W16) was trained on audio of 14 of the 25
-  sermons (`whisper_w16_mixed` in `meta.json` `control_stt_seen`). Canary was
-  not. This favours the cascade.
+- Caveat: `meta.json` `control_stt_seen` lists the STT training sets that
+  hold each sermon. All 25 sermons are in `whisper_sttdata_198k`, and 14 of
+  25 are in `whisper_w16_mixed`. Which of these sets W16 trained on was not
+  re-checked for this board. Canary saw none of them. This can favour the
+  cascade.
 
 Result (`scores/paired6_canary_ast_es_vs_control_e4b_q4km_b9022.json`, n 848,
 25 clusters):
@@ -105,7 +110,8 @@ metric differs after Holm in any set. On sermon_en_es, MetricX-ref Δ is
 v1.2.0 on sermon_es_en, CometKiwi +0.0007 (+0.0002, +0.0015), p 0.006, and
 XCOMET-XL +0.0010 (+0.0001, +0.0024), p 0.030. These are small gains on QE
 and one reference metric; MetricX-ref does not agree, so no metric claim
-holds.
+holds. The es-en set is partly translationese and never gates (DESIGN.md,
+item 7); it is a diagnostic here.
 
 Terms against b9022
 (`control_e4b_q4km_b10883/terms_full_report.json`): overall 1,947 / 2,194
@@ -117,9 +123,13 @@ Two rows are flagged as regressions:
 | en-es:all (direction row) | 1,104 | 0 | 5 | -0.45 pp | upper -0.17 pp | upper < 0 |
 | sacrament (pooled class) | 192 | 0 | 2 | -1.04 pp | lower -2.12 pp | lower < -2 pp |
 
-The rules are in `evals/terms.py:503-509` (DESIGN addendum 2026-12-17). So
-the build that the product runs now would fail the dev_v2 term guardrail
-against the b9022 control. The flags rest on 5 and 2 items. Section 5 tests
+The rules are in `evals/terms.py:503-509` (DESIGN addendum 2026-12-17). The
+direction-row rule uses the unadjusted one-sided bound: en-es:all is flagged
+with p (Holm) 0.104, although the DESIGN text says "significant loss". Under
+the unjudged scorer, the build that the product runs now flags 2 rows against
+the b9022 control. Unsure items: 209 for b10883 and 202 for b9022
+(`unsure_no_judge`). Whether the judged scorer (as in the dev_v2 gates) keeps
+the flags is TBD until agy returns. The flags rest on 5 and 2 items. Section 5 tests
 whether a second run of the same build moves items.
 
 ## 4. Job 175: score binding, determinism check
@@ -180,7 +190,7 @@ noise. They still rest on 5 and 2 items.
 ## 6. Open questions for Willem
 
 - The term rule against the product build (section 3): the small-class margin
-  of -2 pp and the direction-row rule flag losses of 2 and 5 items. Keep the
+  of -2 pp and the unadjusted direction-row rule flag losses of 2 and 5 items. Keep the
   rule, or change it by a dated DESIGN addendum before the next screen.
 - The control of later MT screens: b10883 (the product pin) from now on, as
   declared in STATE.md 12:19.
