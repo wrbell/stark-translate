@@ -463,3 +463,27 @@ Four gaps in the judge gate are closed. Each one let a verdict pass that did not
   knows these hashes, a verdict without them, or with other values, is incomplete. The release tier
   (`require_input_hashes`) needs them even when the run gives none. Old verdicts without `inputs` stay
   readable, and are incomplete.
+
+## Addendum 2026-12-20 (term and judge evidence must be complete)
+
+Two more gaps are closed. Before this change, a term report or a judge verdict could be too small
+and still pass the presence check.
+
+- **Term report.** `terms.run_terms` writes `_meta` inside its `gate` input. It holds the scored
+  `subset`, `n_items`, and `expected_classes`. The expected classes are the `cls` values of the whole
+  items file (same split filter, full subset), plus `ambiguity_set` when an item is ambiguous. The
+  gate marks the term suite `incomplete` when the report has no class row, has no `_meta`, scored a
+  subset other than the tier's `term_subset`, scored no items, or lacks an expected class. A smoke
+  report at screen or release is therefore incomplete. An old report without `_meta` is incomplete.
+  STT term recall comes from the glossary table, so for STT the gate checks only that a class row
+  exists. The gate removes `_meta` before it scores the classes.
+- **Judge coverage.** `run_judges` records `n_segments` (segments judged) and `n_set` (size of the
+  set). The gate needs `judge_n_<mode>`, else `judge_n`, judged segments for each verdict. When the set
+  is smaller, the gate needs all of its segments. The run passes the real set size to the gate, so a
+  verdict cannot lower the bar with its own `n_set`. A verdict without `n_segments` counts its distinct
+  `ids`. A verdict with neither is incomplete.
+- `--judge-n` now sets only how many segments the run judges (`judge_n_run`). The gate still needs the
+  tier's number. A `--judge-n` below the tier value gives an `incomplete` verdict. A `--tier-config`
+  file can still change the tier's own number on purpose.
+- Open item: `rebaseline` sets `judge_n` from its own `--judge-n` (default 200), so its re-gate
+  needs that number, not the tier's. Earlier reports are not rewritten.

@@ -586,9 +586,15 @@ def run_terms(
     reuse = {(it["id"], h): r for it, h, r in zip(items, _hyp_list(items, hc), rc, strict=True)}
     rs = score_terms(items, load_hyps(system_path), judge, reuse=reuse)
     cmp = compare_systems(items, rs, rc)
+    # The gate must know what was scored. The expected classes come from the whole items file (same split
+    # filter, full subset), so a smaller subset or a hand-cut report cannot hide a class.
+    whole = load_items(Path(items_path) if items_path else None, "full", exclude_splits)
+    classes = {it["cls"] for it in whole} | {"ambiguity_set" for it in whole if it.get("ambiguity")}
+    expected = sorted(classes)
+    meta = {"subset": subset, "n_items": len(items), "expected_classes": expected}
     return {
         "terms_judge": judge is not None,
-        "gate": gate_results(cmp),
+        "gate": {**gate_results(cmp), "_meta": meta},
         "compare": cmp,
         "system": accuracy_report(items, rs),
         "control": accuracy_report(items, rc),

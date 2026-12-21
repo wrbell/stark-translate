@@ -370,7 +370,7 @@ def _tier_modes(tier_cfg):
     return list(tier_cfg.get("judge_modes") or ([tier_cfg["judge_mode"]] if tier_cfg.get("judge_mode") else []))
 
 
-def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required=True):
+def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required=True, tier_cfg=None, n_set=None):
     """("fail"|"incomplete"|"ok", message) for one judge verdict."""
     v = str(j.get("verdict", "")).lower()
     if v == "fail":
@@ -399,7 +399,52 @@ def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required
             return "incomplete", f"judge ({j.get('mode')} verdict was made for {k} {j[k]}, not {ids[k]})"
     if gap := _hash_gap(j, ids, require_hashes):
         return "incomplete", "judge (" + gap + ")"
+    if tier_cfg and required and (need := _judge_need(tier_cfg, j.get("mode"), j, n_set)):
+        n = _judged_n(j)
+        if n is None:
+            return "incomplete", f"judge ({j.get('mode')} verdict does not say how many segments it judged; need {need})"
+        if n < need:
+            return "incomplete", f"judge ({j.get('mode')} verdict judged {n} segments; the tier needs {need})"
     return "ok", ""
+
+
+def _term_gap(term_results, subset, task):
+    """Why the term report cannot back the gate, or None. `_meta` comes from `terms.run_terms`."""
+    rows = {k: v for k, v in term_results.items() if k != "_meta"}
+    if not rows:
+        return "the term report has no class results"
+    if task == "stt":  # STT recall comes from the glossary table, not an items file
+        return None
+    meta = term_results.get("_meta")
+    if not isinstance(meta, dict):
+        return "the term report does not say which subset and classes it covers (an old report); re-score it"
+    if meta.get("subset") != subset:
+        return f"the term report scored the {meta.get('subset')!r} subset; the tier needs {subset!r}"
+    n = meta.get("n_items")
+    if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+        return "the term report scored no items"
+    expected = meta.get("expected_classes")
+    if not isinstance(expected, list) or not expected:
+        return "the term report names no expected classes"
+    if miss := sorted(set(map(str, expected)) - set(rows)):
+        return f"the term report lacks the classes {miss}"
+    return None
+
+
+def _judged_n(j):
+    """Segments a verdict judged: `n_segments`, else the distinct ids it lists; None when it says neither."""
+    n = j.get("n_segments")
+    if isinstance(n, int) and not isinstance(n, bool):
+        return n
+    ids = j.get("ids")
+    return len(set(map(str, ids))) if isinstance(ids, list) and ids else None
+
+
+def _judge_need(tier_cfg, mode, verdict, n_set):
+    """Segments the tier needs judged in `mode` (judge_n_<mode>, else judge_n); all of a smaller set."""
+    need = tier_cfg.get(f"judge_n_{mode}", tier_cfg.get("judge_n")) or 0
+    size = n_set if n_set is not None else verdict.get("n_set")
+    return min(need, size) if isinstance(size, int) and size > 0 else need
 
 
 def gate_verdict(
@@ -412,6 +457,7 @@ def gate_verdict(
     latency=None,
     task=None,
     ids=None,
+    n_set=None,
 ):
     """DESIGN "Automatic default gate": guardrails (`evals.gate`), then a promotion claim.
 
@@ -419,8 +465,13 @@ def gate_verdict(
     hold but no claim holds. pass: guardrails hold and a claim holds.
     """
     reasons, missing, usable = [], [], []
-    if term_results is None and tier_cfg["require_term_suite"]:
-        missing.append("term_suite")
+    if tier_cfg["require_term_suite"]:
+        if term_results is None:
+            missing.append("term_suite")
+        elif gap := _term_gap(term_results, tier_cfg.get("term_subset", "full"), task):
+            missing.append(f"term_suite ({gap})")
+    if term_results:  # `_meta` is not a class
+        term_results = {k: v for k, v in term_results.items() if k != "_meta"}
     judges = [] if judge is None else judge if isinstance(judge, list) else [judge]
     needs = tier_cfg["require_judge"] and (task is None or task in tier_cfg.get("judge_tasks", [task]))
     if task == "stt" and tier_cfg["require_judge"] and "judge_tasks" not in tier_cfg:
@@ -430,7 +481,8 @@ def gate_verdict(
     modes = _tier_modes(tier_cfg)
     for j in judges:
         state, msg = _judge_check(
-            j, calibration_path, ids, modes, bool(tier_cfg.get("require_input_hashes")), bool(tier_cfg["require_judge"])
+            j, calibration_path, ids, modes, bool(tier_cfg.get("require_input_hashes")),
+            bool(tier_cfg["require_judge"]), tier_cfg, n_set,
         )
         if state == "fail":
             reasons.append(msg)
@@ -528,7 +580,7 @@ def run_judges(
             raise ValueError(f"unknown judge_mode {mode!r}")
         return {
             "verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep,
-            "ids": [r[0].id for r in rows],
+            "ids": [r[0].id for r in rows], "n_segments": len(rows), "n_set": len(segs),
         }  # fmt: skip
     if mode == "pairwise":
         items = [judge_pairwise.PairItem(s.id, s.src, h, c, s.lang_pair, prev, s.group) for s, prev, h, c in rows]
@@ -542,7 +594,7 @@ def run_judges(
         raise ValueError(f"unknown judge_mode {mode!r}")
     return {
         "verdict": rep["verdict"], "judges": list(judges), "mode": mode, "report": rep,
-        "ids": [r[0].id for r in rows],
+        "ids": [r[0].id for r in rows], "n_segments": len(rows), "n_set": len(segs),
     }  # fmt: skip
 
 
@@ -643,7 +695,10 @@ def run_eval(
     if judge is None and do_judges and task == "mt":
         judge = []
         for m in cfg.get("judge_modes") or [cfg.get("judge_mode")]:
-            mc = {**cfg, "judge_mode": m, "judge_n": cfg.get(f"judge_n_{m}", cfg.get("judge_n"))}
+            run_n = cfg.get(f"judge_n_{m}", cfg.get("judge_n"))
+            if cfg.get("judge_n_run") is not None:
+                run_n = cfg["judge_n_run"]
+            mc = {**cfg, "judge_mode": m, "judge_n": run_n}  # --judge-n changes the run, never the gate's need
             j = run_judges(mc, segs, ps, pc, judge_complete, judges, split, overlap, calibration_path)
             named = {k: v for k, v in (ids or {}).items() if k in ("system", "control")}
             judge += [{**j, **named, **({"inputs": judge_inputs(ids)} if judge_inputs(ids) else {})}] if j else []
@@ -660,7 +715,7 @@ def run_eval(
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids),
+        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids, len(segs)),
         "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),
@@ -701,7 +756,8 @@ def main(argv=None):
     ap.add_argument("--judge-split", help="comma list of judge families, for example gemini,terra; 'none' turns it off")
     ap.add_argument("--judge-overlap", type=float, default=judge_common.DEFAULT_OVERLAP,
                     help="fraction of segments that every family judges")  # fmt: skip
-    ap.add_argument("--judge-n", type=int, help="segments for the judge (default: tier setting)")
+    ap.add_argument("--judge-n", type=int,
+                    help="segments to judge (default: tier setting); fewer than the tier needs: verdict incomplete")  # fmt: skip
     ap.add_argument("--hw-tier", choices=sorted(tiers.TIER_BUDGETS), default=tiers.DEFAULT_HW_TIER,
                     help="hardware tier whose VRAM budget gates the arm (meta.json beside each --system/--control file)")  # fmt: skip
     a = ap.parse_args(argv)
@@ -713,7 +769,7 @@ def main(argv=None):
 
         cfg.update(yaml.safe_load(Path(a.tier_config).read_text()))
     if a.judge_n is not None:
-        cfg["judge_n"] = a.judge_n
+        cfg["judge_n_run"] = a.judge_n  # how many to judge; the gate still needs the tier's number
     load = lambda p: json.loads(Path(p).read_text()) if p else None
     verdicts = [load(p) for p in a.judge_verdict or []]
     term_results, term_report = load(a.term_results), None
