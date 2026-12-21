@@ -521,3 +521,14 @@ and still pass the presence check.
   not per judge. This is sound because each judge of a family must score the whole family set: a judge
   that misses an id raises `MissingIdsError` (`evals/judge_common.py:84`), and `judge_mqm.judge_items`
   builds a result for every item (`evals/judge_mqm.py:144-145`).
+- **Lemmatizer, item records, recounted judge counts (follow-up).**
+  - `run_terms` records `_meta.lemmatizer`. The gate accepts only `spacy:es_core_news_md`, so a saved
+    `--allow-stem` report, or an old report without the field, is incomplete on every path. Before, only
+    the direct-scoring path checked spaCy.
+  - `items_sha256` now hashes the full scoring records (canonical JSON, sorted by id), not only the ids.
+    A changed variant, class or split under the same id gives another hash.
+  - The gate no longer trusts the counts a verdict states. It recomputes the judged counts from the
+    verdict's report, and the assigned counts from the verdict's `ids` and the overlap in the report.
+    The stated `n_by_judge`, `n_assigned_by_judge` and `n_segments` must equal the recount. A split
+    verdict is incomplete when its report gives no union (`combined["n"]`, else the report `n` when every
+    family has a row). `run_judges` no longer fills `n_segments` with the sample size.

@@ -121,6 +121,13 @@ def _spacy_es():
     return _NLP["es"]
 
 
+SPACY_LEMMATIZER = "spacy:es_core_news_md"  # the only scoring method that is a gate input (#279)
+
+
+def lemmatizer_name() -> str:
+    return SPACY_LEMMATIZER if spacy_available() else "es_stem"
+
+
 def spacy_available() -> bool:
     return _spacy_es() is not None
 
@@ -570,10 +577,16 @@ def load_hyps(path: str | Path) -> dict[str, str]:
 
 
 def items_sha256(items: Iterable[dict]) -> str:
-    """sha256 over the sorted item ids: what the gate compares to know which items were scored."""
+    """sha256 over the full scoring records, sorted by id: what the gate compares to know which items were scored.
+
+    The hash covers every field of each record (id, class, split, accepted and forbidden variants, ...), so a
+    changed variant under the same id gives another hash. Canonical JSON: sorted keys, no spacing.
+    """
     import hashlib
 
-    return hashlib.sha256("\n".join(sorted(str(it["id"]) for it in items)).encode()).hexdigest()
+    rows = sorted(items, key=lambda it: str(it["id"]))
+    blob = json.dumps(rows, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
 def run_terms(
@@ -606,6 +619,7 @@ def run_terms(
         "items_sha256": items_sha256(items),
         "system_sha256": sha256_file(Path(system_path)),  # binds the report to the model pair it scored
         "control_sha256": sha256_file(Path(control_path)),
+        "lemmatizer": lemmatizer_name(),  # the gate refuses a report that spaCy did not score
     }
     return {
         "terms_judge": judge is not None,
@@ -644,7 +658,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     judge = hydrogen_judge() if a.terms_judge else None
     rep = run_terms(a.items, a.system, a.control, a.subset, judge, exclude_splits=() if a.include_test else ("test",))
-    rep["lemmatizer"] = "spacy:es_core_news_md" if spacy_available() else "es_stem"
+    rep["lemmatizer"] = lemmatizer_name()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"terms {a.subset}: gate input -> {a.out}")

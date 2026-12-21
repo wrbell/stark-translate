@@ -408,36 +408,53 @@ def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required
 def _count_gap(j, scored, need):
     """Why the verdict's segment counts miss the tier need, or None.
 
-    Non-split: hydrogen and the neon variant each scored `need` segments. Split (Willem's decision: the
-    Gemini and terra families share the segments): the union of judged segments reaches `need`, and
-    hydrogen and neon each scored every segment assigned to their family (`n_by_judge` equals
-    `n_assigned_by_judge`, above 0).
+    The gate does not trust the counts a verdict states. It recomputes the judged counts from `j["report"]`
+    (`_scored_counts`) and the assigned counts from `j["ids"]` (`_judge_counts`), and the stated values must
+    equal them. Non-split: hydrogen and the neon variant each scored `need` segments. Split (Willem's
+    decision: the Gemini and terra families share the segments): the union of judged segments reaches
+    `need`, and hydrogen and neon each scored every segment assigned to their family (above 0).
     """
-    by = j.get("n_by_judge")
-    if not isinstance(by, dict):
+    stated = j.get("n_by_judge")
+    if not isinstance(stated, dict):
         return "it does not say how many segments each judge scored"
-    count = lambda d, name: d.get(name) if isinstance(d, dict) and type(d.get(name)) is int else None  # noqa: E731
+    rep = j.get("report") if isinstance(j.get("report"), dict) else {}
+    int_ = lambda d, k: d.get(k) if isinstance(d, dict) and type(d.get(k)) is int else None  # noqa: E731
     names = sorted(_counted(scored))
     if not j.get("split"):
         for name in names:
-            if (n := count(by, name)) is None:
+            row = (rep.get("judges") or {}).get(name)
+            n = int_(row, "n") if int_(row, "n") is not None else int_(rep, "n")  # MQM keeps one `n` for both judges
+            if n is None:
                 return f"the report has no judged count for {name}"
+            if int_(stated, name) != n:
+                return f"{name}: the verdict says {stated.get(name)} judged, its report shows {n}"
             if n < need:
                 return f"{name} scored {n} segments; the tier needs {need}"
         return None
-    union = j.get("n_segments")
-    if type(union) is not int:
-        return "a split verdict must give n_segments, the union of segments judged"
+    try:
+        fams = _split_families(j["split"])
+    except (ValueError, TypeError):
+        return "the verdict names an unknown judge family"
+    by, union = _scored_counts(rep, fams)
+    if union is None:
+        return "the report does not give the union of segments judged"
+    if int_(j, "n_segments") != union:
+        return f"the verdict says {j.get('n_segments')} segments judged in all, its report shows {union}"
     if union < need:
         return f"the families judged {union} segments in all; the tier needs {need}"
-    assigned = j.get("n_assigned_by_judge")
+    ids, overlap = j.get("ids"), rep.get("overlap", j.get("overlap"))
+    if not isinstance(ids, list) or not ids or isinstance(overlap, bool) or not isinstance(overlap, (int, float)):
+        return "the verdict lacks the ids or the overlap needed to recount the segments assigned to each judge"
+    assigned = _judge_counts([str(i) for i in ids], fams, overlap)
     for name in names:
-        n, want = count(by, name), count(assigned, name)
+        n, want = by.get(name), assigned.get(name)
         if n is None:
             return f"the report has no judged count for {name}"
-        if want is None:
-            return f"no assigned segment count for {name}"
-        if want <= 0 or n != want:
+        if int_(stated, name) != n:
+            return f"{name}: the verdict says {stated.get(name)} judged, its report shows {n}"
+        if int_(j.get("n_assigned_by_judge"), name) != want:
+            return f"{name}: the verdict's assigned count differs from the recount ({want})"
+        if not want or n != want:
             return f"{name} scored {n} of {want} segments assigned to its family; it must score all, and at least one"
     return None
 
@@ -466,6 +483,10 @@ def _term_gap(term_results, tier_cfg, task, items_sha=None, hyp_sha=None):
     want = term_exclude_splits(tier_cfg)
     if meta.get("excluded_splits") != sorted(want):
         return f"term report leaves out splits {meta.get('excluded_splits')}; the tier leaves out {sorted(want)}"
+    from evals import terms
+
+    if meta.get("lemmatizer") != terms.SPACY_LEMMATIZER:  # the stemmer fallback is not a gate input (#279)
+        return f"the term report was scored with lemmatizer {meta.get('lemmatizer')!r}, not {terms.SPACY_LEMMATIZER!r}"
     strict = bool(tier_cfg.get("require_input_hashes"))  # release fails closed, like the judge input hashes
     if not meta.get("items_sha256"):
         return "the term report has no items_sha256, so its scored items cannot be checked"
@@ -616,8 +637,9 @@ def _scored_counts(rep, fams):
     Pairwise: `report["judges"][family][judge]["n"]`; the union is `report["combined"]["n"]`. MQM keeps no
     per-judge count; each judge of a family scores the whole family set (a judge that misses an id raises
     `MissingIdsError`, evals/judge_common.py:84, and `judge_mqm.judge_items` builds a result for every item,
-    evals/judge_mqm.py:144-145), so `report["family"][f]["n"]` stands for its judges. The union is the
-    sample size. A judge the report gives no count for gets None: the gate marks the verdict incomplete.
+    evals/judge_mqm.py:144-145), so `report["family"][f]["n"]` stands for its judges. The union is
+    `combined["n"]`, else the report's `n` when every family has a row (each segment goes to its family). A judge the report gives no count for gets None, and an unknown union is None: the gate marks
+    the verdict incomplete.
     """
     by = {}
     for f, js in fams.items():
@@ -626,6 +648,8 @@ def _scored_counts(rep, fams):
             n = row.get("n", ((rep.get("family") or {}).get(f) or {}).get("n"))
             by[j] = n if type(n) is int else None
     union = (rep.get("combined") or {}).get("n")
+    if type(union) is not int and all(type(((rep.get("family") or {}).get(f) or {}).get("n")) is int for f in fams):
+        union = rep.get("n")  # every family has a row, so each segment was judged by its own family
     return by, union if type(union) is int else None
 
 
@@ -669,7 +693,7 @@ def run_judges(
         by, union = _scored_counts(rep, fams)
         return {
             "verdict": rep["verdict"], "judges": names, "mode": mode, "split": list(fams), "report": rep,
-            "ids": [r[0].id for r in rows], "n_segments": union if union is not None else len(rows), "n_set": len(segs),
+            "ids": [r[0].id for r in rows], "n_segments": union, "n_set": len(segs), "overlap": overlap,
             "n_by_judge": by, "n_assigned_by_judge": assigned,
         }  # fmt: skip
     if mode == "pairwise":
