@@ -6,7 +6,8 @@ message, one JSONL line each, with the receive epoch. One file per client:
 OUT/ws_clients/client_<i>.jsonl. The clients never send a message.
 
 Lines: {"ev":"connect"|"disconnect"|"connect_fail"|"msg"|"stop", "epoch":..., ...}. A "msg" line
-carries type, event_id, chunk_id, stage, utterance_id and bytes. The clients retry the connect
+carries type, event_id, chunk_id, stage, utterance_id and bytes. A "translation" line also carries
+en_len, es_len, es_empty, translation_error and es_head (first 24 chars of spanish_a). The clients retry the connect
 until the pipeline's server is up, and stop cleanly on SIGTERM or SIGINT.
 
   --slow-client [S]   the last client sleeps S s (default 2) after each message read
@@ -33,6 +34,20 @@ import websockets
 def _pair(text: str) -> tuple[float, float]:
     a, b = text.split(":")
     return float(a), float(b)
+
+
+def caption_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """Caption facts of one translation message, so a fault soak can show what a display received."""
+    if data.get("type") != "translation":
+        return {}
+    en, es = data.get("english") or "", data.get("spanish_a") or ""
+    return {
+        "en_len": len(en),
+        "es_len": len(es),
+        "es_empty": not es.strip(),
+        "translation_error": data.get("translation_error"),
+        "es_head": es[:24],
+    }
 
 
 class Client:
@@ -67,6 +82,7 @@ class Client:
                     for k in ("type", "event_id", "chunk_id", "stage", "utterance_id"):
                         if k in data:
                             rec[k] = data[k]
+                    rec.update(caption_fields(data))
             except (ValueError, TypeError):
                 rec["type"] = "unparsed"
             self.log(**rec)

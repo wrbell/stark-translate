@@ -154,7 +154,48 @@ def _final_rows(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda x: x["ts"])
 
 
-def llama_kill_stats(events: list[dict[str, Any]], rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+def client_caption_stats(directory: Path | None, k_ep: float, r_ep: float | None) -> dict[str, Any] | None:
+    """What client_0 (first client that is neither slow nor stalled) received for finals between kill and ready.
+
+    None when there is no such client or its log lacks the caption fields (older runs).
+    """
+    if directory is None or not directory.is_dir():
+        return None
+    for path in sorted(directory.glob("client_*.jsonl")):
+        recs = _read_jsonl(path)
+        start = next((r for r in recs if r.get("ev") == "start"), {})
+        if (start.get("slow_s") or 0) > 0 or start.get("stall"):
+            continue
+        msgs = [r for r in recs if r.get("ev") == "msg" and r.get("type") == "translation" and "epoch" in r]
+        if not any("es_empty" in r for r in msgs):
+            return None
+        end = r_ep if r_ep is not None else float("inf")
+        finals = [r for r in msgs if r.get("stage") == "complete" and k_ep <= r["epoch"] <= end]
+        stale = sorted(
+            {
+                f.get("chunk_id")
+                for f in finals
+                if any(
+                    p.get("stage") == "partial" and p.get("chunk_id") == f.get("chunk_id") and p["epoch"] > f["epoch"]
+                    for p in msgs
+                )
+            },
+            key=lambda c: (c is None, c),
+        )
+        return {
+            "client": path.stem,
+            "finals": len(finals),
+            "es_empty": sum(1 for f in finals if f.get("es_empty")),
+            "translation_error": sum(1 for f in finals if f.get("translation_error")),
+            "es_paren": sum(1 for f in finals if str(f.get("es_head") or "").startswith("(")),
+            "stale_preview_chunks": stale,
+        }
+    return None
+
+
+def llama_kill_stats(
+    events: list[dict[str, Any]], rows: list[dict[str, str]], ws_dir: Path | None = None
+) -> list[dict[str, Any]]:
     """One entry per llama-server kill in faults.jsonl. Times are epoch seconds; CSV timestamps are local time."""
     finals = _final_rows(rows)
     out = []
@@ -188,6 +229,7 @@ def llama_kill_stats(events: list[dict[str, Any]], rows: list[dict[str, str]]) -
                 "recovery_s": round(good["ts"] - r_ep, 3) if good and r_ep is not None else None,
                 "finals_in_gap": {"total": len(gap), **counts},
                 "chunk_ids_absent": absent,
+                "client_captions": client_caption_stats(ws_dir, k_ep, r_ep),
                 "pipeline_alive_at_ready": ready.get("pipeline_alive") if ready else None,
             }
         )
@@ -248,7 +290,7 @@ def build_faults(out: Path, rows: list[dict[str, str]]) -> dict[str, Any] | None
         return None
     section: dict[str, Any] = {}
     if fpath.exists():
-        section["llama_kills"] = llama_kill_stats(_read_jsonl(fpath), rows)
+        section["llama_kills"] = llama_kill_stats(_read_jsonl(fpath), rows, wdir if wdir.is_dir() else None)
         errs = 0
         for lg in glob.glob(str(out / "replay" / "replay_*.log")):
             errs += sum(1 for ln in Path(lg).read_text(errors="replace").splitlines() if "ERROR in chunk #" in ln)
@@ -285,6 +327,17 @@ def render_faults_md(fl: dict[str, Any]) -> list[str]:
             ]
             lines.append("| " + " | ".join(f(c) for c in cells) + " |")
         lines += ["", f"Replay-log lines with 'ERROR in chunk #': {fl['translation_error_log_lines']}."]
+        for k in kills:
+            c = k.get("client_captions")
+            if c is None:
+                lines.append(f"Kill {k['n']} client captions in the kill-to-ready gap: not recorded.")
+                continue
+            lines.append(
+                f"Kill {k['n']} {c['client']} finals received in the kill-to-ready gap: {c['finals']}; "
+                f"empty Spanish {c['es_empty']}; translation_error set {c['translation_error']}; "
+                f"Spanish starts with '(' {c['es_paren']}; chunk ids with a preview after the final "
+                f"{c['stale_preview_chunks']}."
+            )
     ws = fl.get("ws")
     if ws is not None:
         lines += [
