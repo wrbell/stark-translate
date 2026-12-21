@@ -204,13 +204,21 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         bad,
         scorers=scorers,
         tier_cfg=cfg,
-        term_results={"names": {"regression": False},
-                      "_meta": {"subset": "full", "n_items": 9, "expected_classes": ["names"],
-                               "excluded_splits": [], "items_sha256": "a" * 64,
-                               "system_sha256": "s" * 64, "control_sha256": "c" * 64,
-                               "lemmatizer": "spacy:es_core_news_md"}},
+        term_results={
+            "names": {"regression": False},
+            "_meta": {
+                "subset": "full",
+                "n_items": 9,
+                "expected_classes": ["names"],
+                "excluded_splits": [],
+                "items_sha256": "a" * 64,
+                "system_sha256": "s" * 64,
+                "control_sha256": "c" * 64,
+                "lemmatizer": "spacy:es_core_news_md",
+            },
+        },
         term_items_sha="a" * 64,
-        term_hyp_sha={"system_sha256": "s" * 64, "control_sha256": "c" * 64},,
+        term_hyp_sha={"system_sha256": "s" * 64, "control_sha256": "c" * 64},
         judge=[
             {
                 "verdict": "pass",

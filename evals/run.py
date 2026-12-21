@@ -399,9 +399,9 @@ def _judge_check(j, calibration_path, ids, modes, require_hashes=False, required
             return "incomplete", f"judge ({j.get('mode')} verdict was made for {k} {j[k]}, not {ids[k]})"
     if gap := _hash_gap(j, ids, require_hashes):
         return "incomplete", "judge (" + gap + ")"
-    if tier_cfg and required and (need := _judge_need(tier_cfg, j.get("mode"), j, n_set)):
-        if gap := _count_gap(j, scored, need):
-            return "incomplete", f"judge ({j.get('mode')} verdict: {gap})"
+    need = _judge_need(tier_cfg, j.get("mode"), j, n_set) if tier_cfg and required else None
+    if need and (gap := _count_gap(j, scored, need)):
+        return "incomplete", f"judge ({j.get('mode')} verdict: {gap})"
     return "ok", ""
 
 
@@ -418,7 +418,7 @@ def _count_gap(j, scored, need):
     if not isinstance(stated, dict):
         return "it does not say how many segments each judge scored"
     rep = j.get("report") if isinstance(j.get("report"), dict) else {}
-    int_ = lambda d, k: d.get(k) if isinstance(d, dict) and type(d.get(k)) is int else None  # noqa: E731
+    int_ = lambda d, k: d.get(k) if isinstance(d, dict) and type(d.get(k)) is int else None
     names = sorted(_counted(scored))
     if not j.get("split"):
         for name in names:
@@ -560,8 +560,14 @@ def gate_verdict(
     modes = _tier_modes(tier_cfg)
     for j in judges:
         state, msg = _judge_check(
-            j, calibration_path, ids, modes, bool(tier_cfg.get("require_input_hashes")),
-            bool(tier_cfg["require_judge"]), tier_cfg, n_set,
+            j,
+            calibration_path,
+            ids,
+            modes,
+            bool(tier_cfg.get("require_input_hashes")),
+            bool(tier_cfg["require_judge"]),
+            tier_cfg,
+            n_set,
         )
         if state == "fail":
             reasons.append(msg)
@@ -832,7 +838,20 @@ def run_eval(
         "n": len(segs),
         "resamples": cfg["resamples"],
         "metrics": results,
-        "gate": gate_verdict(results, cfg, term_results, judge, calibration_path, monitors, latency, task, ids, len(segs), term_items_sha, term_hyp_sha),
+        "gate": gate_verdict(
+            results,
+            cfg,
+            term_results,
+            judge,
+            calibration_path,
+            monitors,
+            latency,
+            task,
+            ids,
+            len(segs),
+            term_items_sha,
+            term_hyp_sha,
+        ),
         "monitors": monitors,
         "judge": judge,
         **({"stt_terms": stt_terms} if stt_terms else {}),

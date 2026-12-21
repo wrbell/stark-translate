@@ -883,7 +883,16 @@ def test_run_eval_judge_inputs_come_from_the_hashes():
 TERMS_CFG = CFG | {"require_term_suite": True, "term_subset": "full"}
 
 
-def term_report(classes=("doctrine", "names"), subset="full", n_items=40, expected=None, excluded=("test",), sha="a" * 64, hyp=("s" * 64, "c" * 64), lemmatizer="spacy:es_core_news_md"):
+def term_report(
+    classes=("doctrine", "names"),
+    subset="full",
+    n_items=40,
+    expected=None,
+    excluded=("test",),
+    sha="a" * 64,
+    hyp=("s" * 64, "c" * 64),
+    lemmatizer="spacy:es_core_news_md",
+):
     """A term report as `terms.run_terms` writes it: class rows plus `_meta` (what was scored)."""
     rows = {c: {"n": 30, "delta": 0.0, "lower_bound_1s": 0.0, "regression": False} for c in classes}
     meta = {"subset": subset, "n_items": n_items, "expected_classes": list(expected or classes),
@@ -1067,7 +1076,16 @@ def test_term_report_scored_without_spacy_is_incomplete(lemmatizer):
 def test_run_terms_records_the_lemmatizer(monkeypatch, tmp_path):
     assert terms.SPACY_LEMMATIZER == "spacy:es_core_news_md"
     monkeypatch.setattr(terms, "spacy_available", lambda: False)
-    it = {"id": "a", "dir": "en-es", "src": "s", "term": "t", "cls": "doctrine", "accepted": ["x"], "forbidden": [], "doc": "d"}
+    it = {
+        "id": "a",
+        "dir": "en-es",
+        "src": "s",
+        "term": "t",
+        "cls": "doctrine",
+        "accepted": ["x"],
+        "forbidden": [],
+        "doc": "d",
+    }
     (tmp_path / "t.jsonl").write_text(json.dumps(it) + "\n")
     (tmp_path / "h.jsonl").write_text(json.dumps({"id": "a", "hyp": "x"}) + "\n")
     rep = terms.run_terms(tmp_path / "t.jsonl", tmp_path / "h.jsonl", tmp_path / "h.jsonl", "full", None, ())
@@ -1076,7 +1094,15 @@ def test_run_terms_records_the_lemmatizer(monkeypatch, tmp_path):
 
 
 def test_items_sha256_changes_with_any_scoring_field():
-    base = {"id": "x", "cls": "doctrine", "dir": "en-es", "term": "t", "accepted": ["p"], "forbidden": ["q"], "split": "dev"}
+    base = {
+        "id": "x",
+        "cls": "doctrine",
+        "dir": "en-es",
+        "term": "t",
+        "accepted": ["p"],
+        "forbidden": ["q"],
+        "split": "dev",
+    }
     h = terms.items_sha256([base])
     for k, v in (("accepted", ["p", "r"]), ("forbidden", []), ("cls", "names"), ("split", "test"), ("term", "u")):
         assert terms.items_sha256([base | {k: v}]) != h, k  # same id, one changed field
@@ -1269,7 +1295,12 @@ def test_run_judges_split_counts_assigned_and_leaves_unknown_counts_none(monkeyp
     assert na["hydrogen"] + na["terra"] >= 60 and set(na) == {"hydrogen", "neon-high", "terra"}
     # a report without counts gives no judged count and no union: nothing falls back to the sample size
     assert slot["n_by_judge"] == {"hydrogen": None, "neon-high": None, "terra": None} and slot["n_segments"] is None
-    g = run.gate_verdict(res(), JUDGE_CFG, None, pw(0.6) | {k: slot[k] for k in ("split", "ids", "n_segments", "n_by_judge", "n_assigned_by_judge")})
+    g = run.gate_verdict(
+        res(),
+        JUDGE_CFG,
+        None,
+        pw(0.6) | {k: slot[k] for k in ("split", "ids", "n_segments", "n_by_judge", "n_assigned_by_judge")},
+    )
     assert g["verdict"] == "incomplete" and any("union" in m for m in _count_gap(g))
 
 
@@ -1306,4 +1337,7 @@ def test_run_judges_split_mqm_takes_judged_counts_from_the_family_row(monkeypatc
     assert slot["n_by_judge"] == {"hydrogen": 30, "neon-high": 30, "terra": 28}
     assert slot["n_segments"] == 60  # every family has a row, so the union is the whole sample
     rep.pop("n")
-    assert run.run_judges({"judge_mode": "mqm", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])["n_segments"] is None
+    assert (
+        run.run_judges({"judge_mode": "mqm", "judge_n": 0}, segs, ps, pc, split=["gemini", "terra"])["n_segments"]
+        is None
+    )
