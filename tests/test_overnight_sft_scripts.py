@@ -263,6 +263,7 @@ def test_v4a_mix_has_no_verse_component_and_keeps_the_guard():
     assert v4["components"] == [c for c in v3["components"] if "verse" not in c["name"]]
     assert v4["guard"]["splits"] == v3["guard"]["splits"]
     assert v4["guard"]["require_approved"] == v3["guard"]["require_approved"]
+    assert v4["guard"]["verses"] is True  # the held-out verse check covers verses quoted in sermon rows
 
 
 def test_v4a_mix_materializes(tmp_path):

@@ -2,7 +2,7 @@
  "schema": 1,
  "name": "sft_v4a_mix",
  "generated": "2026-12-21",
- "note": "SFT v3 recipe with ONE change: the verse component (verse_pairs_train_v3, 3,997 RVR1909 rows) is removed. It is the suspect for the v3 scripture and 'other' term regressions (docs/evaluation/eval_v2/sft_v3_e2b_scripture_20261217.md, Q5). Sermon and glossary rows, seed, guard splits and approval checks are unchanged.",
+ "note": "SFT v3 recipe with ONE change: the verse component (verse_pairs_train_v3, 3,997 RVR1909 rows) is removed. It tests the v3 scripture regression (docs/evaluation/eval_v2/sft_v3_e2b_scripture_20261217.md, Q5). The other and sacrament term classes are mostly synthetic ambiguity items that this change does not target. Sermon and glossary rows, seed, guard splits, the held-out verse check of the guard and the approval checks are unchanged.",
  "seed": 42,
  "guard": {
   "splits": [
@@ -11,7 +11,7 @@
    "mt_dev",
    "dev"
   ],
-  "verses": false,
+  "verses": true,
   "require_approved": [
    "sermon_pairs_train_v3",
    "glossary_pairs_v3"
