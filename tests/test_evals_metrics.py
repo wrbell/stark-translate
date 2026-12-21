@@ -205,7 +205,18 @@ def test_gate_term_judge_and_incomplete(tmp_path):
         scorers=scorers,
         tier_cfg=cfg,
         term_results={"names": {"regression": False}},
-        judge=[{"verdict": "pass", "judges": ["hydrogen", "neon-high"], "mode": m} for m in ("pairwise", "mqm")],
+        judge=[
+            {
+                "verdict": "pass",
+                "judges": ["hydrogen", "neon-high"],
+                "mode": m,
+                "report": {"judges": {k: s for k in ("hydrogen", "neon-high")}},
+            }
+            for m, s in (
+                ("pairwise", {"win_rate": 0.6, "ci_low": 0.55, "lower_1s": 0.55}),
+                ("mqm", {"delta": {"delta": 0.0, "upper": 0.0}}),
+            )
+        ],
         calibration_path=cal,
     )
     assert r["gate"]["verdict"] == "pass"

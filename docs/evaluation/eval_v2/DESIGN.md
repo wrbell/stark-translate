@@ -436,3 +436,13 @@ mode. A missing mode, a verdict with no `mode`, or a verdict that names a differ
 `incomplete`. A `fail` in either verdict fails the gate. Verdicts from `--run-judges` carry `system` and `control`;
 a verdict file written by hand may not, and then only the mode is checked (open item). An STT release run is
 `incomplete` because no STT judge path exists yet (open item). Earlier reports are not rewritten.
+
+### Addendum 2026-12-20 (4): judge results, not judge names
+
+The gate checked the `judges` name list of a verdict for hydrogen and a neon variant. But the guardrail rows and the
+claim come from the per-judge summaries in the verdict report. A verdict could name both judges and hold results for
+only one. A judge now counts only when the report has its summary: a pairwise `win_rate` with `lower_1s` or `ci_low`,
+or an MQM `delta.upper`, for hydrogen and for a neon variant, in each mode the tier needs. A missing result is
+`incomplete` and names the judge and the mode. Only a verdict value `pass` supports promotion; a missing or other
+value (not `fail` or `incomplete`) is `incomplete`. Open item: the verdict does not carry hashes of the candidate,
+control or set, so the gate still checks only the `system` and `control` file names. Earlier reports are not rewritten.

@@ -313,7 +313,12 @@ def test_check_judges_and_gate_refusal(tmp_path):
 
     cfg = tiers.TIERS["release"]
     one = {"verdict": "pass", "judges": ["hydrogen", "neon"]}
-    ok = [one | {"mode": "pairwise"}, one | {"mode": "mqm"}]  # release needs both modes
+    pw_s = {"win_rate": 0.5, "ci_low": 0.47, "lower_1s": 0.47}  # holds the guardrail, no claim
+    mqm_s = {"delta": {"delta": 0.0, "upper": 0.0}}
+    ok = [  # release needs both modes; each report holds both judges' results
+        one | {"mode": "pairwise", "report": {"judges": {"hydrogen": pw_s, "neon": pw_s}}},
+        one | {"mode": "mqm", "report": {"judges": {"hydrogen": mqm_s, "neon": mqm_s}}},
+    ]
     g = run.gate_verdict({}, cfg, {}, ok, calibration_path=path)
     assert g["verdict"] == "incomplete" and "not calibrated" in g["missing_inputs"][0]
     cal.write_calibration(good, path)

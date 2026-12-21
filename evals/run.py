@@ -299,6 +299,31 @@ def judge_pair_gap(judges):
     return f"verdict lacks the required judge pair: no {' and no '.join(lack)} (has {names})" if lack else None
 
 
+def _has_result(s, mode):
+    """True when a judge summary holds the number the gate reads: pairwise win rate and bound, or MQM delta.upper."""
+    if not isinstance(s, dict):
+        return False
+    pair = isinstance(s.get("win_rate"), (int, float)) and any(
+        isinstance(s.get(b), (int, float)) for b in ("lower_1s", "ci_low")
+    )
+    mqm = isinstance((s.get("delta") or {}).get("upper") if isinstance(s.get("delta"), dict) else None, (int, float))
+    return pair if mode == "pairwise" else mqm if mode == "mqm" else pair or mqm
+
+
+def judge_result_gap(j, mode):
+    """Why a verdict's report has no usable hydrogen and neon results, or None. Names alone do not count."""
+    have = {}  # judge name -> has a usable summary (flat report, or family -> judge when split)
+    for k, v in ((j.get("report") or {}).get("judges") or {}).items():
+        if isinstance(v, dict) and not _has_result(v, None) and any(isinstance(x, dict) for x in v.values()):
+            have |= {n: _has_result(s, mode) for n, s in v.items()}
+        else:
+            have[k] = _has_result(v, mode)
+    lack = [w for w, ok in (("hydrogen", lambda n: n == "hydrogen"), ("neon", lambda n: n.startswith("neon")))
+            if not any(h and ok(n) for n, h in have.items())]  # fmt: skip
+    label = mode or "judge"
+    return "; ".join(f"no result for {w} ({label}) in the verdict report" for w in lack) or None
+
+
 def _judge_check(j, calibration_path, ids, modes):
     """("fail"|"incomplete"|"ok", message) for one judge verdict."""
     v = str(j.get("verdict", "")).lower()
@@ -306,8 +331,12 @@ def _judge_check(j, calibration_path, ids, modes):
         return "fail", f"judge verdict fail ({j.get('mode') or 'unknown mode'})"
     if v == "incomplete":
         return "incomplete", "judge (incomplete: " + "; ".join(j.get("report", {}).get("reasons", [])) + ")"
+    if v != "pass":  # only an explicit pass can support promotion
+        return "incomplete", f"judge (verdict {j.get('verdict')!r} is not 'pass'; {j.get('mode') or 'unknown mode'})"
     if gap := judge_pair_gap(j.get("judges", [])):
         # No human gate exists: AGENTS.md needs the Gemini hydrogen and neon judges. Terra may add to them.
+        return "incomplete", "judge (" + gap + ")"
+    if gap := judge_result_gap(j, j.get("mode")):
         return "incomplete", "judge (" + gap + ")"
     if problems := judge_calibration.check_judges(
         j.get("judges", []), calibration_path or judge_calibration.DEFAULT_PATH
