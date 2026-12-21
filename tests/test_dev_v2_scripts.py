@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -194,3 +195,26 @@ def test_gen_knows_the_v4a_arm_on_the_product_build(tmp_path):
     assert r.stdout.count("llama.cpp-b10883/build/bin/llama-server") == 2
     r = gen(tmp_path, ARMS="e4b_sft_v4a", SCORE="0", CONTROL="e4b_sft_v4a", SFT_V4A_GGUF="/elsewhere/v4a.gguf")
     assert "/elsewhere/v4a.gguf" in r.stdout
+
+
+SCREEN = ROOT / "scripts" / "cuda" / "screen_opus_mt_tc_big.sh"
+
+
+def test_tc_big_screen_pins_match_the_lock_and_uses_the_dev_v2_sets():
+    text = SCREEN.read_text()
+    entry = json.loads((ROOT / "models.lock.json").read_text())["models"]["marian-tcbig-en-es"]
+    assert entry["repo_id"] == "Helsinki-NLP/opus-mt-tc-big-en-es" and entry["required_for"] == []
+    assert f'REV="{entry["revision"]}"' in text and f'REPO_ID="{entry["repo_id"]}"' in text
+    assert 'QUANT="int8_float16"' in text  # the base preview's quantization
+    for token in ("marian_ct2_base", "marian_ct2_tcbig", "sermon_en_es.jsonl", "terms_full.jsonl", "scripture.jsonl"):
+        assert token in text
+    assert "mt_sermon_en_es/$EN_ES_DEV" in text and "mt_scripture/dev.jsonl" in text
+    assert "/mnt/e/code/stark-translate/adapters/marian_ct2" in text
+    assert "llama-server" not in text  # the queue runner pgreps for it
+    assert "--release" not in text and "--include-test" not in text
+
+
+def test_tc_big_screen_parses_and_is_shellcheck_clean():
+    assert subprocess.run(["bash", "-n", str(SCREEN)], check=False).returncode == 0
+    if shutil.which("shellcheck"):
+        assert subprocess.run(["shellcheck", "-e", "SC1091", str(SCREEN)], check=False).returncode == 0
