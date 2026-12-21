@@ -4,7 +4,7 @@ Venv per stack (see scripts/cuda/make_stt_screen_venvs.sh):
   stark-hfasr   nemotron-3.5, cohere, cohere-nano, granite-2b, granite-nar
   stark-gemma-audio  gemma4-e2b-audio, gemma4-e4b-audio (stark-hfasr pins + pillow + torchvision: the Gemma 4
                 processor loads image and video processors)
-  stark-nemo    parakeet-v3, canary-v2
+  stark-nemo    parakeet-v3, canary-v2, canary-v2-ast-es
   stark-cuda312 w16-ct2 (the control arm), w16-ct2-fa (the control with CT2 flash attention)
 """
 
@@ -26,6 +26,7 @@ CANDIDATES: dict[str, tuple[str, str, dict, str]] = {
     "gemma4-e4b-audio": ("gemma_audio", "Gemma4E4BAudio", {}, "stark-gemma-audio"),
     "parakeet-v3": ("nemo", "Parakeet", {}, "stark-nemo"),
     "canary-v2": ("nemo", "Canary", {}, "stark-nemo"),
+    "canary-v2-ast-es": ("nemo", "CanaryAst", {}, "stark-nemo"),
 }
 
 

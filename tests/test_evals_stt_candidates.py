@@ -821,3 +821,20 @@ def test_resolve_snapshot_asks_only_for_the_locked_files(monkeypatch, tmp_path):
     )
     base.resolve_snapshot("bare")
     assert calls[-1] == ("org/b", {"revision": "def", "local_files_only": True})
+
+
+def test_canary_ast_translates_english_speech_to_spanish_text():
+    c = get_candidate("canary-v2-ast-es")
+    assert isinstance(c, nemo.CanaryAst) and venv_of("canary-v2-ast-es") == "stark-nemo"
+    assert c.lock_entry == "canary-1b-v2"
+    c.model = MagicMock()
+    c.model.transcribe.return_value = [types.SimpleNamespace(text=" hola ")]
+    c.loaded, c.opts = True, {}
+    assert c.transcribe(["a.wav"], "en") == ["hola"]
+    kw = c.model.transcribe.call_args.kwargs
+    assert kw["source_lang"] == "en" and kw["target_lang"] == "es"
+    assert c.describe()["target_lang"] == "es"
+
+
+def test_canary_asr_candidate_is_unchanged_by_the_ast_mode():
+    assert nemo.Canary.name == "canary-v2" and "target_lang" not in nemo.Canary().describe()
