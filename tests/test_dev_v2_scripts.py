@@ -176,3 +176,11 @@ def test_gen_skip_terms_drops_the_term_set_and_its_report(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "terms_full" not in r.stdout
     assert r.stdout.count("sermon_en_es.jsonl") == 2
+
+
+def test_gen_knows_the_b10883_product_control(tmp_path):
+    # start_server.sh pins b10883; the dev_v2 control ran on b9022, so the product build needs its own arm
+    r = gen(tmp_path, ARMS="control_e4b_q4km_b10883", SCORE="0")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.count(" --serve ") == 1 and "llama.cpp-b10883/build/bin/llama-server" in r.stdout
+    assert "gemma-4-e4b-it-q4km.gguf" in r.stdout and "--label control_e4b_q4km_b10883" in r.stdout
