@@ -67,10 +67,15 @@ DEFAULT_WARMUP_STEPS = 500
 
 
 def warmup_kwargs(warmup_ratio=None) -> dict:
-    """Trainer warmup: a ratio of all steps when given, else the fixed 500 steps."""
+    """Trainer warmup: a ratio of all steps when given, else the fixed 500 steps.
+
+    transformers 5 removed ``warmup_ratio``; a float ``warmup_steps`` below 1 is the ratio.
+    """
     if warmup_ratio is None:
         return {"warmup_steps": DEFAULT_WARMUP_STEPS}
-    return {"warmup_ratio": warmup_ratio}
+    if not 0 < warmup_ratio < 1:
+        raise ValueError(f"--warmup-ratio must be in (0, 1), got {warmup_ratio}")
+    return {"warmup_steps": float(warmup_ratio)}
 
 
 def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_replay=False):

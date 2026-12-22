@@ -27,7 +27,8 @@ def test_warmup_ratio_flag_defaults_to_none_and_parses():
 
 def test_warmup_kwargs_keep_500_steps_without_a_ratio(tw):
     assert tw.warmup_kwargs(None) == {"warmup_steps": 500}
-    assert tw.warmup_kwargs(0.1) == {"warmup_ratio": 0.1}
+    # transformers 5 has no warmup_ratio: a float warmup_steps < 1 is the ratio of all steps
+    assert tw.warmup_kwargs(0.1) == {"warmup_steps": 0.1}
 
 
 def test_w17_recipe_passes_warmup_ratio():
