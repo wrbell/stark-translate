@@ -273,3 +273,25 @@ def test_chunk_text_falls_back_to_deepgram_words():
     for chunk in ({"start": 1.0, "end": 2.0}, {"en": "  ", "start": 1.0, "end": 2.0}):
         assert chunk_text(chunk, words) == "from deepgram"
     assert chunk_text({"start": 9.0, "end": 10.0}, []) == ""
+
+
+# ---------------------------------------------------------------------------
+# preprocessed cache splits
+# ---------------------------------------------------------------------------
+
+
+def test_cache_splits_drop_an_empty_eval_split():
+    """datasets cannot load_from_disk a 0-row split saved with 0 shards (job 189, IndexError in concat_tables)."""
+    from training.align_deepgram_chunks import cache_splits
+
+    assert list(cache_splits([1, 2], [])) == ["train"]
+    assert list(cache_splits([1, 2], [3])) == ["train", "test"]
+
+
+def test_cache_splits_refuse_an_empty_train_split():
+    import pytest
+
+    from training.align_deepgram_chunks import cache_splits
+
+    with pytest.raises(ValueError, match="no train rows"):
+        cache_splits([], [3])

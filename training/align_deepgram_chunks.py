@@ -55,6 +55,20 @@ def chunk_text(chunk: dict, matched_words: list[dict]) -> str:
     return " ".join(w.get("word", "") for w in matched_words).strip()
 
 
+def cache_splits(train_ds, eval_ds) -> dict:
+    """Splits for the preprocessed cache: an empty eval split is left out.
+
+    datasets cannot load_from_disk a 0-row split saved with 0 shards, and train_whisper.py
+    makes its own 95/5 split when no eval split exists.
+    """
+    if len(train_ds) == 0:
+        raise ValueError("no train rows for the preprocessed cache")
+    splits = {"train": train_ds}
+    if len(eval_ds) > 0:
+        splits["test"] = eval_ds
+    return splits
+
+
 def load_whisper_chunks(chunks_path: Path) -> list[dict]:
     """Load faster-whisper chunks from expanded JSON."""
     logger.info("Loading whisper chunks from %s", chunks_path)
@@ -434,10 +448,12 @@ def _build_preprocessed_cache(
     train_ds = _build_split_sharded(train_rows, "train", grouped_chunks, audio_dir, processor, cache_dir)
 
     logger.info("Processing eval split (%d rows)...", len(eval_rows))
-    eval_ds = _build_split_sharded(eval_rows, "test", grouped_chunks, audio_dir, processor, cache_dir)
+    eval_ds = (
+        _build_split_sharded(eval_rows, "test", grouped_chunks, audio_dir, processor, cache_dir) if eval_rows else []
+    )
 
-    # Save final DatasetDict
-    ds = DatasetDict({"train": train_ds, "test": eval_ds})
+    # Save final DatasetDict (no empty eval split: it cannot be loaded back)
+    ds = DatasetDict(cache_splits(train_ds, eval_ds))
     logger.info("Built DatasetDict: %s", ds)
     ds.save_to_disk(str(cache_dir))
     logger.info("Saved preprocessed cache to %s", cache_dir)
