@@ -165,7 +165,7 @@ def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_r
     general = general.map(
         prepare_general,
         remove_columns=general.column_names,
-        num_proc=1,  # single-process: avoids deadlock on HDD/symlink I/O
+        num_proc=None,  # in-process: datasets 4.8 forks an mp.Pool for any num_proc >= 1 (hangs after CUDA init)
     )
 
     # Ensure replay subset has ONLY input_features + labels (match church dataset columns)
@@ -536,7 +536,7 @@ def fine_tune_whisper(
         dataset = dataset.map(
             prepare_dataset,
             remove_columns=remove_cols,
-            num_proc=1,
+            num_proc=None,  # in-process, as above
         )
         dataset.save_to_disk(cache_dir)
         logger.info(f"Saved preprocessed dataset to cache: {cache_dir}")

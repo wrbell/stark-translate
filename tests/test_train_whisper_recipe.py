@@ -136,3 +136,21 @@ def test_w17_recipe_stops_before_registration_and_uses_the_cache():
     assert "--preprocess-cache" in text
     assert '--intermediate "$STARK_W17_INTERMEDIATE"' in text
     assert "registration" in text
+
+
+def test_replay_map_runs_in_process(tw, tmp_path, monkeypatch):
+    """datasets 4.8.5 forks an mp.Pool for any num_proc >= 1; after CUDA init the worker hangs (job 190)."""
+    snap = _snapshot(tmp_path)
+    general = MagicMock()
+    monkeypatch.setattr(tw, "load_dataset", MagicMock(return_value=general))
+    tw.prepare_mixed_dataset(MagicMock(), MagicMock(), replay_ratio=0.3, require_replay=True, replay_parquet_dir=snap)
+    mapper = general.cast_column.return_value.map
+    assert mapper.called
+    assert mapper.call_args.kwargs.get("num_proc") is None
+
+
+def test_no_dataset_map_in_the_trainer_forks_a_pool():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "training" / "train_whisper.py").read_text()
+    assert "num_proc=1" not in text
