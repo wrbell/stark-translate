@@ -614,3 +614,40 @@ def test_cpo_rejects_unapproved_before_gpu_import_and_preserves_legacy(tmp_path)
     legacy = {"prompt": "p", "chosen": "c", "rejected": "r", "margin": 0.1}
     write_jsonl(path, [legacy])
     assert load_triples(path) == [legacy]
+
+
+def _w17_registry_fixture(tmp_path, sermon_id):
+    """A W17 dataset whose one train-labelled chunk comes from the sermon with this id."""
+    dataset, audio, deepgram = (tmp_path / name for name in ("dataset", "audio", "deepgram"))
+    for directory in (dataset, audio, deepgram):
+        directory.mkdir()
+    source = f"Fixture_Service_(3_1_26)_{sermon_id}"
+    with wave.open(str(audio / f"{source}.wav"), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(bytes(32000))
+    words = [{"word": "A realistic independent training fixture sentence", "start": 0.1, "end": 0.9}]
+    (deepgram / f"{source}.deepgram.json").write_text(json.dumps({"words": words}))
+    chunks = [{"source": source, "start": 0, "end": 1, "split": "train"}]
+    (dataset / "chunks.json").write_text(json.dumps(chunks))
+    return dataset / "chunks.json", deepgram, audio
+
+
+def _registry_id(split):
+    registry = json.loads((preflight.ROOT / "evals/registry/sermon_splits.json").read_text())
+    return next(s["id"] for s in registry["sermons"] if s["split"] == split)
+
+
+@pytest.mark.parametrize("split", ["dev", "test"])
+def test_w17_refuses_registry_eval_sermons(tmp_path, holdout, split):
+    sermon_id = _registry_id(split)
+    chunks, deepgram, audio = _w17_registry_fixture(tmp_path, sermon_id)
+    with pytest.raises(preflight.PreflightError, match=rf"{sermon_id} \({split}, 1 chunks\)"):
+        preflight.validate_w17_data(chunks, deepgram, audio, preflight.holdout_index([holdout]))
+
+
+def test_w17_accepts_registry_train_sermon(tmp_path, holdout):
+    chunks, deepgram, audio = _w17_registry_fixture(tmp_path, _registry_id("train"))
+    report, selected = preflight.validate_w17_data(chunks, deepgram, audio, preflight.holdout_index([holdout]))
+    assert report["training_chunks"] == 1 and len(selected) == 1
