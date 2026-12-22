@@ -26,30 +26,51 @@ GUARD = ("test", "dev", "mt_test", "mt_dev")
 SUFFIX = ".deepgram.json"
 
 
-def chunk_words(words: list[dict], target: float = 8.0, max_len: float = 25.0, pause: float = 0.6) -> list[dict]:
-    """Group words into chunks: break at a pause once ``target`` s is reached, always before ``max_len`` s."""
+PAD = 0.25
+
+
+def chunk_words(
+    words: list[dict], target: float = 8.0, max_len: float = 25.0, duration: float | None = None, pad: float = PAD
+) -> list[dict]:
+    """Group words into padded chunks.
+
+    A chunk reaches ``target`` s, then breaks at the largest inter-word gap that
+    keeps it within ``max_len`` s. Each edge moves out by ``min(pad, half the gap
+    to the neighbouring word)``, clamped to ``[0, duration]``, so that clipped
+    edge words stay whole and neighbouring chunks never overlap.
+    """
     chunks: list[dict] = []
-    cur: list[dict] = []
-
-    def flush() -> None:
-        if cur:
-            chunks.append(
-                {
-                    "en": " ".join(w["word"] for w in cur).strip(),
-                    "start": round(cur[0]["start"], 3),
-                    "end": round(cur[-1]["end"], 3),
-                }
-            )
-            cur.clear()
-
-    for w in words:
-        if cur:
-            span = w["end"] - cur[0]["start"]
-            gap = w["start"] - cur[-1]["end"]
-            if span > max_len or (gap >= pause and cur[-1]["end"] - cur[0]["start"] >= target):
-                flush()
-        cur.append(w)
-    flush()
+    i, n = 0, len(words)
+    while i < n:
+        t0 = words[i]["start"]
+        j = i
+        while j < n - 1 and words[j]["end"] - t0 < target:
+            j += 1
+        if j == n - 1:
+            k = j  # the rest of the sermon is shorter than target
+        else:
+            k, best = j, -1.0
+            m = j
+            while m < n - 1 and (m == j or words[m]["end"] - t0 <= max_len):
+                gap = words[m + 1]["start"] - words[m]["end"]
+                if gap > best:
+                    k, best = m, gap
+                m += 1
+        lo = i - 1
+        prev_end = words[lo]["end"] if lo >= 0 else 0.0
+        next_start = words[k + 1]["start"] if k + 1 < n else float("inf")
+        start = max(0.0, t0 - min(pad, max(0.0, t0 - prev_end) / 2))
+        end = words[k]["end"] + min(pad, max(0.0, next_start - words[k]["end"]) / 2)
+        if duration:
+            end = min(end, duration)
+        chunks.append(
+            {
+                "en": " ".join(w["word"] for w in words[i : k + 1]).strip(),
+                "start": round(start, 3),
+                "end": round(end, 3),
+            }
+        )
+        i = k + 1
     return chunks
 
 
@@ -59,7 +80,7 @@ def build_chunks(
     """Chunk one sermon; ``duration`` (s) drops words that Deepgram timed past the end of the audio."""
     if duration:
         words = [w for w in words if w["end"] <= duration]
-    rows = [{**c, "source": source} for c in chunk_words(words, **kw)]
+    rows = [{**c, "source": source} for c in chunk_words(words, duration=duration, **kw)]
     return [r for r in rows if len(r["en"]) >= min_chars]
 
 
