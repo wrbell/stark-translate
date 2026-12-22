@@ -61,6 +61,22 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Only snapshot of openslr/librispeech_asr in the offline hub cache; replay must not float.
+LIBRISPEECH_REVISION = "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
+DEFAULT_WARMUP_STEPS = 500
+
+
+def warmup_kwargs(warmup_ratio=None) -> dict:
+    """Trainer warmup: a ratio of all steps when given, else the fixed 500 steps.
+
+    transformers 5 removed ``warmup_ratio``; a float ``warmup_steps`` below 1 is the ratio.
+    """
+    if warmup_ratio is None:
+        return {"warmup_steps": DEFAULT_WARMUP_STEPS}
+    if not 0 < warmup_ratio < 1:
+        raise ValueError(f"--warmup-ratio must be in (0, 1), got {warmup_ratio}")
+    return {"warmup_steps": float(warmup_ratio)}
+
 
 def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_replay=False):
     """Mix general-domain replay samples with church data to prevent forgetting.
@@ -82,6 +98,7 @@ def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_r
             "openslr/librispeech_asr",
             "clean",
             split="train.100[:2000]",
+            revision=LIBRISPEECH_REVISION,
         )
         general = general.cast_column("audio", Audio(sampling_rate=16000))
     except Exception as e:
@@ -300,6 +317,7 @@ def fine_tune_whisper(
     allow_target_expansion=False,
     model_config=None,
     require_replay=False,
+    warmup_ratio=None,
 ):
     """LoRA/DoRA fine-tuning for Whisper on church audio.
 
@@ -558,7 +576,7 @@ def fine_tune_whisper(
         eval_steps=None,
         predict_with_generate=False,  # disable generation during training — eval WER computed post-training
         generation_max_length=225,
-        warmup_steps=500,
+        **warmup_kwargs(warmup_ratio),
         remove_unused_columns=False,  # keep input_features — Whisper needs it but patched forward hides it
         report_to="none",
         load_best_model_at_end=False,  # no mid-training eval, so no "best" to pick
@@ -719,6 +737,12 @@ def main():
         action="store_true",
         help="Fail if general-domain replay is unavailable; required for the W17 hard mix",
     )
+    parser.add_argument(
+        "--warmup-ratio",
+        type=float,
+        default=None,
+        help="Warmup as a fraction of all steps; default keeps the fixed 500 warmup steps",
+    )
     args = parser.parse_args()
 
     # Resolve resume_from_checkpoint: True means auto-detect last checkpoint
@@ -743,6 +767,7 @@ def main():
         model_config=args.model_config,
         allow_target_expansion=args.allow_target_expansion,
         require_replay=args.require_replay,
+        warmup_ratio=args.warmup_ratio,
     )
 
 
