@@ -295,3 +295,26 @@ def test_cache_splits_refuse_an_empty_train_split():
 
     with pytest.raises(ValueError, match="no train rows"):
         cache_splits([], [3])
+
+
+def test_rss_guard_raises_only_above_the_cap(monkeypatch):
+    """The memory guard checks resident memory: an address-space cap (RLIMIT_AS) also counts the
+    memory-mapped Arrow shards and failed the full W17 cache at the first 1,000-row shard."""
+    import pytest
+
+    import training.align_deepgram_chunks as adc
+
+    monkeypatch.setattr(adc, "_get_rss_gb", lambda: 11.0)
+    adc._check_rss(12)
+    monkeypatch.setattr(adc, "_get_rss_gb", lambda: 12.5)
+    with pytest.raises(MemoryError, match=r"12\.5 GB"):
+        adc._check_rss(12)
+    monkeypatch.setattr(adc, "_get_rss_gb", lambda: None)
+    adc._check_rss(12)
+
+
+def test_cache_builder_sets_no_address_space_limit():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "training" / "align_deepgram_chunks.py").read_text()
+    assert "RLIMIT_AS" not in text

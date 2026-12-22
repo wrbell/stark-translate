@@ -226,6 +226,8 @@ def _generate_examples(rows, grouped_chunks, audio_dir, processor):
 
     audio_files = build_audio_file_index(audio_dir)
     for i, row in enumerate(rows):
+        if i % _RSS_CHECK_EVERY == 0:
+            _check_rss()
         fname = row["file_name"]
         text = row["transcription"]
 
@@ -286,6 +288,19 @@ def _get_rss_gb():
         return psutil.Process().memory_info().rss / 1e9
     except ImportError:
         return None
+
+
+# Resident-memory cap for the cache builder (checked every _RSS_CHECK_EVERY rows). Resident, not virtual:
+# the memory-mapped Arrow shards count toward the address space but are not resident.
+_RSS_CAP_GB = 12
+_RSS_CHECK_EVERY = 50
+
+
+def _check_rss(cap_gb=_RSS_CAP_GB):
+    """Raise MemoryError when resident memory passes cap_gb (no-op without psutil)."""
+    rss = _get_rss_gb()
+    if rss is not None and rss > cap_gb:
+        raise MemoryError(f"RSS {rss:.1f} GB is above the {cap_gb} GB cap; stopping the cache build")
 
 
 # Number of rows per Arrow shard — caps peak RAM at ~960MB of mel data
@@ -419,20 +434,9 @@ def _build_preprocessed_cache(
     Processes rows in batches of 1000 to cap peak RAM at ~1-2 GB regardless of
     dataset size. Completed shards are skipped on re-run for crash-resume support.
 
-    Hard memory cap: 12 GB RSS. Process aborts cleanly if exceeded.
+    Memory cap: 12 GB resident (_check_rss in the row generator); the build stops cleanly above it.
     """
-    import resource
-
-    # Hard cap at 12 GB virtual memory to prevent OOM-kill.
-    # Sharded streaming should stay under 5 GB; 12 GB gives headroom.
-    _HARD_MEM_CAP_GB = 12
-    _hard_bytes = _HARD_MEM_CAP_GB * 1024 * 1024 * 1024
-    try:
-        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
-        resource.setrlimit(resource.RLIMIT_AS, (_hard_bytes, hard))
-        logger.info("Set hard memory cap: %d GB virtual", _HARD_MEM_CAP_GB)
-    except (ValueError, OSError) as e:
-        logger.warning("Could not set memory cap: %s", e)
+    logger.info("Resident memory cap: %d GB (checked every %d rows)", _RSS_CAP_GB, _RSS_CHECK_EVERY)
 
     os.environ["USE_TF"] = "0"
     from datasets import DatasetDict
