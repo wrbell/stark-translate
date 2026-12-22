@@ -252,3 +252,24 @@ class TestWriteMetadataCsv:
         write_metadata_csv(out_dir, [])
         lines = (out_dir / "metadata.csv").read_text().strip().split("\n")
         assert len(lines) == 1  # header only
+
+
+# ---------------------------------------------------------------------------
+# chunk label text
+# ---------------------------------------------------------------------------
+
+
+def test_chunk_text_prefers_the_row_label():
+    from training.align_deepgram_chunks import chunk_text
+
+    words = [_make_word("from", 1.0, 1.5), _make_word("deepgram", 1.5, 2.0)]
+    assert chunk_text({"en": "  the label ", "start": 1.0, "end": 2.0}, words) == "the label"
+
+
+def test_chunk_text_falls_back_to_deepgram_words():
+    from training.align_deepgram_chunks import chunk_text
+
+    words = [_make_word("from", 1.0, 1.5), _make_word("deepgram", 1.5, 2.0)]
+    for chunk in ({"start": 1.0, "end": 2.0}, {"en": "  ", "start": 1.0, "end": 2.0}):
+        assert chunk_text(chunk, words) == "from deepgram"
+    assert chunk_text({"start": 9.0, "end": 10.0}, []) == ""
