@@ -499,6 +499,29 @@ def resolve_source_wav(
     return matches[0] if matches else None
 
 
+def eval_sermon_rows(rows: list[dict]) -> dict[str, tuple[str, int]]:
+    """Map sermon id -> (split, row count) for rows from a registry guard-split sermon.
+
+    Uses the shared registry (evals.splits) and the guard splits of the Gemma SFT
+    path (evals.decontam). The id comes from the chunk `source` stem, which ends in
+    the 11-character video id. Sources without an id cannot be mapped and pass.
+    """
+    sys.path.insert(0, str(ROOT))
+    try:
+        from evals import decontam, splits
+    finally:
+        sys.path.remove(str(ROOT))
+    guard = ("test", "dev", "mt_test", "mt_dev")
+    registry = decontam.with_mt_splits(splits.load_sermon_registry(), guard)
+    found: dict[str, tuple[str, int]] = {}
+    for row in rows:
+        vid = splits.row_sermon_id({"chunk_source": row.get("source")}) if isinstance(row.get("source"), str) else None
+        split = registry.split_of(vid)
+        if vid and split in guard:
+            found[vid] = (split, found.get(vid, (split, 0))[1] + 1)
+    return found
+
+
 def validate_w17_data(chunks_path: Path, deepgram_dir: Path, audio_dir: Path, index: dict) -> tuple[dict, list[dict]]:
     if not chunks_path.is_file():
         raise PreflightError(f"Missing Whisper chunks: {chunks_path}")
@@ -508,6 +531,13 @@ def validate_w17_data(chunks_path: Path, deepgram_dir: Path, audio_dir: Path, in
     eval_sources = {
         r.get("source") for r in chunks if isinstance(r, dict) and r.get("split") in {"eval", "test", "validation"}
     }
+    forbidden = eval_sermon_rows([r for r in chunks if isinstance(r, dict) and r.get("source") not in eval_sources])
+    if forbidden:
+        raise PreflightError(
+            "Training chunks come from Eval v2 sermons (registry test/dev): "
+            + ", ".join(f"{vid} ({split}, {n} chunks)" for vid, (split, n) in sorted(forbidden.items())[:10])
+            + f"; {len(forbidden)} sermons in all. Drop them before training (evals.decontam guard)."
+        )
     audio_files = index_source_wavs(audio_dir)
     selected, excluded, checked_sources = [], 0, {}
     for number, row in enumerate(chunks, 1):
