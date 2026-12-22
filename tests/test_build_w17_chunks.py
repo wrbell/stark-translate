@@ -117,3 +117,17 @@ def test_break_is_at_largest_gap_between_target_and_max_len():
         w["end"] += 1.3
     chunks = chunk_words(words, target=8.0, max_len=25.0, duration=500.0)
     assert chunks[0]["en"].endswith("word23")
+
+
+def test_a_long_silence_before_target_never_makes_a_chunk_longer_than_max_len():
+    # a 40 s gap (music, a hymn without words) after word 3: the chunk must not span it
+    words = _words(30, gap_at={4: 40.0})
+    chunks = chunk_words(words, target=8.0, max_len=25.0)
+    assert sum(c["en"].count("word") for c in chunks) == 30
+    assert all(c["end"] - c["start"] <= 25.0 for c in chunks)
+
+
+def test_a_long_silence_ends_the_chunk_even_inside_max_len():
+    words = _words(30, gap_at={4: 10.0})  # 10 s without words before the target is reached
+    chunks = chunk_words(words, target=8.0, max_len=25.0)
+    assert chunks[0]["en"].endswith("word3")

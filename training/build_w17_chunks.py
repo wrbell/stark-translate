@@ -27,6 +27,7 @@ SUFFIX = ".deepgram.json"
 
 
 PAD = 0.25
+LONG_GAP = 2.0  # s without words (music, a hymn, silence): always end the chunk here
 
 
 def chunk_words(
@@ -35,7 +36,8 @@ def chunk_words(
     """Group words into padded chunks.
 
     A chunk reaches ``target`` s, then breaks at the largest inter-word gap that
-    keeps it within ``max_len`` s. Each edge moves out by ``min(pad, half the gap
+    keeps it within ``max_len`` s. A gap over ``LONG_GAP`` s always ends a chunk,
+    and no chunk passes ``max_len`` unless one word does. Each edge moves out by ``min(pad, half the gap
     to the neighbouring word)``, clamped to ``[0, duration]``, so that clipped
     edge words stay whole and neighbouring chunks never overlap.
     """
@@ -44,10 +46,15 @@ def chunk_words(
     while i < n:
         t0 = words[i]["start"]
         j = i
-        while j < n - 1 and words[j]["end"] - t0 < target:
+        while (
+            j < n - 1
+            and words[j]["end"] - t0 < target
+            and words[j + 1]["start"] - words[j]["end"] <= LONG_GAP
+            and words[j + 1]["end"] - t0 <= max_len
+        ):
             j += 1
-        if j == n - 1:
-            k = j  # the rest of the sermon is shorter than target
+        if j == n - 1 or words[j]["end"] - t0 < target:
+            k = j  # end of sermon, a long silence, or the next word would pass max_len
         else:
             k, best = j, -1.0
             m = j
@@ -55,6 +62,8 @@ def chunk_words(
                 gap = words[m + 1]["start"] - words[m]["end"]
                 if gap > best:
                     k, best = m, gap
+                if gap > LONG_GAP:
+                    break  # never carry a long silence inside a chunk
                 m += 1
         lo = i - 1
         prev_end = words[lo]["end"] if lo >= 0 else 0.0
