@@ -245,10 +245,30 @@ def mine(args):
     )
 
 
+def score_item(reference: str, prediction: str, normalizer) -> dict:
+    """WER/CER on Eval v2 normalized text; ``wer_raw``/``cer_raw`` use lower-cased raw text."""
+    import jiwer
+
+    def pair(fn, ref: str, hyp: str) -> float:
+        return fn(ref, hyp) if ref else 1.0
+
+    raw_ref, raw_hyp = reference.lower().strip(), prediction.lower().strip()
+    ref_norm, pred_norm = normalizer(reference).strip(), normalizer(prediction).strip()
+    return {
+        "wer": round(pair(jiwer.wer, ref_norm, pred_norm), 4),
+        "cer": round(pair(jiwer.cer, ref_norm, pred_norm), 4),
+        "wer_raw": round(pair(jiwer.wer, raw_ref, raw_hyp), 4),
+        "cer_raw": round(pair(jiwer.cer, raw_ref, raw_hyp), 4),
+    }
+
+
 def _process_batch(batch_mels, batch_meta, model, processor, tier1_terms, out_f):
     """Run inference on a batch of mel spectrograms and write results to JSONL."""
-    import jiwer
     import torch
+
+    from evals.metrics_stt import get_normalizer
+
+    normalizer = get_normalizer("en")
 
     # Pad and stack
     input_features = [{"input_features": mel} for mel in batch_mels]
@@ -257,17 +277,13 @@ def _process_batch(batch_mels, batch_meta, model, processor, tier1_terms, out_f)
 
     # Generate
     with torch.no_grad():
-        predicted_ids = model.generate(batch_tensor, max_length=225)
+        predicted_ids = model.generate(batch_tensor, max_length=225, language="en", task="transcribe")
 
     # Decode and compute WER per item
     for i, (source, chunk_idx, start, end, reference) in enumerate(batch_meta):
         prediction = processor.tokenizer.decode(predicted_ids[i], skip_special_tokens=True).strip()
 
-        # Normalized WER/CER
-        ref_norm = reference.lower().strip()
-        pred_norm = prediction.lower().strip()
-        wer = jiwer.wer(ref_norm, pred_norm) if ref_norm else 1.0
-        cer = jiwer.cer(ref_norm, pred_norm) if ref_norm else 1.0
+        scores = score_item(reference, prediction, normalizer)
 
         # Tier 1 term detection
         tier1_matches = find_tier1_terms(reference, tier1_terms)
@@ -279,8 +295,7 @@ def _process_batch(batch_mels, batch_meta, model, processor, tier1_terms, out_f)
             "end": round(end, 2),
             "reference": reference,
             "prediction": prediction,
-            "wer": round(wer, 4),
-            "cer": round(cer, 4),
+            **scores,
             "has_tier1": bool(tier1_matches),
             "tier1_terms": tier1_matches,
         }

@@ -98,3 +98,63 @@ class TestLoadResumeSet:
         p.write_text(json.dumps({"source": "s", "chunk_idx": 0}) + "\n" + json.dumps({"other_key": "value"}) + "\n")
         result = load_resume_set(p)
         assert result == {("s", 0)}
+
+
+class TestScoreItem:
+    """WER and CER use the Eval v2 English normalizer; raw values stay for comparison."""
+
+    @staticmethod
+    def _fake_jiwer(monkeypatch):
+        import sys
+        import types
+
+        def dist(a, b):
+            prev = list(range(len(b) + 1))
+            for i, x in enumerate(a, 1):
+                cur = [i]
+                for j, y in enumerate(b, 1):
+                    cur.append(min(prev[j] + 1, cur[-1] + 1, prev[j - 1] + (x != y)))
+                prev = cur
+            return prev[-1]
+
+        mod = types.ModuleType("jiwer")
+        mod.wer = lambda r, h: dist(r.split(), h.split()) / len(r.split())
+        mod.cer = lambda r, h: dist(r, h) / len(r)
+        monkeypatch.setitem(sys.modules, "jiwer", mod)
+
+    def test_format_differences_do_not_count_in_wer(self, monkeypatch):
+        from training.mine_hard_examples import score_item
+
+        self._fake_jiwer(monkeypatch)
+        norm = lambda t: t.lower().replace(",", "").replace("235", "two hundred thirty five")
+        s = score_item("Verse 235, amen", "verse two hundred thirty five amen", norm)
+        assert s["wer"] == 0.0 and s["cer"] == 0.0
+        assert s["wer_raw"] > 0.0 and s["cer_raw"] > 0.0
+
+    def test_empty_reference_scores_one(self, monkeypatch):
+        from training.mine_hard_examples import score_item
+
+        self._fake_jiwer(monkeypatch)
+        assert score_item("", "x", str)["wer"] == 1.0
+
+
+def test_process_batch_forces_english_transcribe(monkeypatch, tmp_path):
+    import io
+    import sys
+    from unittest.mock import MagicMock
+
+    from training import mine_hard_examples as m
+
+    TestScoreItem._fake_jiwer(monkeypatch)
+    fake_torch = MagicMock()
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setattr("evals.metrics_stt.get_normalizer", lambda lang: str.lower)
+    model = MagicMock()
+    processor = MagicMock()
+    processor.tokenizer.decode.return_value = "hello world"
+    processor.feature_extractor.pad.return_value = {"input_features": MagicMock()}
+    out = io.StringIO()
+    m._process_batch([1], [("s", 0, 0.0, 1.0, "hello world")], model, processor, [], out)
+    kwargs = model.generate.call_args.kwargs
+    assert kwargs["language"] == "en" and kwargs["task"] == "transcribe"
+    assert json.loads(out.getvalue())["wer"] == 0.0
