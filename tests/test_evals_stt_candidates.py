@@ -838,3 +838,22 @@ def test_canary_ast_translates_english_speech_to_spanish_text():
 
 def test_canary_asr_candidate_is_unchanged_by_the_ast_mode():
     assert nemo.Canary.name == "canary-v2" and "target_lang" not in nemo.Canary().describe()
+
+
+def test_w17_live_control_is_the_w16_live_decode_on_the_w17_model(monkeypatch, tmp_path):
+    (tmp_path / "model.bin").write_bytes(b"x")
+    monkeypatch.setenv("STARK_W17_CT2", str(tmp_path))
+    monkeypatch.setattr(ct2_control, "find_w16", lambda: "/w16")
+    seen = {}
+    monkeypatch.setitem(sys.modules, "faster_whisper", _fake_faster_whisper(seen))
+    c = get_candidate("w17-ct2-live")
+    c.load("cuda")
+    assert c.path == str(tmp_path.resolve()) and c.name == "w17-ct2-live" and venv_of(c.name) == "stark-cuda312"
+    assert c.decoding() == get_candidate("w16-ct2-live").decoding() and c.beam == 1
+    w16 = get_candidate("w16-ct2-live")
+    w16.load("cuda")
+    assert w16.path == "/w16"  # the control still resolves through find_w16
+    monkeypatch.setenv("STARK_W17_CT2", str(tmp_path / "missing"))
+    monkeypatch.setattr(ct2_control, "W17_DEFAULT_PATH", str(tmp_path / "also-missing"))
+    with pytest.raises(FileNotFoundError):
+        ct2_control.find_w17()
