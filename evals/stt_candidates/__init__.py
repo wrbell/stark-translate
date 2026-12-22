@@ -5,7 +5,8 @@ Venv per stack (see scripts/cuda/make_stt_screen_venvs.sh):
   stark-gemma-audio  gemma4-e2b-audio, gemma4-e4b-audio (stark-hfasr pins + pillow + torchvision: the Gemma 4
                 processor loads image and video processors)
   stark-nemo    parakeet-v3, canary-v2, canary-v2-ast-es
-  stark-cuda312 w16-ct2 (the control arm), w16-ct2-fa (the control with CT2 flash attention)
+  stark-cuda312 w16-ct2 (the control arm), w16-ct2-fa (the control with CT2 flash attention),
+                w16-ct2-live, w17-ct2-live (live decode on the W16 / W17 CT2 model)
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ CANDIDATES: dict[str, tuple[str, str, dict, str]] = {
     "w16-ct2": ("ct2_control", "W16Control", {}, "stark-cuda312"),
     "w16-ct2-fa": ("ct2_control", "W16ControlFA", {}, "stark-cuda312"),
     "w16-ct2-live": ("ct2_control", "W16LiveControl", {}, "stark-cuda312"),
+    "w17-ct2-live": ("ct2_control", "W17LiveControl", {}, "stark-cuda312"),
     "nemotron-3.5": ("nemotron", "NemotronStreaming", {}, "stark-hfasr"),
     "cohere": ("cohere", "CohereTranscribe", {}, "stark-hfasr"),
     "cohere-nano": ("cohere", "CohereNano", {}, "stark-hfasr"),

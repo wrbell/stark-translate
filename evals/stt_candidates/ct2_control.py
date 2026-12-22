@@ -4,6 +4,7 @@
 (`condition_on_previous_text=False`, faster-whisper's default beam 5, no prompt, no quality fallback).
 The live CUDA pipeline (`dry_run_ab.py`) decodes greedily with a sermon prompt: that is `w16-ct2-live`.
 The model path is `$STARK_W16_CT2`, or `adapters/whisper_turbo_ct2/active` in the main checkout.
+`w17-ct2-live` is the same live decode on the W17 CT2 model (`$STARK_W17_CT2`): only the adapter differs.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ DEFAULT_PATHS = (
 )
 
 
+W17_DEFAULT_PATH = "/mnt/e/data/stt_screen/models/w17_ct2"
 BEAM = 5  # the faster-whisper default, written out so the report can record it
 LIVE_PIPELINE = Path(__file__).resolve().parents[2] / "dry_run_ab.py"
 
@@ -78,6 +80,15 @@ def find_w16() -> str:
     raise FileNotFoundError("W16 CT2 model not found; set STARK_W16_CT2 to the directory with model.bin")
 
 
+def find_w17() -> str:
+    """The W17 CT2 model: `$STARK_W17_CT2`, or the screen's conversion output. No default elsewhere."""
+    env = os.environ.get("STARK_W17_CT2")
+    for cand in ([env] if env else []) + [W17_DEFAULT_PATH]:
+        if Path(cand, "model.bin").exists():
+            return str(Path(cand).resolve())
+    raise FileNotFoundError("W17 CT2 model not found; set STARK_W17_CT2 to the directory with model.bin")
+
+
 class W16Control(SttCandidate):
     name = "w16-ct2"
     lock_entry = ""
@@ -88,10 +99,14 @@ class W16Control(SttCandidate):
         self.model = None
         self.path = ""
 
+    @staticmethod
+    def _find_model() -> str:
+        return find_w16()
+
     def _load(self) -> None:
         from faster_whisper import WhisperModel
 
-        self.path = self.opts.get("model_path") or find_w16()
+        self.path = self.opts.get("model_path") or self._find_model()
         self.model = WhisperModel(
             self.path,
             device=self.device,
@@ -165,3 +180,13 @@ class W16LiveControl(W16Control):
             self.extras.append(segment_stats(segs))
             texts.append(" ".join(s.text.strip() for s in segs).strip())
         return texts, [None] * len(paths)
+
+
+class W17LiveControl(W16LiveControl):
+    """W17 (LoRA on the turbo base, merged and converted with the W16 recipe) under the live decode of `w16-ct2-live`."""
+
+    name = "w17-ct2-live"
+
+    @staticmethod
+    def _find_model() -> str:
+        return find_w17()
