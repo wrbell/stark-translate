@@ -21,7 +21,8 @@ CT2_OUT="${STARK_W17_CT2:-whisper_ct2/w17}"
 MODULES=(q_proj v_proj k_proj out_proj fc1 fc2)
 TRAIN_ARGS=(--dataset "$W17_DATASET" --output "$OUT" --model openai/whisper-large-v3-turbo
   --target-modules "${MODULES[@]}" --lora-r 32 --lora-alpha 64 --epochs 1 --lr 1e-4
-  --replay-ratio 0.3 --require-replay --init-from "$INIT_FROM" --use-dora --allow-target-expansion)
+  --replay-ratio 0.3 --require-replay --init-from "$INIT_FROM" --use-dora --allow-target-expansion
+  --warmup-ratio 0.1)
 if [[ -n "${STARK_WHISPER_MODEL_CONFIG:-}" ]]; then TRAIN_ARGS+=(--model-config "$STARK_WHISPER_MODEL_CONFIG"); fi
 PREFLIGHT_ARGS=(w17 --chunks-json "${DATASET}/chunks.json" --deepgram-dir "$DEEPGRAM" --audio-dir "$AUDIO")
 if [[ -n "${STARK_TRAINING_HOLDOUT:-}" ]]; then PREFLIGHT_ARGS+=(--holdout "$STARK_TRAINING_HOLDOUT"); fi
