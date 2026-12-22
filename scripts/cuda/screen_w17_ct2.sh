@@ -113,6 +113,31 @@ if [ "$DRY" = 1 ]; then echo "    (would record sha256 of $W17_CT2/model.bin and
         "$BASE_ID" "$snap" "$QUANT" | tee "$OUT/build.json"
 fi
 
+# 1b. toolchain check (report only): re-export W16 from its adapter with this same merge path and compare model.bin.
+#     If the sha differs from production, the W17-vs-W16 comparison carries a toolchain confound; the read-out says so.
+W16_ADAPTER="${W16_ADAPTER:-$MAIN/whisper_ablation/W16_mixed_w7}"
+W16_RE="${W16_RE:-$STT_ROOT/models/w16_ct2_reexport}"
+if [ -n "$LIMIT" ]; then echo "smoke: no W16 re-export"; elif [ -e "$W16_RE/model.bin" ]; then echo "keep $W16_RE"; else
+    run env HF_HUB_OFFLINE=1 HF_HUB_CACHE="$BASE_CACHE" PATH="$(dirname "$CUDA_PY"):$PATH" \
+        "$TRAIN_PY" - "$BASE_ID" "$W16_ADAPTER" "$W16_RE" "$QUANT" <<'PY2'
+import sys
+import tempfile
+from pathlib import Path
+
+from training import export_ct2 as ex
+
+base, adapter, out, quant = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+out.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="w16_merged_", dir=str(out.parent)) as tmp:
+    ex.merge_adapter_to_bf16(base, adapter, Path(tmp))
+    ex.run_ct2_converter(Path(tmp), out, quant, ex.WHISPER_COPY_FILES)
+PY2
+fi
+if [ "$DRY" != 1 ] && [ -z "$LIMIT" ]; then
+    a=$(sha256sum "$W16_RE/model.bin" | cut -d' ' -f1); b=$(sha256sum "$W16_CT2/model.bin" | cut -d' ' -f1)
+    if [ "$a" = "$b" ]; then echo "TOOLCHAIN W16 re-export model.bin identical ($a)"; else echo "TOOLCHAIN W16 re-export model.bin DIFFERS ($a vs production $b)"; fi
+fi
+
 # 2. both arms, same sets and settings as job 100.
 lim=(); lat=(--latency-n "$LATENCY_N")
 if [ -n "$LIMIT" ]; then lim=(--limit "$LIMIT"); lat=(--latency-n 5); fi
