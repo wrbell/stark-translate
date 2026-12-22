@@ -154,3 +154,31 @@ def test_no_dataset_map_in_the_trainer_forks_a_pool():
 
     text = (Path(__file__).resolve().parents[1] / "training" / "train_whisper.py").read_text()
     assert "num_proc=1" not in text
+
+
+def test_base_load_kwargs_quantize_only_for_int8(tw):
+    """bf16 skips the bnb 8-bit base: DoRA on Linear8bitLt ran ~60 s/step, GPU mostly idle (job 191)."""
+    int8 = tw.base_load_kwargs("int8")
+    assert "quantization_config" in int8 and int8["device_map"] == "auto"
+    bf16 = tw.base_load_kwargs("bf16")
+    assert "quantization_config" not in bf16 and bf16["device_map"] == "auto"
+    with pytest.raises(ValueError):
+        tw.base_load_kwargs("fp8")
+
+
+def test_max_steps_kwargs(tw):
+    assert tw.max_steps_kwargs(None) == {}
+    assert tw.max_steps_kwargs(20) == {"max_steps": 20}
+    with pytest.raises(ValueError):
+        tw.max_steps_kwargs(0)
+
+
+def test_train_log_line_names_step_and_loss(tw):
+    line = tw.train_log_line(10, {"loss": 0.31, "grad_norm": 1.2, "learning_rate": 1e-5})
+    assert line.startswith("train step 10:") and "loss=0.31" in line and "learning_rate=1e-05" in line
+
+
+def test_new_flags_parse_for_the_preflight():
+    args = parse_trainer_args("train_whisper.py", ["--base-dtype", "bf16", "--max-steps", "20"])
+    assert args.base_dtype == "bf16" and args.max_steps == 20
+    assert parse_trainer_args("train_whisper.py", []).base_dtype == "int8"

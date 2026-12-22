@@ -81,6 +81,34 @@ def warmup_kwargs(warmup_ratio=None) -> dict:
 
 
 REPLAY_ROWS = 2000
+BASE_DTYPES = ("int8", "bf16")
+
+
+def base_load_kwargs(base_dtype="int8") -> dict:
+    """from_pretrained kwargs for the frozen base: bnb 8-bit (W16 parity) or plain bf16.
+
+    bf16 avoids DoRA's per-forward dequantize of Linear8bitLt weights; turbo is ~1.6 GB in bf16.
+    """
+    if base_dtype not in BASE_DTYPES:
+        raise ValueError(f"base dtype {base_dtype!r} is not one of {BASE_DTYPES}")
+    kwargs = {"device_map": "auto", "torch_dtype": torch.bfloat16}
+    if base_dtype == "int8":
+        kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
+    return kwargs
+
+
+def max_steps_kwargs(max_steps=None) -> dict:
+    """Seq2SeqTrainingArguments kwargs: stop after max_steps optimizer steps (short smoke runs)."""
+    if max_steps is None:
+        return {}
+    if max_steps < 1:
+        raise ValueError("--max-steps must be at least 1")
+    return {"max_steps": int(max_steps)}
+
+
+def train_log_line(step, logs) -> str:
+    """One log line per Trainer log event (transformers 5 prints none to a redirected log)."""
+    return f"train step {step}: " + " ".join(f"{k}={v}" for k, v in sorted(logs.items()))
 
 
 def decode_audio(audio):
@@ -289,6 +317,7 @@ def _save_training_manifest(
     accent_distribution,
     trainer,
     eval_metrics=None,
+    extra_config=None,
 ):
     """Save a training manifest for reproducibility and provenance tracking."""
 
@@ -316,6 +345,7 @@ def _save_training_manifest(
             "lr": lr,
             "replay_ratio": replay_ratio,
             "accent_balance": accent_balance,
+            **(extra_config or {}),
         },
         "data": {
             "dataset_path": dataset_path,
@@ -364,6 +394,8 @@ def fine_tune_whisper(
     require_replay=False,
     warmup_ratio=None,
     replay_parquet_dir=None,
+    base_dtype="int8",
+    max_steps=None,
 ):
     """LoRA/DoRA fine-tuning for Whisper on church audio.
 
@@ -397,14 +429,9 @@ def fine_tune_whisper(
     logger.info(f"Loading {model_name}...")
     processor = WhisperProcessor.from_pretrained(model_name)
 
-    # 8-bit quantization for the base model (LoRA trains in bf16 on top)
-    bnb_config = BitsAndBytesConfig(load_in_8bit=True)
-    model = WhisperForConditionalGeneration.from_pretrained(
-        model_name,
-        device_map="auto",
-        torch_dtype=torch.bfloat16,
-        quantization_config=bnb_config,
-    )
+    # Frozen base: bnb 8-bit (default, W16 parity) or bf16 (--base-dtype bf16); adapters train in bf16
+    logger.info(f"Base dtype: {base_dtype}")
+    model = WhisperForConditionalGeneration.from_pretrained(model_name, **base_load_kwargs(base_dtype))
 
     # LoRA/DoRA config — encoder + decoder
     # CRITICAL: Do NOT set task_type. PEFT's SEQ_2_SEQ_LM and CAUSAL_LM wrappers
@@ -621,6 +648,7 @@ def fine_tune_whisper(
         predict_with_generate=False,  # disable generation during training — eval WER computed post-training
         generation_max_length=225,
         **warmup_kwargs(warmup_ratio),
+        **max_steps_kwargs(max_steps),
         remove_unused_columns=False,  # keep input_features — Whisper needs it but patched forward hides it
         report_to="none",
         load_best_model_at_end=False,  # no mid-training eval, so no "best" to pick
@@ -665,6 +693,13 @@ def fine_tune_whisper(
         # Basic WER without per-accent breakdown
         metrics_fn = make_compute_metrics(processor, [])
 
+    from transformers import TrainerCallback
+
+    class LogLossCallback(TrainerCallback):
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if logs:
+                logger.info(train_log_line(state.global_step, logs))
+
     trainer = AccentBalancedTrainer(
         model=model,
         args=training_args,
@@ -674,6 +709,7 @@ def fine_tune_whisper(
         processing_class=processor.feature_extractor,
         compute_metrics=metrics_fn,
         accent_sampler=accent_sampler,
+        callbacks=[LogLossCallback()],
     )
 
     logger.info("Starting training...")
@@ -715,6 +751,7 @@ def fine_tune_whisper(
         accent_distribution=accent_distribution,
         trainer=trainer,
         eval_metrics=eval_metrics,
+        extra_config={"base_dtype": base_dtype, "max_steps": max_steps, "use_dora": use_dora},
     )
 
 
@@ -782,6 +819,13 @@ def main():
         help="Fail if general-domain replay is unavailable; required for the W17 hard mix",
     )
     parser.add_argument(
+        "--base-dtype",
+        choices=["int8", "bf16"],
+        default="int8",
+        help="Frozen base: bnb 8-bit (W16 parity) or bf16 (faster with DoRA)",
+    )
+    parser.add_argument("--max-steps", type=int, default=None, help="Stop after this many optimizer steps (smoke)")
+    parser.add_argument(
         "--replay-parquet-dir",
         default=None,
         help="LibriSpeech snapshot dir (named by the pinned revision); default: HF_HUB_CACHE lookup",
@@ -818,6 +862,8 @@ def main():
         require_replay=args.require_replay,
         warmup_ratio=args.warmup_ratio,
         replay_parquet_dir=args.replay_parquet_dir,
+        base_dtype=args.base_dtype,
+        max_steps=args.max_steps,
     )
 
 
