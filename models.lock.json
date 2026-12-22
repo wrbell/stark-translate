@@ -541,6 +541,22 @@
         "gemma-4-E2B_q4_0-it.gguf": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
       },
       "comment": "Gemma 4 E2B QAT q4_0 GGUF (3349516256 bytes). MT screen arm e2b_qat_v120 in scripts/cuda/gen_dev_v2_and_terms.sh. Not wired into any live path. File sha256 equals the HF LFS blob name (checked with sha256sum 2026-12-18)."
+    },
+    "whisper-large-v3-turbo-hf": {
+      "type": "hf-snapshot",
+      "repo_id": "openai/whisper-large-v3-turbo",
+      "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "subdir": "whisper-large-v3-turbo-hf",
+      "required_for": [],
+      "license": "MIT",
+      "comment": "Training and merge base only (training/train_whisper.py, training/mine_hard_examples.py, training/export_ct2.py merges, scripts/cuda/screen_w17_ct2.sh): the HF Transformers weights under the W16 and W17 LoRA adapters. Read offline from the D: HF cache. Never installed by setup; the live path uses the CT2 export.",
+      "required_files": [
+        "config.json",
+        "generation_config.json",
+        "model.safetensors",
+        "preprocessor_config.json",
+        "tokenizer.json"
+      ]
     }
   }
 }
