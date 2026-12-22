@@ -276,6 +276,10 @@ class AccentBalancedTrainer(Seq2SeqTrainer):
     def __init__(self, *args, accent_sampler=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._accent_sampler = accent_sampler
+        # Whisper's forward takes **kwargs but ignores num_items_in_batch (mean CE per micro-batch). With the
+        # flag on, transformers 5 skips the division by the accumulation steps: loss and gradients x grad_accum.
+        # Off, the Trainer divides as transformers 4 did for W16 (logged loss = per-token mean).
+        self.model_accepts_loss_kwargs = False
 
     def _get_train_sampler(self, dataset=None):
         if self._accent_sampler is not None:

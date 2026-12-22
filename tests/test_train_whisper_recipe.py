@@ -182,3 +182,21 @@ def test_new_flags_parse_for_the_preflight():
     args = parse_trainer_args("train_whisper.py", ["--base-dtype", "bf16", "--max-steps", "20"])
     assert args.base_dtype == "bf16" and args.max_steps == 20
     assert parse_trainer_args("train_whisper.py", []).base_dtype == "int8"
+
+
+def test_trainer_normalises_loss_over_accumulation(monkeypatch):
+    """Whisper's forward takes **kwargs but ignores num_items_in_batch; transformers 5 then skips the
+    division by the accumulation steps, so loss and gradients were grad_accum times too large (job 192)."""
+
+    class StubTrainer:
+        def __init__(self, *args, **kwargs):
+            self.model_accepts_loss_kwargs = True
+
+    for name in ("torch", "torch.utils", "torch.utils.data", "datasets", "peft"):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    transformers = MagicMock()
+    transformers.Seq2SeqTrainer = StubTrainer
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.delitem(sys.modules, "training.train_whisper", raising=False)
+    tw = importlib.import_module("training.train_whisper")
+    assert tw.AccentBalancedTrainer().model_accepts_loss_kwargs is False
