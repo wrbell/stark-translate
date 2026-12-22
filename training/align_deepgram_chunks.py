@@ -47,6 +47,14 @@ logger = logging.getLogger(__name__)
 ALIGNMENT_TOLERANCE = 0.1
 
 
+def chunk_text(chunk: dict, matched_words: list[dict]) -> str:
+    """Label for a chunk: its own non-empty "en" text, else the matched Deepgram words."""
+    own = (chunk.get("en") or "").strip()
+    if own:
+        return own
+    return " ".join(w.get("word", "") for w in matched_words).strip()
+
+
 def load_whisper_chunks(chunks_path: Path) -> list[dict]:
     """Load faster-whisper chunks from expanded JSON."""
     logger.info("Loading whisper chunks from %s", chunks_path)
@@ -566,12 +574,11 @@ def main():
             # Find matching Deepgram words
             matched_words = find_deepgram_words_for_chunk(dg_words, chunk_start, chunk_end, ALIGNMENT_TOLERANCE)
 
-            if not matched_words:
+            # The chunk's own label (W17 rows) wins; otherwise use the Deepgram words.
+            text = chunk_text(chunk, matched_words)
+            if not text:
                 stats["skipped_no_words"] += 1
                 continue
-
-            # Build ground-truth text from Deepgram words
-            text = " ".join(w.get("word", "") for w in matched_words).strip()
 
             if len(text) < args.min_chars:
                 stats["skipped_short"] += 1

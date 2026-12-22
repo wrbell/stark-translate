@@ -48,8 +48,10 @@ TRAIN_CHUNKS="$WORK/train_chunks.json"
 "$PYTHON" tools/training_preflight.py "${PREFLIGHT_ARGS[@]}" --chunks-json "$HARD_SUBSET" -- "${TRAIN_ARGS[@]}"
 # build_hard_subset emits JSON, not an audiofolder. Materialize a separate dataset.
 "$PYTHON" training/align_deepgram_chunks.py --whisper-chunks "$HARD_SUBSET" \
-  --deepgram-dir "$DEEPGRAM" --audio-dir "$AUDIO" --output "$W17_DATASET"
+  --deepgram-dir "$DEEPGRAM" --audio-dir "$AUDIO" --output "$W17_DATASET" --preprocess-cache
 "$PYTHON" training/train_whisper.py "${TRAIN_ARGS[@]}"
-"$PYTHON" training/export_ct2.py --adapter "$OUT" --output "$CT2_OUT"
-"$PYTHON" tools/manage_adapters.py register --model whisper_turbo_ct2 --adapter "$CT2_OUT"
-echo 'W17 exported. CUDA benchmark, Mac A/B and activation gates remain separate.'
+EXPORT_ARGS=(--adapter "$OUT" --output "$CT2_OUT")
+if [[ -n "${STARK_W17_INTERMEDIATE:-}" ]]; then EXPORT_ARGS+=(--intermediate "$STARK_W17_INTERMEDIATE"); fi
+"$PYTHON" training/export_ct2.py "${EXPORT_ARGS[@]}"
+echo 'W17 exported. Adapter registration is a separate gated step, run after review.'
+echo 'CUDA benchmark, Mac A/B and activation gates remain separate.'

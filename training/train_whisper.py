@@ -21,6 +21,7 @@ Usage:
 
 import argparse
 import hashlib
+import io
 import json
 import logging
 import os
@@ -42,6 +43,7 @@ if __name__ == "__main__":
 
 os.environ["USE_TF"] = "0"  # Prevent transformers from importing TF/Keras (not needed for PyTorch training)
 
+import soundfile as sf
 import torch
 from datasets import Audio, load_dataset
 from peft import LoraConfig, get_peft_model
@@ -78,7 +80,52 @@ def warmup_kwargs(warmup_ratio=None) -> dict:
     return {"warmup_steps": float(warmup_ratio)}
 
 
-def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_replay=False):
+REPLAY_ROWS = 2000
+
+
+def decode_audio(audio):
+    """Decode a ``datasets`` Audio(decode=False) value with soundfile (datasets 4 needs torchcodec).
+
+    Returns (float32 array, 16000). Any other sampling rate is an error: no silent resampling.
+    """
+    if audio.get("bytes") is not None:
+        array, rate = sf.read(io.BytesIO(audio["bytes"]), dtype="float32")
+    else:
+        array, rate = sf.read(audio["path"], dtype="float32")
+    if rate != 16000:
+        raise ValueError(f"expected 16000 Hz audio, got {rate} Hz")
+    return array, rate
+
+
+def pick_eval_split_name(dataset):
+    """Name of the first non-empty eval/test/validation split, else None (an empty split is absent)."""
+    for name in ("eval", "test", "validation"):
+        if name in dataset and len(dataset[name]) > 0:
+            return name
+    return None
+
+
+def librispeech_replay_files(snapshot_dir=None):
+    """Parquet shards of the pinned LibriSpeech snapshot (clean/train.100), in split order.
+
+    Without ``snapshot_dir`` the snapshot is looked up under HF_HUB_CACHE (or HF_HOME/hub).
+    The snapshot directory name must equal LIBRISPEECH_REVISION.
+    """
+    if snapshot_dir is None:
+        hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+            os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface")), "hub"
+        )
+        snapshot_dir = Path(hub) / "datasets--openslr--librispeech_asr" / "snapshots" / LIBRISPEECH_REVISION
+    snapshot_dir = Path(snapshot_dir)
+    if snapshot_dir.name != LIBRISPEECH_REVISION:
+        raise FileNotFoundError(f"replay snapshot {snapshot_dir} is not revision {LIBRISPEECH_REVISION}")
+    files = sorted((snapshot_dir / "clean" / "train.100").glob("*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"no parquet files under {snapshot_dir}/clean/train.100")
+    return files
+
+
+def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_replay=False, replay_parquet_dir=None):
     """Mix general-domain replay samples with church data to prevent forgetting.
 
     Anti-forgetting safeguard: mix 70% general-domain + 30% church-domain samples.
@@ -94,13 +141,11 @@ def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_r
     # Load general English ASR as replay buffer
     logger.info(f"Loading general-domain replay data (ratio={replay_ratio})...")
     try:
-        general = load_dataset(
-            "openslr/librispeech_asr",
-            "clean",
-            split="train.100[:2000]",
-            revision=LIBRISPEECH_REVISION,
-        )
-        general = general.cast_column("audio", Audio(sampling_rate=16000))
+        # Offline and deterministic: the first REPLAY_ROWS rows of the pinned snapshot
+        # (shards 0000.. are the train.100 split order, so this equals train.100[:2000]).
+        files = [str(f) for f in librispeech_replay_files(replay_parquet_dir)]
+        general = load_dataset("parquet", data_files=files, split=f"train[:{REPLAY_ROWS}]")
+        general = general.cast_column("audio", Audio(decode=False))
     except Exception as e:
         if require_replay:
             raise RuntimeError("Required replay could not be loaded; refusing hard-only training") from e
@@ -110,8 +155,8 @@ def prepare_mixed_dataset(church_dataset, processor, replay_ratio=0.3, require_r
 
     # Process the general dataset with the same preprocessing
     def prepare_general(batch):
-        audio = batch["audio"]
-        batch["input_features"] = processor(audio["array"], sampling_rate=audio["sampling_rate"]).input_features[0]
+        array, rate = decode_audio(batch["audio"])
+        batch["input_features"] = processor(array, sampling_rate=rate).input_features[0]
         # LibriSpeech uses "text" column
         text = batch.get("text", "")
         batch["labels"] = processor.tokenizer(text).input_ids
@@ -318,6 +363,7 @@ def fine_tune_whisper(
     model_config=None,
     require_replay=False,
     warmup_ratio=None,
+    replay_parquet_dir=None,
 ):
     """LoRA/DoRA fine-tuning for Whisper on church audio.
 
@@ -473,7 +519,7 @@ def fine_tune_whisper(
     else:
         logger.info(f"Loading dataset from {dataset_path} (first run — will cache for next time)...")
         dataset = load_dataset("audiofolder", data_dir=dataset_path)
-        dataset = dataset.cast_column("audio", Audio(sampling_rate=16000))
+        dataset = dataset.cast_column("audio", Audio(decode=False))
 
         # Detect text column name
         sample_cols = dataset.column_names["train"]
@@ -481,8 +527,8 @@ def fine_tune_whisper(
         remove_cols = [c for c in sample_cols if c not in ("input_features", "labels")]
 
         def prepare_dataset(batch):
-            audio = batch["audio"]
-            batch["input_features"] = processor(audio["array"], sampling_rate=audio["sampling_rate"]).input_features[0]
+            array, rate = decode_audio(batch["audio"])
+            batch["input_features"] = processor(array, sampling_rate=rate).input_features[0]
             batch["labels"] = processor.tokenizer(batch[text_col]).input_ids
             return batch
 
@@ -500,12 +546,8 @@ def fine_tune_whisper(
     eval_accent_labels = None
 
     # Split into train/eval if no eval split exists
-    available_splits = list(dataset.keys())
-    eval_split_name = (
-        "eval"
-        if "eval" in available_splits
-        else ("test" if "test" in available_splits else ("validation" if "validation" in available_splits else None))
-    )
+    # An empty split (the cache builder always writes "test") counts as absent.
+    eval_split_name = pick_eval_split_name(dataset)
 
     if eval_split_name is None:
         logger.info("No eval split found, creating 95/5 train/eval split...")
@@ -526,7 +568,9 @@ def fine_tune_whisper(
     if replay_ratio > 0:
         logger.info(f"Mixing with {replay_ratio:.0%} general-domain replay data...")
         pre_mix_size = len(train_dataset)
-        train_dataset = prepare_mixed_dataset(train_dataset, processor, replay_ratio, require_replay=require_replay)
+        train_dataset = prepare_mixed_dataset(
+            train_dataset, processor, replay_ratio, require_replay=require_replay, replay_parquet_dir=replay_parquet_dir
+        )
         # Extend accent labels for replay samples (tagged as "general")
         if train_accent_labels:
             extra = len(train_dataset) - pre_mix_size
@@ -738,6 +782,11 @@ def main():
         help="Fail if general-domain replay is unavailable; required for the W17 hard mix",
     )
     parser.add_argument(
+        "--replay-parquet-dir",
+        default=None,
+        help="LibriSpeech snapshot dir (named by the pinned revision); default: HF_HUB_CACHE lookup",
+    )
+    parser.add_argument(
         "--warmup-ratio",
         type=float,
         default=None,
@@ -768,6 +817,7 @@ def main():
         allow_target_expansion=args.allow_target_expansion,
         require_replay=args.require_replay,
         warmup_ratio=args.warmup_ratio,
+        replay_parquet_dir=args.replay_parquet_dir,
     )
 
 

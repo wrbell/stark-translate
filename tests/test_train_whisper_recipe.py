@@ -38,12 +38,101 @@ def test_w17_recipe_passes_warmup_ratio():
     assert "--warmup-ratio 0.1" in text
 
 
-def test_replay_dataset_is_loaded_at_the_pinned_revision(tw, monkeypatch):
+def _snapshot(tmp_path, name=None):
+    rev = name or "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
+    snap = tmp_path / "datasets--openslr--librispeech_asr" / "snapshots" / rev
+    shards = snap / "clean" / "train.100"
+    shards.mkdir(parents=True)
+    for n in ("0001", "0000"):
+        (shards / f"{n}.parquet").write_bytes(b"")
+    return snap
+
+
+def test_replay_files_come_from_the_pinned_hub_snapshot_in_shard_order(tw, tmp_path, monkeypatch):
+    _snapshot(tmp_path)
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    files = tw.librispeech_replay_files()
+    assert [f.name for f in files] == ["0000.parquet", "0001.parquet"]
+    assert tw.LIBRISPEECH_REVISION == "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
+
+
+def test_replay_files_reject_a_snapshot_at_another_revision(tw, tmp_path):
+    snap = _snapshot(tmp_path, "deadbeef")
+    with pytest.raises(FileNotFoundError, match="71cacbfb"):
+        tw.librispeech_replay_files(snap)
+
+
+def test_replay_files_fail_when_the_snapshot_is_missing(tw, tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        tw.librispeech_replay_files()
+
+
+def test_required_replay_raises_when_the_snapshot_is_missing(tw, tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    with pytest.raises(RuntimeError, match="Required replay"):
+        tw.prepare_mixed_dataset(MagicMock(), MagicMock(), replay_ratio=0.3, require_replay=True)
+
+
+def test_replay_loads_the_first_2000_parquet_rows(tw, tmp_path, monkeypatch):
+    snap = _snapshot(tmp_path)
     load = MagicMock(side_effect=RuntimeError("stop after the call"))
     monkeypatch.setattr(tw, "load_dataset", load)
-    try:
-        tw.prepare_mixed_dataset(MagicMock(), MagicMock(), replay_ratio=0.3, require_replay=True)
-    except RuntimeError:
-        pass
-    assert load.call_args.kwargs["revision"] == tw.LIBRISPEECH_REVISION
-    assert tw.LIBRISPEECH_REVISION == "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
+    with pytest.raises(RuntimeError):
+        tw.prepare_mixed_dataset(
+            MagicMock(), MagicMock(), replay_ratio=0.3, require_replay=True, replay_parquet_dir=snap
+        )
+    assert load.call_args.args[0] == "parquet"
+    assert load.call_args.kwargs["split"] == "train[:2000]"
+    assert [p.rsplit("/", 1)[1] for p in load.call_args.kwargs["data_files"]] == ["0000.parquet", "0001.parquet"]
+
+
+class _FakeSoundfile:
+    """soundfile is mocked in conftest; record what decode_audio passes to read()."""
+
+    def __init__(self, rate):
+        self.rate = rate
+        self.sources = []
+
+    def read(self, source, dtype=None):
+        self.sources.append(source)
+        assert dtype == "float32"
+        return [0.0] * 1600, self.rate
+
+
+def test_decode_audio_reads_bytes_with_soundfile(tw, monkeypatch):
+    fake = _FakeSoundfile(16000)
+    monkeypatch.setattr(tw, "sf", fake)
+    arr, sr = tw.decode_audio({"bytes": b"RIFF", "path": None})
+    assert sr == 16000 and len(arr) == 1600
+    assert fake.sources[0].read() == b"RIFF"  # a BytesIO over the stored bytes
+
+
+def test_decode_audio_reads_a_path_when_bytes_are_missing(tw, monkeypatch):
+    fake = _FakeSoundfile(16000)
+    monkeypatch.setattr(tw, "sf", fake)
+    tw.decode_audio({"bytes": None, "path": "/x/a.flac"})
+    assert fake.sources == ["/x/a.flac"]
+
+
+def test_decode_audio_rejects_other_sampling_rates(tw, monkeypatch):
+    monkeypatch.setattr(tw, "sf", _FakeSoundfile(44100))
+    with pytest.raises(ValueError, match="16000"):
+        tw.decode_audio({"bytes": b"RIFF", "path": None})
+
+
+def test_empty_eval_split_counts_as_absent(tw):
+    splits = {"train": [1] * 5, "test": []}
+    assert tw.pick_eval_split_name(splits) is None
+    assert tw.pick_eval_split_name({"train": [1] * 5, "test": [1, 2]}) == "test"
+    assert tw.pick_eval_split_name({"train": [1], "eval": [], "validation": [1]}) == "validation"
+
+
+def test_w17_recipe_stops_before_registration_and_uses_the_cache():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "training" / "run_w17_curriculum.sh").read_text()
+    assert "manage_adapters.py register" not in text
+    assert "--preprocess-cache" in text
+    assert '--intermediate "$STARK_W17_INTERMEDIATE"' in text
+    assert "registration" in text
